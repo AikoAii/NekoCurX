@@ -30,6 +30,8 @@
 | `--accent-sky` | `#74b9ff` | Non-primary sky accents (`#111318` ink) |
 | `--btn-github` / `--btn-github-border` | `#1f2328` / `#000000` | Dark GitHub button (`#2d333b` hover, white icon/text) |
 | `--support-bg` | `#be123c` | Trakteer Support button (`#9f1239` hover, white icon/text) |
+| `--accent-warn` / `--accent-warn-ink` | `#fff3c4` / `#663c00` | Warning banner & unmapped badge (`8.53:1`) |
+| `--accent-danger` | `#be123c` | Error text & badges (`5.65:1` on `#fff3c4`, `6.29:1` on `#ffffff`) |
 
 ### Dark Mode (`.dark`)
 | Token | Value | Usage |
@@ -44,7 +46,9 @@
 | `--bg-workspace` | `#111722` | Workspace backdrop |
 | `--bg-footer` / `--bg-footer-bar` | `#0f131a` / `#0b0e14` | Footer + copyright strip |
 | `--bg-surface` / `--bg-subtle` | `#1e2430` / `#262d3b` | Cards, dropzone, panels, toolbar headers |
-| `--accent` / `--accent-hover` | `#3b6cff` / `#2b59ff` | Primary CTA fill (white text) |
+| `--accent` / `--accent-hover` | `#2b59ff` / `#2b59ff` | Primary CTA fill (white text, `5.28:1`) |
+| `--accent-warn` / `--accent-warn-ink` | `#2c2512` / `#ffe08a` | Warning banner & unmapped badge (`11.79:1`) |
+| `--accent-danger` | `#fda4af` | Error text & badges (`8.04:1` on `#2c2512`) |
 | `--accent-note` | `#ffd23f` | Brand badge, Try Demo, active tab highlights (`#111318` ink) |
 | `--btn-github` / `--btn-github-border` | `#2d333b` / `#6e7681` | Dark GitHub button (`#373e47` hover, white icon/text) |
 

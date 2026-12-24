@@ -402,7 +402,8 @@ export default function CursorListPane({
                       {item.status === "parsed" && primarySize ? (
                         <CursorCanvas
                           frames={primarySize.frames}
-                          isPlaying={isAnimated}
+                          activeFrameIndex={0}
+                          isPlaying={false}
                           displaySize={34}
                           pixelated={scaleAlgorithm === "nearest"}
                         />

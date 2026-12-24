@@ -721,3 +721,73 @@ test("CursorInspector displays Original vs Generated badges for downscaled 128px
   await expect(page.getByRole("button", { name: /Generated/i })).toHaveCount(0);
 });
 
+test("Phase C performance & contrast: list thumbnails stay static on frame 0 while inspector animates, and updated WCAG AA tokens apply", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // Verify Light Mode --accent-danger resolved to #be123c
+  const lightDanger = await page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--accent-danger")
+      .trim()
+      .toLowerCase()
+  );
+  expect(lightDanger).toBe("#be123c");
+
+  // Switch to Dark Mode and verify --accent resolved to #2b59ff
+  await page
+    .locator("header")
+    .getByRole("button", { name: /Switch to dark mode/i })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.classList.contains("dark"))
+    )
+    .toBe(true);
+  const darkAccent = await page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--accent")
+      .trim()
+      .toLowerCase()
+  );
+  expect(darkAccent).toBe("#2b59ff");
+
+  // Load Shima Rin animated .ani demo
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.getByText("Busy.ani").first().click();
+
+  const listCanvases = page.locator('[data-cursor-row="true"] canvas');
+  const inspectorCanvas = page.locator("#panel-inspect canvas");
+
+  await expect(listCanvases).toHaveCount(15);
+  await expect(inspectorCanvas).toHaveAttribute("data-playing", "true");
+
+  // All 15 list thumbnails must stay static on frame 0 even after several animation intervals
+  await page.waitForTimeout(550);
+  const listStates = await listCanvases.evaluateAll((els) =>
+    els.map((el) => ({
+      playing: (el as HTMLCanvasElement).dataset.playing,
+      frame: (el as HTMLCanvasElement).dataset.frameIndex,
+    }))
+  );
+  expect(listStates.every((s) => s.playing === "false" && s.frame === "0")).toBe(
+    true
+  );
+
+  // Inspector canvas must have advanced beyond frame 0 while playing
+  await expect
+    .poll(async () => {
+      const idx = await inspectorCanvas.getAttribute("data-frame-index");
+      return Number(idx ?? "0");
+    }, { timeout: 2500 })
+    .toBeGreaterThan(0);
+
+  // Pausing stops inspector animation cleanly
+  await page.getByRole("button", { name: /Pause animation/i }).click();
+  await expect(inspectorCanvas).toHaveAttribute("data-playing", "false");
+});
+
+

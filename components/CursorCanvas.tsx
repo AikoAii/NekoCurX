@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MIN_FRAME_DELAY_MS, type CursorFrame } from "@/lib/nkx/types";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +33,11 @@ function getFrameImageData(frame: CursorFrame): ImageData {
   return imageData;
 }
 
+function getSafeIndex(index: number, length: number): number {
+  if (length <= 0) return 0;
+  return ((Math.trunc(index) % length) + length) % length;
+}
+
 export default function CursorCanvas({
   frames,
   activeFrameIndex = 0,
@@ -47,10 +52,23 @@ export default function CursorCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const internalIndexRef = useRef(0);
   const draggingHotspotRef = useRef(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
-  const currentFrame = frames.length
-    ? frames[activeFrameIndex % frames.length]
-    : null;
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setPrefersReducedMotion(mq.matches);
+    update();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", update);
+      return () => mq.removeEventListener("change", update);
+    }
+    return undefined;
+  }, []);
+
+  const shouldPlay = isPlaying && frames.length > 1 && !prefersReducedMotion;
+  const safeActiveIndex = getSafeIndex(activeFrameIndex, frames.length);
+  const currentFrame = frames.length ? frames[safeActiveIndex] : null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -59,16 +77,16 @@ export default function CursorCanvas({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const draw = (frame: CursorFrame) => {
+    const draw = (frame: CursorFrame, idx: number) => {
       if (canvas.width !== frame.width) canvas.width = frame.width;
       if (canvas.height !== frame.height) canvas.height = frame.height;
       ctx.putImageData(getFrameImageData(frame), 0, 0);
+      canvas.dataset.frameIndex = String(idx);
     };
 
-    if (!isPlaying || frames.length <= 1) {
-      const idx = activeFrameIndex % frames.length;
-      internalIndexRef.current = idx;
-      draw(frames[idx]);
+    if (!shouldPlay) {
+      internalIndexRef.current = safeActiveIndex;
+      draw(frames[safeActiveIndex], safeActiveIndex);
       return;
     }
 
@@ -77,9 +95,9 @@ export default function CursorCanvas({
 
     const tick = () => {
       if (cancelled) return;
-      const idx = internalIndexRef.current % frames.length;
+      const idx = getSafeIndex(internalIndexRef.current, frames.length);
       const frame = frames[idx];
-      draw(frame);
+      draw(frame, idx);
       internalIndexRef.current = (idx + 1) % frames.length;
       const delay = Math.max(MIN_FRAME_DELAY_MS, frame.delayMs || 100);
       timeoutId = setTimeout(tick, delay);
@@ -89,11 +107,14 @@ export default function CursorCanvas({
 
     return () => {
       cancelled = true;
-      if (timeoutId) clearTimeout(timeoutId);
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
     };
-  }, [frames, activeFrameIndex, isPlaying]);
+  }, [frames, safeActiveIndex, shouldPlay]);
 
-  const hotspotFrame = isPlaying && frames.length > 1 ? frames[0] : currentFrame;
+  const hotspotFrame = shouldPlay ? frames[0] : currentFrame;
 
   const emitHotspotFromPointer = (clientX: number, clientY: number) => {
     if (!onHotspotPick || !hotspotFrame) return;
@@ -153,6 +174,7 @@ export default function CursorCanvas({
     >
       <canvas
         ref={canvasRef}
+        data-playing={shouldPlay ? "true" : "false"}
         className={cn(
           "h-full w-full select-none",
           pixelated && "[image-rendering:pixelated]"
