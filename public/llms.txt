@@ -20,7 +20,7 @@ NekoCurX is a browser-based converter and inspector migrated from the original C
 - **Live CSS Cursor Playground:** Tests the active cursor frame directly inside the page using a safe PNG `data:` URL (`<= 128px`).
 - **Pre-flight Check:** Validates mapped roles, missing standard cursors, unmapped extras, and hotspot bounds prior to packaging.
 - **Web Worker Pipeline:** Offloads batch decoding and `.zip` / XCursor encoding off the main thread with progress feedback and an automatic main-thread fallback.
-- **Built-in Demo Theme:** Loads synthetic binary `.cur`/`.ani` cursors and `install.inf` so users can try the entire workflow without local files.
+- **Built-in Demo Theme:** Loads the bundled `demo-theme.zip` archive containing the **Shima Rin** pixel-art theme (15 animated `32×32` `.ani` cursors + `install.inf`) through the same ZIP import pipeline.
 
 ## Input & Output Formats
 

@@ -19,7 +19,6 @@ import {
   isZipFile,
 } from "@/lib/nkx/zip-extractor";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
-import { generateDemoWindowsTheme } from "@/lib/nkx/sample-theme";
 import { decodeCursorBatch } from "@/lib/nkx/worker-client";
 
 export type FilterMode = "all" | "mapped" | "extras";
@@ -368,38 +367,48 @@ export function useCursorTheme() {
     [ingestFileList]
   );
 
-  const handleLoadDemo = useCallback(async () => {
+  const handleLoadDemo = useCallback(async (): Promise<boolean> => {
     setIsLoading(true);
+    setStatusMessage("Loading Shima Rin demo...");
     setWarnings([]);
     try {
-      const demo = generateDemoWindowsTheme();
-      const infBytes = new TextEncoder().encode(demo.infContent);
+      const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      const demoUrl = `${basePath}/demo/demo-theme.zip`;
+      const response = await fetch(demoUrl);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
       await ingestFileList(
         [
           {
-            name: "install.inf",
-            relativePath: "NekoPaw/install.inf",
-            bytes: infBytes,
+            name: "demo-theme.zip",
+            relativePath: "demo-theme.zip",
+            mimeType: "application/zip",
+            bytes,
           },
-          ...demo.files.map((f) => ({
-            name: f.name,
-            relativePath: `NekoPaw/${f.name}`,
-            bytes: f.bytes,
-          })),
         ],
         true
       );
       setOptions((prev) => ({
         ...prev,
-        themeName: "NekoPaw Demo",
-        comment: "Pixel-art cat demo converted with NekoCurX",
-        author: "Aiko",
+        themeName: "Shima Rin",
+        comment: "Handcrafted Pixel Art demo converted with NekoCurX",
+        author: "Handcrafted Pixel Art",
         linuxFriendly: true,
         scaleAlgorithm: "nearest",
       }));
       setInputSource("Demo");
+      return true;
+    } catch (err) {
+      const detail = err instanceof Error ? ` (${err.message})` : "";
+      setWarnings([
+        `Could not load the built-in Shima Rin demo archive${detail}. Please try again or upload your own cursor files.`,
+      ]);
+      return false;
     } finally {
       setIsLoading(false);
+      setStatusMessage(null);
     }
   }, [ingestFileList]);
 

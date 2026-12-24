@@ -114,16 +114,22 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await secondFaq.click();
   await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
 
-  // Load built-in binary NekoPaw Demo Theme via Worker (8 pixel-art cat cursors)
+  // Load bundled Shima Rin binary Demo Theme archive (/demo/demo-theme.zip) via Worker
   await page.evaluate(() => window.scrollTo(0, 0));
+  const demoRespPromise = page.waitForResponse(
+    (resp) => resp.url().includes("/demo/demo-theme.zip")
+  );
   await page.getByRole("button", { name: /^Try Demo$/i }).click();
-  await expect(page.getByText("NekoPaw Demo").first()).toBeVisible();
-  await expect(page.getByText("Normal.cur").first()).toBeVisible();
+  const demoResp = await demoRespPromise;
+  expect(demoResp.status()).toBe(200);
+  await expect(page.getByText("Shima Rin").first()).toBeVisible();
+  await expect(page.getByText("Normal.ani").first()).toBeVisible();
   await expect(page.getByText("Busy.ani").first()).toBeVisible();
   await expect(page.getByText("Working.ani").first()).toBeVisible();
   await expect(page.getByText("Unavailable.ani").first()).toBeVisible();
-  await expect(page.getByText("Help.cur").first()).toBeVisible();
-  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(8);
+  await expect(page.getByText("Help.ani").first()).toBeVisible();
+  await expect(page.getByText("install.inf").first()).toBeVisible();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 
   // Verify WorkspaceBar displays Back button and Demo source badge
   await expect(page.getByRole("button", { name: /^Back$/i })).toBeVisible();
@@ -152,8 +158,8 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   const cursorCss = await playground.getAttribute("data-cursor-css");
   expect(cursorCss).toMatch(/^url\("data:image\/png;base64,/);
 
-  // Edit hotspot via numeric stepper
-  await page.getByText("Normal.cur").first().click();
+  // Edit hotspot via numeric stepper on Normal.ani
+  await page.getByText("Normal.ani").first().click();
   await page.getByRole("button", { name: /^Edit$/i }).click();
   await page.getByLabel("Hotspot X").fill("12");
   await page.getByLabel("Hotspot Y").fill("18");
@@ -172,7 +178,7 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await page.keyboard.press("ArrowRight");
   await expect(exportTab).toHaveAttribute("aria-selected", "true");
 
-  // Verify Pre-flight Check & Nearest scaling filter defaulted for NekoPaw Demo
+  // Verify Pre-flight Check & Nearest scaling filter defaulted for Shima Rin demo
   await expect(page.getByText("Pre-flight Check")).toBeVisible();
   const nearestBtn = page.getByRole("button", { name: /^Nearest$/i });
   await expect(nearestBtn).toHaveAttribute("aria-pressed", "true");

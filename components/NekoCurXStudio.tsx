@@ -101,11 +101,15 @@ export default function NekoCurXStudio() {
   );
 
   const handleLoadDemo = useCallback(async () => {
-    await theme.handleLoadDemo();
+    const ok = await theme.handleLoadDemo();
+    if (!ok) {
+      showToast("Could not load demo theme", "info");
+      return;
+    }
     setRightTab("inspect");
     setMobileTab("list");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    showToast("NekoPaw Demo loaded (8 cursors)");
+    showToast("Shima Rin demo loaded (15 cursors)");
   }, [theme, showToast]);
 
   const handleClearAll = useCallback(() => {
