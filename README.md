@@ -1,177 +1,87 @@
 # NekoCurX
 
-Convert Windows cursor themes (`.ani` / `.cur`) into Linux XCursor themes.
-
-NekoCurX is a command-line utility designed to simplify cursor theme migration between Windows and Linux. It automatically detects cursor roles, converts supported formats, generates Linux-compatible themes, and preserves compatibility aliases used across modern desktop environments.
+Convert Windows cursor themes (`.ani` / `.cur` / `.ico`) into Linux XCursor themes directly in the browser.
 
 <p align="center">
-  <img src=".meta/assets/logo.png" width="70%" alt="NekoCurX">
+  <img src="public/logo.webp" width="372" alt="NekoCurX">
 </p>
 
-<p align="center">
-  <a href="https://github.com/AikoAii/NekoCurX/stargazers">
-    <img src="https://img.shields.io/github/stars/AikoAii/NekoCurX?style=for-the-badge&logo=github" alt="Stars" />
-  </a>
-
-  <a href="https://github.com/AikoAii/NekoCurX/releases">
-    <img src="https://img.shields.io/github/v/release/AikoAii/NekoCurX?style=for-the-badge&logo=github" alt="Release" />
-  </a>
-
-  <a href="https://github.com/AikoAii/NekoCurX/commits">
-    <img src="https://img.shields.io/github/last-commit/AikoAii/NekoCurX?style=for-the-badge&logo=git&label=Last%20Commit" alt="Last Commit" />
-  </a>
-
-  <a href="./LICENSE">
-    <img src="https://img.shields.io/github/license/AikoAii/NekoCurX?style=for-the-badge" alt="License" />
-  </a>
-
-  <a href="https://github.com/AikoAii/NekoCurX/issues">
-  <img src="https://img.shields.io/github/issues/AikoAii/NekoCurX?style=for-the-badge" alt="Issues" />
-</a>
-</p>
-
-<p align="center">
-  <a href="#features">Features</a> •
-  <a href="#installation">Installation</a> •
-  <a href="#usage">Usage</a> •
-  <a href="#output">Output</a>
-</p>
+NekoCurX is a 100% client-side **Next.js 15** web application migrated from the original C++20 CLI (`libXcursor`/CMake). It parses Windows binary cursor files locally in your browser, detects cursor roles from `install.inf` (UTF-8, UTF-16LE/BE, or Windows-1252 with `%key%` variable substitution) and filename aliases, normalizes High-DPI cursors (`32`, `48`, `64px`), encodes valid **XCursor 1.0** premultiplied ARGB32 binaries, and exports a ready-to-install `.zip` archive with an idempotent POSIX `install.sh` script.
 
 ---
 
 ## Features
 
-* ANI (`.ani`) cursor conversion
-* CUR (`.cur`) cursor conversion
-* Automatic cursor role detection
-* `install.inf` mapping support
-* Linux XCursor theme generation
-* Compatibility alias generation
-* Theme metadata generation
-* One-command installation
-* Batch theme conversion
-* High-DPI Windows cursor support
-* Linux-friendly cursor normalization (`--linux-friendly`)
-* Automatic multi-size cursor generation (32, 48, 64, 128)
-* Hotspot scaling and preservation
-
+- **Binary `.ani` (RIFF/ACON) & `.cur`/`.ico` parsing** — 32/24/8/4/1-bit BMP (bottom-up & top-down, legacy alpha-0 AND-mask fallback) and embedded PNG frames
+- **Automatic role detection** — `install.inf` `[Strings]` / `[Strings.*]` mapping + Windows filename heuristics via `assets/compat_aliases.json`
+- **Live animated inspector** — frame timeline, backdrop switcher, hotspot reticle, pixel grid toggle, and standalone XCursor binary download
+- **High-DPI normalization** — `--linux-friendly` multi-size downscaling (`32`, `48`, `64px`) with proportional clamped hotspots
+- **Linux XCursor 1.0 export** — generates `cursors/`, `extras/` (when unmapped cursors exist), `index.theme`, `metadata.json`, and `install.sh` supporting `XDG_DATA_HOME`
+- **Built-in Demo Theme** — loads synthetic real binary `.cur`/`.ani` cursors + `install.inf` to exercise the full pipeline immediately
 
 ---
 
-## Installation
-
-### Download Release
-
-Download the latest release and extract it:
+## Local Development
 
 ```bash
-tar -xf NekoCurX-v0.1.1-linux-x86_64.tar.gz
-cd NekoCurX-v0.1.1
+npm install
+npm run dev
 ```
 
-Run:
+Open `http://localhost:3000`.
 
-```bash
-./nkx --help
-```
+## Scripts
 
-### Build From Source
-
-```bash
-git clone https://github.com/AikoAii/NekoCurX.git
-
-cd NekoCurX
-
-cmake -B build
-cmake --build build
-```
-
-Run:
-
-```bash
-./build/src/nkx --help
-```
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start Next.js dev server on `0.0.0.0:3000` |
+| `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run Vitest unit & integration pipeline tests |
+| `npm run test:e2e` | Run Playwright E2E tests against static export `out/` |
+| `npm run build` | Build static export into `out/` |
 
 ---
 
-## Usage
+## Static Export & GitHub Pages
 
-Scan a theme:
+`next.config.ts` is configured with `output: "export"`, `trailingSlash: true`, and `images: { unoptimized: true }`.
 
-```bash
-nkx scan ThemeFolder/
-```
-
-Inspect a cursor:
+- **Local / root domain:** leave `NEXT_PUBLIC_BASE_PATH` unset (`""`).
+- **GitHub Pages subpath:** set `NEXT_PUBLIC_BASE_PATH` to match your repository path casing (for example, `https://aikoaii.github.io/NekoCurX/`):
 
 ```bash
-nkx inspect Busy.ani
+NEXT_PUBLIC_BASE_PATH=/NekoCurX npm run build
 ```
 
-Convert a theme:
-
-```bash
-nkx convert ThemeFolder/
-```
-
-Convert with custom metadata:
-
-```bash
-nkx convert ThemeFolder/ \
-  --theme "My Cursor Theme" \
-  --comment "Custom Linux cursor theme" \
-  --author "Aiko"
-```
-
-Install directly:
-
-```bash
-nkx install ThemeFolder/
-```
-
-Convert a High-DPI Windows theme:
-
-```bash
-nkx convert ThemeFolder/ --linux-friendly
-```
-
-Install a High-DPI theme directly:
-
-```bash
-nkx install ThemeFolder/ --linux-friendly
-```
-
+Deploy the generated `out/` directory to GitHub Pages.
 
 ---
 
-## Output
+## Installing an Exported Theme on Linux
 
-```text
-ThemeName-Linux/
+Extract the downloaded `.zip` archive and run `install.sh` so all compatibility symlinks and permissions are applied reliably (even if extracted with a non-POSIX archive tool):
 
-├── cursors/
-├── extras/
-├── metadata.json
-└── index.theme
+```bash
+unzip MyTheme-Linux.zip
+cd MyTheme-Linux
+chmod +x install.sh
+./install.sh
 ```
 
-Generated themes can be installed manually or directly through the `install` command.
+Themes are installed to `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/`.
 
 ---
 
-## Support
+## Native Linux Cross-Check (Optional)
 
-If you find this project useful and would like to support its development:
+You can validate any exported archive on Linux with:
 
-<p align="left">
-  <a href="https://trakteer.id/aikoaii" target="_blank">
-    <img src="https://cdn.trakteer.id/images/embed/trbtn-red-1.png" height="40" alt="Trakteer"/>
-  </a>
+```bash
+./scripts/verify-xcursor-native.sh MyTheme-Linux.zip
+```
 
-  <a href="https://ko-fi.com/aikoai" target="_blank">
-    <img src="https://ko-fi.com/img/githubbutton_sm.svg" height="40" alt="Ko-fi"/>
-  </a>
-</p>
+It checks archive permissions (`unzip -l`), binary magic (`file`), and optionally inspects image chunks with `xcur2png` if installed.
 
 ---
 

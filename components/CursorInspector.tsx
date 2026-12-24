@@ -12,16 +12,24 @@ import {
   Link2,
   Grid3X3,
 } from "lucide-react";
-import type { LoadedCursorItem } from "@/lib/nkx/types";
-import { normalizeCursorAnimation } from "@/lib/nkx/types";
+import type { LoadedCursorItem, ScaleAlgorithm } from "@/lib/nkx/types";
+import { normalizeCursorAnimation } from "@/lib/nkx/scaler";
 import { getSymlinksForRole, sanitizeExtraName } from "@/lib/nkx/detector";
 import { inspectXcursorHeader, writeXcursor } from "@/lib/nkx/xcursor-writer";
 import CursorCanvas from "./CursorCanvas";
+import CssCursorPlayground from "./CssCursorPlayground";
 import { cn } from "@/lib/utils";
 
 interface CursorInspectorProps {
   item: LoadedCursorItem | null;
   linuxFriendly: boolean;
+  scaleAlgorithm: ScaleAlgorithm;
+  onHotspotChange: (
+    itemId: string,
+    sourceNominalSize: number,
+    hotspotX: number,
+    hotspotY: number
+  ) => void;
 }
 
 type BackdropMode = "checker-light" | "checker-dark" | "solid-white" | "solid-dark";
@@ -35,18 +43,25 @@ function formatBytes(bytes: number): string {
 export default function CursorInspector({
   item,
   linuxFriendly,
+  scaleAlgorithm,
+  onHotspotChange,
 }: CursorInspectorProps) {
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useState<BackdropMode>("checker-light");
   const [showHotspot, setShowHotspot] = useState(true);
+  const [editHotspot, setEditHotspot] = useState(false);
   const [pixelated, setPixelated] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [frameIndex, setFrameIndex] = useState(0);
 
   const normalized = useMemo(() => {
     if (!item?.animation) return null;
-    return normalizeCursorAnimation(item.animation, linuxFriendly);
-  }, [item, linuxFriendly]);
+    return normalizeCursorAnimation(
+      item.animation,
+      linuxFriendly,
+      scaleAlgorithm
+    );
+  }, [item, linuxFriendly, scaleAlgorithm]);
 
   const rawSizeSet = useMemo(
     () => new Set(item?.rawSizes ?? []),
@@ -108,7 +123,12 @@ export default function CursorInspector({
   const frames = activeSizeObj.frames;
   const safeFrameIdx = frames.length > 0 ? frameIndex % frames.length : 0;
   const activeFrame = frames[safeFrameIdx];
+  // Stable frame reference for CSS playground (frame 0 while playing — avoids timer spam)
+  const playgroundFrame = isPlaying && frames.length > 1 ? frames[0] : activeFrame;
   const isAnimated = frames.length > 1;
+  const roleLabel = item.isExtra
+    ? `extras/${sanitizeExtraName(item.fileName)}`
+    : item.assignedRole;
   const symlinks =
     !item.isExtra && item.assignedRole
       ? getSymlinksForRole(item.assignedRole)
@@ -127,6 +147,18 @@ export default function CursorInspector({
     a.download = downloadName;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const applyHotspot = (hx: number, hy: number) => {
+    const clampedX = Math.max(
+      0,
+      Math.min(Math.round(hx), Math.max(0, activeFrame.width - 1))
+    );
+    const clampedY = Math.max(
+      0,
+      Math.min(Math.round(hy), Math.max(0, activeFrame.height - 1))
+    );
+    onHotspotChange(item.id, activeSizeObj.nominalSize, clampedX, clampedY);
   };
 
   return (
@@ -167,7 +199,7 @@ export default function CursorInspector({
             backdrop === "checker-light" && "checkerboard-light",
             backdrop === "checker-dark" && "checkerboard-dark border-slate-700",
             backdrop === "solid-white" && "bg-white",
-            backdrop === "solid-dark" && "bg-[#0b1226] border-slate-800"
+            backdrop === "solid-dark" && "border-slate-800 bg-[#0b1226]"
           )}
         >
           <CursorCanvas
@@ -177,16 +209,44 @@ export default function CursorInspector({
             displaySize={148}
             showHotspot={showHotspot}
             pixelated={pixelated}
+            interactiveHotspot={editHotspot}
+            onHotspotPick={applyHotspot}
           />
 
           {/* Top-left coordinate badge */}
-          <div className="absolute left-2.5 top-2.5 rounded-md bg-white/90 px-2 py-1 font-mono text-[10px] font-medium text-slate-700 shadow-sm backdrop-blur">
+          <div
+            data-testid="inspector-coords"
+            className="absolute left-2.5 top-2.5 rounded-md bg-white/90 px-2 py-1 font-mono text-[10px] font-medium text-slate-700 shadow-sm backdrop-blur"
+          >
             {activeFrame.width}×{activeFrame.height} · hot ({activeFrame.hotspotX},{" "}
             {activeFrame.hotspotY})
           </div>
 
+          {editHotspot && (
+            <div className="absolute right-2.5 top-2.5 rounded-md bg-[#ff2e63]/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+              Click canvas to set hotspot
+            </div>
+          )}
+
           {/* Bottom controls bar */}
           <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-lg bg-white/90 p-1 shadow-sm backdrop-blur">
+            <button
+              type="button"
+              onClick={() => {
+                setShowHotspot(true);
+                setEditHotspot((v) => !v);
+              }}
+              aria-pressed={editHotspot}
+              className={cn(
+                "rounded-md px-1.5 py-1 text-[10px] font-semibold transition",
+                editHotspot
+                  ? "bg-[#ff2e63] text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              )}
+              title="Click or drag on canvas to set hotspot"
+            >
+              Edit
+            </button>
             <button
               type="button"
               onClick={() => setShowHotspot((v) => !v)}
@@ -239,6 +299,53 @@ export default function CursorInspector({
           </div>
         </div>
 
+        {/* Fine-tune Hotspot Inputs */}
+        {editHotspot && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-[#ff2e63]/20 bg-[#ff2e63]/[0.04] px-3 py-2 text-xs">
+            <span className="font-semibold text-[#0b1226]">Hotspot:</span>
+            <label className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-600">
+              X
+              <input
+                type="number"
+                aria-label="Hotspot X"
+                min={0}
+                max={Math.max(0, activeFrame.width - 1)}
+                value={activeFrame.hotspotX}
+                onChange={(e) =>
+                  applyHotspot(Number(e.target.value), activeFrame.hotspotY)
+                }
+                className="w-14 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-center font-mono text-xs text-[#0b1226] outline-none focus:border-[#ff2e63]"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-600">
+              Y
+              <input
+                type="number"
+                aria-label="Hotspot Y"
+                min={0}
+                max={Math.max(0, activeFrame.height - 1)}
+                value={activeFrame.hotspotY}
+                onChange={(e) =>
+                  applyHotspot(activeFrame.hotspotX, Number(e.target.value))
+                }
+                className="w-14 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-center font-mono text-xs text-[#0b1226] outline-none focus:border-[#ff2e63]"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                applyHotspot(
+                  Math.floor(activeFrame.width / 2),
+                  Math.floor(activeFrame.height / 2)
+                )
+              }
+              className="ml-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-slate-300"
+            >
+              Center
+            </button>
+          </div>
+        )}
+
         {/* Size selector */}
         <div className="mt-3.5">
           <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -246,7 +353,7 @@ export default function CursorInspector({
             {linuxFriendly && (
               <span className="inline-flex items-center gap-1 normal-case tracking-normal text-[#7c5cfc]">
                 <Sparkles className="h-3 w-3" />
-                --linux-friendly active
+                {scaleAlgorithm}
               </span>
             )}
           </div>
@@ -351,6 +458,13 @@ export default function CursorInspector({
             </div>
           </div>
         )}
+
+        {/* Live CSS Cursor Playground */}
+        <CssCursorPlayground
+          frame={playgroundFrame}
+          scaleAlgorithm={scaleAlgorithm}
+          roleName={roleLabel}
+        />
 
         {/* XCursor Binary Verification + Metadata */}
         {xcursorMeta && (

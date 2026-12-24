@@ -1,3 +1,5 @@
+import { NkxError } from "./errors";
+
 export interface RiffChunk {
   id: string;
   size: number;
@@ -6,20 +8,15 @@ export interface RiffChunk {
   children: RiffChunk[];
 }
 
-const decoder = new TextDecoder("ascii");
+const asciiDecoder = new TextDecoder("ascii");
 
 function readFourCC(bytes: Uint8Array, offset: number): string {
-  return decoder.decode(bytes.subarray(offset, offset + 4));
+  return asciiDecoder.decode(bytes.subarray(offset, offset + 4));
 }
 
 function readU32LE(bytes: Uint8Array, offset: number): number {
-  return (
-    (bytes[offset] |
-      (bytes[offset + 1] << 8) |
-      (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24)) >>>
-    0
-  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(offset, true);
 }
 
 export function findChild(chunk: RiffChunk, id: string): RiffChunk | undefined {
@@ -36,7 +33,10 @@ function parseChunk(
   limit: number
 ): { chunk: RiffChunk; nextOffset: number } {
   if (offset + 8 > limit) {
-    throw new Error("Invalid RIFF header: unexpected end of data reading chunk header");
+    throw new NkxError(
+      "INVALID_RIFF_HEADER",
+      "Unexpected end of data reading RIFF chunk header"
+    );
   }
 
   const id = readFourCC(bytes, offset);
@@ -45,11 +45,16 @@ function parseChunk(
 
   if (id === "RIFF" || id === "LIST") {
     if (size < 4 || pos + 4 > limit) {
-      throw new Error(`Invalid RIFF container chunk "${id}": missing form type`);
+      throw new NkxError(
+        "INVALID_RIFF_HEADER",
+        `Invalid RIFF container chunk "${id}": missing form type`
+      );
     }
     const formType = readFourCC(bytes, pos);
     pos += 4;
-    const containerEnd = Math.min(limit, pos + (size - 4));
+
+    const declaredEnd = offset + 8 + size;
+    const containerEnd = Math.min(limit, declaredEnd);
     const children: RiffChunk[] = [];
 
     while (pos + 8 <= containerEnd) {
@@ -59,21 +64,25 @@ function parseChunk(
         children.push(res.chunk);
         pos = res.nextOffset;
       } catch {
-        // Stop on trailing padding or malformed tail chunk (matches C++ reader)
+        // Stop gracefully on trailing padding or malformed tail chunk
         break;
       }
     }
 
-    const paddedEnd = pos + ((pos - offset) % 2);
+    // Align container advance to word boundary (even size)
+    const alignedEnd = offset + 8 + size + (size % 2);
     return {
       chunk: { id, size, formType, children },
-      nextOffset: Math.min(limit, Math.max(containerEnd, paddedEnd)),
+      nextOffset: Math.min(limit, alignedEnd),
     };
   }
 
   const dataEnd = pos + size;
   if (dataEnd > limit) {
-    throw new Error(`Invalid RIFF chunk "${id}": declared size (${size}) exceeds available data`);
+    throw new NkxError(
+      "INVALID_RIFF_HEADER",
+      `Invalid RIFF chunk "${id}": declared size (${size}) exceeds available data`
+    );
   }
 
   const data = bytes.subarray(pos, dataEnd);
@@ -86,12 +95,21 @@ function parseChunk(
 }
 
 /**
- * Parses a RIFF binary stream (matches src/ani/riff.cpp).
+ * Parses a RIFF binary stream with bounds checking and odd-byte alignment padding.
  */
 export function parseRiff(buffer: Uint8Array): RiffChunk {
+  if (buffer.length < 12) {
+    throw new NkxError(
+      "INVALID_RIFF_HEADER",
+      "Buffer too small to contain a valid RIFF header"
+    );
+  }
   const { chunk } = parseChunk(buffer, 0, buffer.length);
   if (chunk.id !== "RIFF") {
-    throw new Error(`Expected RIFF header, got "${chunk.id}"`);
+    throw new NkxError(
+      "INVALID_RIFF_HEADER",
+      `Expected RIFF header, got "${chunk.id}"`
+    );
   }
   return chunk;
 }

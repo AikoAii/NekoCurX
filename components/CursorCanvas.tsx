@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { CursorFrame } from "@/lib/nkx/types";
+import { MIN_FRAME_DELAY_MS, type CursorFrame } from "@/lib/nkx/types";
 import { cn } from "@/lib/utils";
 
 interface CursorCanvasProps {
@@ -11,7 +11,26 @@ interface CursorCanvasProps {
   displaySize: number;
   showHotspot?: boolean;
   pixelated?: boolean;
+  interactiveHotspot?: boolean;
+  onHotspotPick?: (x: number, y: number) => void;
   className?: string;
+}
+
+const frameImageDataCache = new WeakMap<CursorFrame, ImageData>();
+
+function getFrameImageData(frame: CursorFrame): ImageData {
+  const cached = frameImageDataCache.get(frame);
+  if (
+    cached &&
+    cached.width === frame.width &&
+    cached.height === frame.height
+  ) {
+    return cached;
+  }
+  const copy = new Uint8ClampedArray(frame.rgbaPixels);
+  const imageData = new ImageData(copy, frame.width, frame.height);
+  frameImageDataCache.set(frame, imageData);
+  return imageData;
 }
 
 export default function CursorCanvas({
@@ -21,13 +40,14 @@ export default function CursorCanvas({
   displaySize,
   showHotspot = false,
   pixelated = false,
+  interactiveHotspot = false,
+  onHotspotPick,
   className,
 }: CursorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const internalIndexRef = useRef(0);
-  const frameRef = useRef<CursorFrame | null>(null);
+  const draggingHotspotRef = useRef(false);
 
-  // Sync controlled frame index when paused
   const currentFrame = frames.length
     ? frames[activeFrameIndex % frames.length]
     : null;
@@ -40,15 +60,9 @@ export default function CursorCanvas({
     if (!ctx) return;
 
     const draw = (frame: CursorFrame) => {
-      canvas.width = frame.width;
-      canvas.height = frame.height;
-      const imageData = new ImageData(
-        new Uint8ClampedArray(frame.rgbaPixels),
-        frame.width,
-        frame.height
-      );
-      ctx.putImageData(imageData, 0, 0);
-      frameRef.current = frame;
+      if (canvas.width !== frame.width) canvas.width = frame.width;
+      if (canvas.height !== frame.height) canvas.height = frame.height;
+      ctx.putImageData(getFrameImageData(frame), 0, 0);
     };
 
     if (!isPlaying || frames.length <= 1) {
@@ -67,7 +81,7 @@ export default function CursorCanvas({
       const frame = frames[idx];
       draw(frame);
       internalIndexRef.current = (idx + 1) % frames.length;
-      const delay = Math.max(32, frame.delayMs || 100);
+      const delay = Math.max(MIN_FRAME_DELAY_MS, frame.delayMs || 100);
       timeoutId = setTimeout(tick, delay);
     };
 
@@ -80,6 +94,26 @@ export default function CursorCanvas({
   }, [frames, activeFrameIndex, isPlaying]);
 
   const hotspotFrame = isPlaying && frames.length > 1 ? frames[0] : currentFrame;
+
+  const emitHotspotFromPointer = (clientX: number, clientY: number) => {
+    if (!onHotspotPick || !hotspotFrame) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const relX = (clientX - rect.left) / rect.width;
+    const relY = (clientY - rect.top) / rect.height;
+    const px = Math.max(
+      0,
+      Math.min(Math.floor(relX * hotspotFrame.width), hotspotFrame.width - 1)
+    );
+    const py = Math.max(
+      0,
+      Math.min(Math.floor(relY * hotspotFrame.height), hotspotFrame.height - 1)
+    );
+    onHotspotPick(px, py);
+  };
+
   const hotspotLeftPct =
     hotspotFrame && hotspotFrame.width > 0
       ? ((hotspotFrame.hotspotX + 0.5) / hotspotFrame.width) * 100
@@ -91,12 +125,38 @@ export default function CursorCanvas({
 
   return (
     <div
-      className={cn("relative inline-flex items-center justify-center", className)}
+      className={cn(
+        "relative inline-flex items-center justify-center",
+        interactiveHotspot && "cursor-crosshair touch-none",
+        className
+      )}
       style={{ width: displaySize, height: displaySize }}
+      onPointerDown={(e) => {
+        if (!interactiveHotspot || !onHotspotPick) return;
+        e.preventDefault();
+        draggingHotspotRef.current = true;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        emitHotspotFromPointer(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (!interactiveHotspot || !draggingHotspotRef.current) return;
+        emitHotspotFromPointer(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (!draggingHotspotRef.current) return;
+        draggingHotspotRef.current = false;
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+      }}
+      onPointerCancel={() => {
+        draggingHotspotRef.current = false;
+      }}
     >
       <canvas
         ref={canvasRef}
-        className={cn("h-full w-full select-none", pixelated && "[image-rendering:pixelated]")}
+        className={cn(
+          "h-full w-full select-none",
+          pixelated && "[image-rendering:pixelated]"
+        )}
       />
       {showHotspot && hotspotFrame && (
         <div

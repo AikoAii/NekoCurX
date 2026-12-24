@@ -1,3 +1,4 @@
+import { NkxError } from "./errors";
 import type { CursorAnimation } from "./types";
 
 const XCURSOR_MAGIC = 0x72756358; // "Xcur" in little-endian
@@ -7,10 +8,14 @@ const XCURSOR_IMAGE_TYPE = 0xfffd0002;
 const XCURSOR_IMAGE_HEADER_SIZE = 36;
 const XCURSOR_IMAGE_VERSION = 1;
 
+function clampHotspot(value: number, dim: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(Math.round(value), Math.max(0, dim - 1)));
+}
+
 /**
  * Encodes a CursorAnimation into a valid Linux XCursor (Xcur) binary file.
- * Replaces libXcursor (XcursorFileSaveImages) in pure TypeScript with
- * exact Xcursor 1.0 format compliance and premultiplied ARGB pixels.
+ * Uses Xcursor 1.0 little-endian layout with premultiplied ARGB32 pixels ([B, G, R, A]).
  */
 export function writeXcursor(animation: CursorAnimation): Uint8Array {
   const flatImages: Array<{
@@ -25,20 +30,37 @@ export function writeXcursor(animation: CursorAnimation): Uint8Array {
 
   for (const cs of animation.sizes) {
     for (const frame of cs.frames) {
+      if (frame.width <= 0 || frame.height <= 0) {
+        throw new NkxError(
+          "INVALID_XCURSOR_DATA",
+          `Invalid frame dimensions (${frame.width}x${frame.height})`
+        );
+      }
+      const expectedBytes = frame.width * frame.height * 4;
+      if (frame.rgbaPixels.length < expectedBytes) {
+        throw new NkxError(
+          "INVALID_XCURSOR_DATA",
+          `Pixel buffer too small for ${frame.width}x${frame.height} frame (expected ${expectedBytes}, got ${frame.rgbaPixels.length})`
+        );
+      }
+
       flatImages.push({
         nominalSize: cs.nominalSize,
         width: frame.width,
         height: frame.height,
-        xhot: Math.min(frame.hotspotX, Math.max(0, frame.width - 1)),
-        yhot: Math.min(frame.hotspotY, Math.max(0, frame.height - 1)),
-        delay: frame.delayMs || 0,
+        xhot: clampHotspot(frame.hotspotX, frame.width),
+        yhot: clampHotspot(frame.hotspotY, frame.height),
+        delay: Math.max(0, Math.round(frame.delayMs || 0)),
         rgbaPixels: frame.rgbaPixels,
       });
     }
   }
 
   if (flatImages.length === 0) {
-    throw new Error("No frames to write into XCursor binary");
+    throw new NkxError(
+      "INVALID_XCURSOR_DATA",
+      "No frames to write into XCursor binary"
+    );
   }
 
   const tocSize = flatImages.length * 12;
@@ -92,9 +114,9 @@ export function writeXcursor(animation: CursorAnimation): Uint8Array {
       const a = src[si + 3];
 
       // Premultiply RGB by alpha per Xcursor specification
-      const pr = a === 255 ? r : Math.round((r * a) / 255);
-      const pg = a === 255 ? g : Math.round((g * a) / 255);
-      const pb = a === 255 ? b : Math.round((b * a) / 255);
+      const pr = a === 255 ? r : a === 0 ? 0 : Math.round((r * a) / 255);
+      const pg = a === 255 ? g : a === 0 ? 0 : Math.round((g * a) / 255);
+      const pb = a === 255 ? b : a === 0 ? 0 : Math.round((b * a) / 255);
 
       out[pOffset] = pb;
       out[pOffset + 1] = pg;

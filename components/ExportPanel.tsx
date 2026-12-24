@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Check,
   Copy,
@@ -14,9 +14,13 @@ import {
 import type {
   BuiltThemeSummary,
   LoadedCursorItem,
+  ScaleAlgorithm,
   ThemeBuildOptions,
 } from "@/lib/nkx/types";
-import { buildThemeArchive } from "@/lib/nkx/theme-builder";
+import { runPreflightCheck } from "@/lib/nkx/preflight";
+import type { PipelineProgress } from "@/lib/nkx/protocol";
+import { buildThemeArchiveAsync } from "@/lib/nkx/worker-client";
+import PreflightReportPanel from "./PreflightReportPanel";
 import { cn } from "@/lib/utils";
 
 interface ExportPanelProps {
@@ -28,6 +32,16 @@ interface ExportPanelProps {
 }
 
 type PreviewTab = "index" | "metadata" | "install";
+
+const SCALE_ALGORITHMS: Array<{
+  id: ScaleAlgorithm;
+  label: string;
+  hint: string;
+}> = [
+  { id: "bilinear", label: "Bilinear", hint: "Smooth premultiplied" },
+  { id: "nearest", label: "Nearest", hint: "Crisp pixel-art" },
+  { id: "bicubic", label: "Bicubic", hint: "Sharp Catmull-Rom" },
+];
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -43,18 +57,30 @@ export default function ExportPanel({
   onBuilt,
 }: ExportPanelProps) {
   const [isBuilding, setIsBuilding] = useState(false);
+  const [buildProgress, setBuildProgress] = useState<PipelineProgress | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>("index");
   const [copied, setCopied] = useState(false);
 
   const validItems = items.filter((i) => i.status === "parsed" && i.animation);
+  const activeAlgorithm: ScaleAlgorithm = options.scaleAlgorithm ?? "bilinear";
+
+  const preflight = useMemo(
+    () => runPreflightCheck(items, options),
+    [items, options]
+  );
 
   const handleBuildAndDownload = async () => {
     if (validItems.length === 0) return;
     setIsBuilding(true);
+    setBuildProgress(null);
     setBuildError(null);
     try {
-      const summary = await buildThemeArchive(validItems, options);
+      const summary = await buildThemeArchiveAsync(
+        validItems,
+        options,
+        setBuildProgress
+      );
       onBuilt(summary);
 
       const safeFile =
@@ -74,6 +100,7 @@ export default function ExportPanel({
       );
     } finally {
       setIsBuilding(false);
+      setBuildProgress(null);
     }
   };
 
@@ -206,8 +233,8 @@ export default function ExportPanel({
               </span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Synthesizes missing standard XCursor sizes (32, 48, 64px) via
-              bilinear downscaling with proportional hotspots.
+              Synthesizes missing standard XCursor sizes (32, 48, 64px) with
+              proportional hotspots.
             </p>
           </div>
           <span
@@ -225,6 +252,43 @@ export default function ExportPanel({
           </span>
         </button>
 
+        {/* Scaling Algorithm Selector */}
+        {options.linuxFriendly && (
+          <div>
+            <div className="mb-1.5 text-[11px] font-semibold text-slate-700">
+              Scaling Filter
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {SCALE_ALGORITHMS.map((algo) => {
+                const selected = activeAlgorithm === algo.id;
+                return (
+                  <button
+                    key={algo.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      onOptionsChange({ scaleAlgorithm: algo.id });
+                      onBuilt(null);
+                    }}
+                    className={cn(
+                      "rounded-xl border px-2 py-2 text-center transition",
+                      selected
+                        ? "border-[#1677ff] bg-[#1677ff]/[0.06] text-[#1677ff]"
+                        : "border-slate-200 bg-slate-50/70 text-slate-600 hover:border-slate-300 hover:bg-white"
+                    )}
+                  >
+                    <div className="text-xs font-bold">{algo.label}</div>
+                    <div className="text-[10px] opacity-75">{algo.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Pre-flight Validation Report */}
+        <PreflightReportPanel report={preflight} />
+
         {buildError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             {buildError}
@@ -241,7 +305,7 @@ export default function ExportPanel({
           {isBuilding ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Encoding XCursor Theme…
+              {buildProgress?.label ?? "Encoding XCursor Theme…"}
             </>
           ) : (
             <>

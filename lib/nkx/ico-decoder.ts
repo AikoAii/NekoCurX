@@ -1,21 +1,14 @@
+import { NkxError } from "./errors";
 import type { CursorFrame } from "./types";
 
-function readU16LE(bytes: Uint8Array, offset: number): number {
-  return bytes[offset] | (bytes[offset + 1] << 8);
-}
+export type PngDecoder = (
+  data: Uint8Array,
+  hotspotX: number,
+  hotspotY: number
+) => Promise<CursorFrame>;
 
-function readU32LE(bytes: Uint8Array, offset: number): number {
-  return (
-    (bytes[offset] |
-      (bytes[offset + 1] << 8) |
-      (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24)) >>>
-    0
-  );
-}
-
-function readI32LE(bytes: Uint8Array, offset: number): number {
-  return readU32LE(bytes, offset) | 0;
+export interface DecodeIconOptions {
+  pngDecoder?: PngDecoder;
 }
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -28,55 +21,90 @@ function isPng(data: Uint8Array): boolean {
   return true;
 }
 
-async function decodePngFrame(
+function createView(bytes: Uint8Array): DataView {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+/**
+ * Default browser-native PNG decoder adapter.
+ * Ensures ImageBitmap resources are always closed via try/finally.
+ */
+export const browserPngDecoder: PngDecoder = async (
   data: Uint8Array,
   hotspotX: number,
   hotspotY: number
-): Promise<CursorFrame> {
-  const buffer = data.slice().buffer as ArrayBuffer;
-  const blob = new Blob([buffer], { type: "image/png" });
-  const bitmap = await createImageBitmap(blob);
-  const w = bitmap.width;
-  const h = bitmap.height;
-
-  let rgba: Uint8ClampedArray;
-  if (typeof OffscreenCanvas !== "undefined") {
-    const canvas = new OffscreenCanvas(w, h);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Unable to initialize 2D context for PNG frame decoding");
-    ctx.drawImage(bitmap, 0, 0);
-    rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
-  } else {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Unable to initialize 2D context for PNG frame decoding");
-    ctx.drawImage(bitmap, 0, 0);
-    rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
+): Promise<CursorFrame> => {
+  if (typeof createImageBitmap !== "function") {
+    throw new NkxError(
+      "UNSUPPORTED_FORMAT",
+      "PNG-encoded cursor frames require a browser ImageBitmap API or custom pngDecoder adapter"
+    );
   }
-  bitmap.close();
 
-  return {
-    width: w,
-    height: h,
-    hotspotX,
-    hotspotY,
-    delayMs: 0,
-    rgbaPixels: rgba,
-  };
-}
+  const copy = new Uint8Array(data);
+  const blob = new Blob([copy], { type: "image/png" });
+  const bitmap = await createImageBitmap(blob);
+
+  try {
+    const w = bitmap.width;
+    const h = bitmap.height;
+    let rgba: Uint8ClampedArray;
+
+    if (typeof OffscreenCanvas !== "undefined") {
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        throw new NkxError(
+          "INTERNAL_ERROR",
+          "Unable to initialize OffscreenCanvas 2D context for PNG frame decoding"
+        );
+      }
+      ctx.drawImage(bitmap, 0, 0);
+      rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
+    } else if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        throw new NkxError(
+          "INTERNAL_ERROR",
+          "Unable to initialize canvas 2D context for PNG frame decoding"
+        );
+      }
+      ctx.drawImage(bitmap, 0, 0);
+      rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
+    } else {
+      throw new NkxError(
+        "UNSUPPORTED_FORMAT",
+        "No 2D canvas implementation available for PNG frame decoding"
+      );
+    }
+
+    return {
+      width: w,
+      height: h,
+      hotspotX,
+      hotspotY,
+      delayMs: 0,
+      rgbaPixels: rgba,
+    };
+  } finally {
+    bitmap.close();
+  }
+};
 
 function getAndMaskAlpha(
   andMask: Uint8Array | null,
   w: number,
   h: number,
   x: number,
-  y: number
+  y: number,
+  isTopDown: boolean
 ): number {
   if (!andMask || andMask.length === 0) return 255;
   const andRowBytes = Math.ceil(w / 32) * 4;
-  const maskY = h - 1 - y;
+  const maskY = isTopDown ? y : h - 1 - y;
   const byteIdx = maskY * andRowBytes + Math.floor(x / 8);
   if (byteIdx >= andMask.length) return 255;
   const bit = (andMask[byteIdx] >> (7 - (x % 8))) & 1;
@@ -87,22 +115,23 @@ function decodeBmp32(
   pixelData: Uint8Array,
   w: number,
   h: number,
-  andMask: Uint8Array | null
+  andMask: Uint8Array | null,
+  isTopDown: boolean
 ): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(w * h * 4);
   const rowBytes = w * 4;
   let hasAnyNonZeroAlpha = false;
 
   for (let y = 0; y < h; y++) {
-    const srcRow = (h - 1 - y) * rowBytes;
+    const srcRow = (isTopDown ? y : h - 1 - y) * rowBytes;
     const dstRow = y * w * 4;
     for (let x = 0; x < w; x++) {
       const si = srcRow + x * 4;
       const di = dstRow + x * 4;
-      const b = pixelData[si] ?? 0;
-      const g = pixelData[si + 1] ?? 0;
-      const r = pixelData[si + 2] ?? 0;
-      const a = pixelData[si + 3] ?? 0;
+      const b = pixelData[si];
+      const g = pixelData[si + 1];
+      const r = pixelData[si + 2];
+      const a = pixelData[si + 3];
       if (a > 0) hasAnyNonZeroAlpha = true;
       rgba[di] = r;
       rgba[di + 1] = g;
@@ -116,7 +145,7 @@ function decodeBmp32(
     for (let y = 0; y < h; y++) {
       const dstRow = y * w * 4;
       for (let x = 0; x < w; x++) {
-        rgba[dstRow + x * 4 + 3] = getAndMaskAlpha(andMask, w, h, x, y);
+        rgba[dstRow + x * 4 + 3] = getAndMaskAlpha(andMask, w, h, x, y, isTopDown);
       }
     }
   }
@@ -128,21 +157,22 @@ function decodeBmp24(
   pixelData: Uint8Array,
   w: number,
   h: number,
-  andMask: Uint8Array | null
+  andMask: Uint8Array | null,
+  isTopDown: boolean
 ): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(w * h * 4);
   const rowBytes = Math.ceil((w * 3) / 4) * 4;
 
   for (let y = 0; y < h; y++) {
-    const srcRow = (h - 1 - y) * rowBytes;
+    const srcRow = (isTopDown ? y : h - 1 - y) * rowBytes;
     const dstRow = y * w * 4;
     for (let x = 0; x < w; x++) {
       const si = srcRow + x * 3;
       const di = dstRow + x * 4;
-      rgba[di] = pixelData[si + 2] ?? 0;
-      rgba[di + 1] = pixelData[si + 1] ?? 0;
-      rgba[di + 2] = pixelData[si] ?? 0;
-      rgba[di + 3] = getAndMaskAlpha(andMask, w, h, x, y);
+      rgba[di] = pixelData[si + 2];
+      rgba[di + 1] = pixelData[si + 1];
+      rgba[di + 2] = pixelData[si];
+      rgba[di + 3] = getAndMaskAlpha(andMask, w, h, x, y, isTopDown);
     }
   }
   return rgba;
@@ -155,23 +185,24 @@ function decodeBmpIndexed(
   w: number,
   h: number,
   bitCount: number,
-  andMask: Uint8Array | null
+  andMask: Uint8Array | null,
+  isTopDown: boolean
 ): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(w * h * 4);
   const rowBytes = Math.ceil((w * bitCount) / 32) * 4;
 
   for (let y = 0; y < h; y++) {
-    const srcRow = (h - 1 - y) * rowBytes;
+    const srcRow = (isTopDown ? y : h - 1 - y) * rowBytes;
     const dstRow = y * w * 4;
     for (let x = 0; x < w; x++) {
       let idx = 0;
       if (bitCount === 8) {
-        idx = pixelData[srcRow + x] ?? 0;
+        idx = pixelData[srcRow + x];
       } else if (bitCount === 4) {
-        const byte = pixelData[srcRow + Math.floor(x / 2)] ?? 0;
+        const byte = pixelData[srcRow + Math.floor(x / 2)];
         idx = x % 2 === 0 ? (byte >> 4) & 0x0f : byte & 0x0f;
       } else if (bitCount === 1) {
-        const byte = pixelData[srcRow + Math.floor(x / 8)] ?? 0;
+        const byte = pixelData[srcRow + Math.floor(x / 8)];
         idx = (byte >> (7 - (x % 8))) & 0x01;
       }
 
@@ -181,7 +212,7 @@ function decodeBmpIndexed(
         rgba[di + 1] = palette[idx * 4 + 1];
         rgba[di + 2] = palette[idx * 4];
       }
-      rgba[di + 3] = getAndMaskAlpha(andMask, w, h, x, y);
+      rgba[di + 3] = getAndMaskAlpha(andMask, w, h, x, y, isTopDown);
     }
   }
   return rgba;
@@ -190,42 +221,71 @@ function decodeBmpIndexed(
 async function decodeSingleImage(
   data: Uint8Array,
   hotspotX: number,
-  hotspotY: number
+  hotspotY: number,
+  expectedWidth: number,
+  expectedHeight: number,
+  pngDecoder: PngDecoder
 ): Promise<CursorFrame> {
   if (isPng(data)) {
-    return decodePngFrame(data, hotspotX, hotspotY);
+    return pngDecoder(data, hotspotX, hotspotY);
   }
 
   if (data.length < 40) {
-    throw new Error("BMP DIB header too small");
+    throw new NkxError("INVALID_ICON_DATA", "BMP DIB header too small");
   }
 
-  const headerSize = readU32LE(data, 0);
-  const width = readI32LE(data, 4);
-  const rawHeight = readI32LE(data, 8);
-  const bitCount = readU16LE(data, 14);
-  const colorsUsed = readU32LE(data, 32);
+  const view = createView(data);
+  const headerSize = view.getUint32(0, true);
+  if (headerSize < 40 || headerSize > data.length) {
+    throw new NkxError(
+      "INVALID_ICON_DATA",
+      `Invalid BMP DIB header size (${headerSize})`
+    );
+  }
 
-  const w = Math.abs(width);
+  const rawWidth = view.getInt32(4, true);
+  const rawHeight = view.getInt32(8, true);
+  const bitCount = view.getUint16(14, true);
+  const compression = view.getUint32(16, true);
+  const colorsUsed = view.getUint32(32, true);
+
+  // BI_RGB (0) is standard for ICO/CUR BMP payloads.
+  if (compression !== 0) {
+    throw new NkxError(
+      "UNSUPPORTED_FORMAT",
+      `Unsupported BMP compression mode: ${compression}`
+    );
+  }
+
+  const isTopDown = rawHeight < 0;
+  const w = Math.abs(rawWidth) || expectedWidth;
   // ICO/CUR BMP height is doubled (XOR mask + AND mask)
-  const h = Math.floor(Math.abs(rawHeight) / 2);
+  const h = Math.floor(Math.abs(rawHeight) / 2) || expectedHeight;
 
-  if (w === 0 || h === 0 || w > 1024 || h > 1024) {
-    throw new Error(`Invalid BMP dimensions (${w}x${h})`);
+  if (w <= 0 || h <= 0 || w > 1024 || h > 1024) {
+    throw new NkxError(
+      "INVALID_ICON_DATA",
+      `Invalid BMP dimensions (${w}x${h})`
+    );
   }
 
-  const dibOffset = Math.max(40, headerSize);
   let paletteCount = 0;
   let paletteSize = 0;
-  if (bitCount <= 8) {
-    paletteCount = colorsUsed > 0 ? colorsUsed : 1 << bitCount;
+  if (bitCount === 1 || bitCount === 4 || bitCount === 8) {
+    const maxPalette = 1 << bitCount;
+    paletteCount =
+      colorsUsed > 0 ? Math.min(colorsUsed, maxPalette) : maxPalette;
     paletteSize = paletteCount * 4;
+    if (headerSize + paletteSize > data.length) {
+      throw new NkxError(
+        "INVALID_ICON_DATA",
+        "BMP color palette truncated"
+      );
+    }
   }
 
-  const palette = data.subarray(dibOffset, dibOffset + paletteSize);
-  const pixelOffset = dibOffset + paletteSize;
-  const pixelData = data.subarray(pixelOffset);
-
+  const palette = data.subarray(headerSize, headerSize + paletteSize);
+  const pixelData = data.subarray(headerSize + paletteSize);
   const andRowBytes = Math.ceil(w / 32) * 4;
   const andSize = andRowBytes * h;
 
@@ -233,29 +293,59 @@ async function decodeSingleImage(
 
   if (bitCount === 32) {
     const xorSize = w * h * 4;
+    if (pixelData.length < xorSize) {
+      throw new NkxError(
+        "INVALID_ICON_DATA",
+        `32-bit BMP pixel data truncated (expected ${xorSize}, got ${pixelData.length})`
+      );
+    }
     const andMask =
       pixelData.length >= xorSize + andSize
         ? pixelData.subarray(xorSize, xorSize + andSize)
         : null;
-    rgba = decodeBmp32(pixelData, w, h, andMask);
+    rgba = decodeBmp32(pixelData, w, h, andMask, isTopDown);
   } else if (bitCount === 24) {
     const xorRowBytes = Math.ceil((w * 3) / 4) * 4;
     const xorSize = xorRowBytes * h;
+    if (pixelData.length < xorSize) {
+      throw new NkxError(
+        "INVALID_ICON_DATA",
+        `24-bit BMP pixel data truncated (expected ${xorSize}, got ${pixelData.length})`
+      );
+    }
     const andMask =
       pixelData.length >= xorSize + andSize
         ? pixelData.subarray(xorSize, xorSize + andSize)
         : null;
-    rgba = decodeBmp24(pixelData, w, h, andMask);
+    rgba = decodeBmp24(pixelData, w, h, andMask, isTopDown);
   } else if (bitCount === 8 || bitCount === 4 || bitCount === 1) {
     const xorRowBytes = Math.ceil((w * bitCount) / 32) * 4;
     const xorSize = xorRowBytes * h;
+    if (pixelData.length < xorSize) {
+      throw new NkxError(
+        "INVALID_ICON_DATA",
+        `${bitCount}-bit BMP pixel data truncated (expected ${xorSize}, got ${pixelData.length})`
+      );
+    }
     const andMask =
       pixelData.length >= xorSize + andSize
         ? pixelData.subarray(xorSize, xorSize + andSize)
         : null;
-    rgba = decodeBmpIndexed(palette, paletteCount, pixelData, w, h, bitCount, andMask);
+    rgba = decodeBmpIndexed(
+      palette,
+      paletteCount,
+      pixelData,
+      w,
+      h,
+      bitCount,
+      andMask,
+      isTopDown
+    );
   } else {
-    throw new Error(`Unsupported BMP bit depth: ${bitCount}`);
+    throw new NkxError(
+      "UNSUPPORTED_FORMAT",
+      `Unsupported BMP bit depth: ${bitCount}`
+    );
   }
 
   return {
@@ -270,22 +360,30 @@ async function decodeSingleImage(
 
 /**
  * Decodes an ICO or CUR binary blob into one or more CursorFrames.
- * Matches src/ani/ico_decoder.cpp, with added browser-native PNG & 1/4-bit BMP support.
+ * Supports injectable pngDecoder for Node.js unit testing.
  */
-export async function decodeIconData(data: Uint8Array): Promise<CursorFrame[]> {
+export async function decodeIconData(
+  data: Uint8Array,
+  options: DecodeIconOptions = {}
+): Promise<CursorFrame[]> {
   if (data.length < 6) {
-    throw new Error("Data too small for ICO/CUR header");
+    throw new NkxError("INVALID_ICON_DATA", "Data too small for ICO/CUR header");
   }
 
-  const reserved = readU16LE(data, 0);
-  const type = readU16LE(data, 2); // 1 = ICO, 2 = CUR
-  const count = readU16LE(data, 4);
+  const view = createView(data);
+  const reserved = view.getUint16(0, true);
+  const type = view.getUint16(2, true); // 1 = ICO, 2 = CUR
+  const count = view.getUint16(4, true);
 
   if (reserved !== 0 || (type !== 1 && type !== 2)) {
-    throw new Error(`Invalid ICO/CUR header (reserved=${reserved}, type=${type})`);
+    throw new NkxError(
+      "INVALID_ICON_DATA",
+      `Invalid ICO/CUR header (reserved=${reserved}, type=${type})`
+    );
   }
 
   const isCur = type === 2;
+  const pngDecoder = options.pngDecoder ?? browserPngDecoder;
   const frames: CursorFrame[] = [];
   let lastError: Error | null = null;
 
@@ -293,10 +391,16 @@ export async function decodeIconData(data: Uint8Array): Promise<CursorFrame[]> {
     const entryOffset = 6 + i * 16;
     if (entryOffset + 16 > data.length) break;
 
-    const hotspotX = isCur ? readU16LE(data, entryOffset + 4) : 0;
-    const hotspotY = isCur ? readU16LE(data, entryOffset + 6) : 0;
-    const bytesInRes = readU32LE(data, entryOffset + 8);
-    const imageOffset = readU32LE(data, entryOffset + 12);
+    const entryWidthByte = data[entryOffset];
+    const entryHeightByte = data[entryOffset + 1];
+    // Per ICO/CUR specification, 0 denotes 256px
+    const expectedWidth = entryWidthByte === 0 ? 256 : entryWidthByte;
+    const expectedHeight = entryHeightByte === 0 ? 256 : entryHeightByte;
+
+    const hotspotX = isCur ? view.getUint16(entryOffset + 4, true) : 0;
+    const hotspotY = isCur ? view.getUint16(entryOffset + 6, true) : 0;
+    const bytesInRes = view.getUint32(entryOffset + 8, true);
+    const imageOffset = view.getUint32(entryOffset + 12, true);
 
     if (imageOffset + bytesInRes > data.length || bytesInRes === 0) {
       continue;
@@ -304,7 +408,14 @@ export async function decodeIconData(data: Uint8Array): Promise<CursorFrame[]> {
 
     const imageData = data.subarray(imageOffset, imageOffset + bytesInRes);
     try {
-      const frame = await decodeSingleImage(imageData, hotspotX, hotspotY);
+      const frame = await decodeSingleImage(
+        imageData,
+        hotspotX,
+        hotspotY,
+        expectedWidth,
+        expectedHeight,
+        pngDecoder
+      );
       frames.push(frame);
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
@@ -312,7 +423,8 @@ export async function decodeIconData(data: Uint8Array): Promise<CursorFrame[]> {
   }
 
   if (frames.length === 0) {
-    throw new Error(
+    throw new NkxError(
+      "INVALID_ICON_DATA",
       lastError
         ? `No decodable frames found in ICO/CUR (${lastError.message})`
         : "No decodable frames found in ICO/CUR"

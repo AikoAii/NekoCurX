@@ -6,8 +6,36 @@ export const compatAliases: CompatAliasesMap = rawCompatAliases;
 export const linuxCursorRoles: string[] = Object.keys(compatAliases);
 
 /**
- * Maps standard Windows .inf cursor roles to internal stem aliases
- * (matches inf_role_to_alias in src/theme/detector.cpp).
+ * Decodes raw bytes of a Windows install.inf file supporting:
+ * - UTF-16LE with BOM (FF FE)
+ * - UTF-16BE with BOM (FE FF)
+ * - UTF-8 with or without BOM (EF BB BF)
+ * - Windows-1252 fallback for legacy ANSI cursor packs
+ */
+export function decodeInfBytes(bytes: Uint8Array): string {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes.subarray(2));
+  }
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xef &&
+    bytes[1] === 0xbb &&
+    bytes[2] === 0xbf
+  ) {
+    return new TextDecoder("utf-8").decode(bytes.subarray(3));
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+/**
+ * Maps standard Windows .inf cursor roles to internal stem aliases.
  */
 export function infRoleToAlias(role: string): string {
   const r = role.trim().toLowerCase();
@@ -36,35 +64,91 @@ for (const [linuxName, data] of Object.entries(compatAliases)) {
   }
 }
 
-/**
- * Parses Windows install.inf [Strings] section into filename -> alias map.
- * Matches CursorDetector::parse_inf in src/theme/detector.cpp.
- */
-export function parseInfContent(content: string): Map<string, string> {
-  const fileToAlias = new Map<string, string>();
+function stripInlineComment(line: string): string {
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (ch === ";" && !inQuotes) {
+      return line.slice(0, i).trim();
+    }
+  }
+  return line.trim();
+}
+
+function unquote(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function collectStringsTable(content: string): Map<string, string> {
+  const strings = new Map<string, string>();
   const lines = content.split(/\r?\n/);
-  const stringsSectionRe = /^\[Strings\]/i;
-  const keyValRe = /^\s*([^=]+?)\s*=\s*"?([^"]+?)"?\s*$/;
+  const stringsSectionRe = /^\[Strings(?:\.[^\]]+)?\]$/i;
   let inStrings = false;
 
   for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith(";")) continue;
+    const line = stripInlineComment(rawLine);
+    if (!line) continue;
 
-    if (line.startsWith("[")) {
+    if (line.startsWith("[") && line.endsWith("]")) {
       inStrings = stringsSectionRe.test(line);
       continue;
     }
 
     if (inStrings) {
-      const match = line.match(keyValRe);
-      if (match) {
-        const role = match[1];
-        const filename = match[2].trim().toLowerCase();
-        // Strip optional directory prefix from .inf paths
-        const baseName = filename.split(/[\\/]/).pop() ?? filename;
-        fileToAlias.set(baseName, infRoleToAlias(role));
+      const eqIdx = line.indexOf("=");
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx).trim().toLowerCase();
+      const val = unquote(line.slice(eqIdx + 1));
+      if (key && val) {
+        strings.set(key, val);
       }
+    }
+  }
+
+  return strings;
+}
+
+function resolveInfVars(
+  value: string,
+  strings: Map<string, string>,
+  depth = 0,
+  visited = new Set<string>()
+): string {
+  if (depth > 8 || !value.includes("%")) return value;
+  return value.replace(/%([^%]+)%/g, (full, rawKey: string) => {
+    const key = rawKey.trim().toLowerCase();
+    if (visited.has(key)) return full;
+    const replacement = strings.get(key);
+    if (replacement === undefined) return full;
+    const nextVisited = new Set(visited);
+    nextVisited.add(key);
+    return resolveInfVars(replacement, strings, depth + 1, nextVisited);
+  });
+}
+
+/**
+ * Parses Windows install.inf [Strings] / [Strings.*] sections into
+ * a lowercase filename -> internal alias map with case-insensitive %key% resolution.
+ */
+export function parseInfContent(content: string): Map<string, string> {
+  const strings = collectStringsTable(content);
+  const fileToAlias = new Map<string, string>();
+
+  for (const [key, rawVal] of strings.entries()) {
+    if (key === "scheme_name" || key === "cur_dir" || key === "dir") continue;
+    const resolved = resolveInfVars(rawVal, strings);
+    const filename = resolved.trim().toLowerCase();
+    if (!/\.(ani|cur|ico)$/i.test(filename)) continue;
+    // Strip optional directory prefix from .inf paths
+    const baseName = filename.split(/[\\/]/).pop() ?? filename;
+    if (baseName) {
+      fileToAlias.set(baseName, infRoleToAlias(key));
     }
   }
 
@@ -72,8 +156,11 @@ export function parseInfContent(content: string): Map<string, string> {
 }
 
 export function extractSchemeNameFromInf(content: string): string | null {
-  const match = content.match(/^\s*SCHEME_NAME\s*=\s*"?([^"\r\n]+?)"?\s*$/im);
-  return match ? match[1].trim() : null;
+  const strings = collectStringsTable(content);
+  const raw = strings.get("scheme_name");
+  if (!raw) return null;
+  const resolved = resolveInfVars(raw, strings).trim();
+  return resolved || null;
 }
 
 export function detectCursorRole(

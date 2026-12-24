@@ -1,41 +1,60 @@
-import type { CursorAnimation, CursorFrame, CursorSize } from "./types";
+import { NkxError } from "./errors";
+import { MIN_FRAME_DELAY_MS, type CursorAnimation, type CursorFrame, type CursorSize } from "./types";
 import { findChild, findChildren, parseRiff } from "./riff";
-import { decodeIconData } from "./ico-decoder";
+import { decodeIconData, type DecodeIconOptions } from "./ico-decoder";
+
+export const MAX_ANI_FRAMES = 512;
+export const MAX_ANI_STEPS = 1024;
 
 function readU32LE(bytes: Uint8Array, offset: number): number {
-  return (
-    (bytes[offset] |
-      (bytes[offset + 1] << 8) |
-      (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24)) >>>
-    0
-  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(offset, true);
 }
 
-/** Convert Windows jiffies (1/60s) to milliseconds (matches src/ani/reader.cpp). */
+/** Convert Windows jiffies (1/60s) to rounded milliseconds. */
 export function jiffiesToMs(jiffies: number): number {
   return Math.floor((jiffies * 1000 + 30) / 60);
 }
 
-async function readAni(bytes: Uint8Array): Promise<CursorAnimation> {
+async function readAni(
+  bytes: Uint8Array,
+  options: DecodeIconOptions
+): Promise<CursorAnimation> {
   const root = parseRiff(bytes);
   if (root.formType !== "ACON") {
-    throw new Error(`Expected ACON form type, got "${root.formType ?? ""}"`);
+    throw new NkxError(
+      "INVALID_ANI_HEADER",
+      `Expected ACON form type, got "${root.formType ?? ""}"`
+    );
   }
 
   const anihChunk = findChild(root, "anih");
   if (!anihChunk?.data || anihChunk.data.length < 36) {
-    throw new Error("Missing or invalid anih chunk");
+    throw new NkxError("INVALID_ANI_HEADER", "Missing or invalid anih chunk");
   }
 
+  const numFramesHeader = readU32LE(anihChunk.data, 4);
   const numStepsHeader = readU32LE(anihChunk.data, 8);
   const jifRate = readU32LE(anihChunk.data, 28) || 10;
+
+  if (numFramesHeader > MAX_ANI_FRAMES) {
+    throw new NkxError(
+      "LIMIT_EXCEEDED",
+      `ANI frame count (${numFramesHeader}) exceeds maximum allowed (${MAX_ANI_FRAMES})`
+    );
+  }
+  if (numStepsHeader > MAX_ANI_STEPS) {
+    throw new NkxError(
+      "LIMIT_EXCEEDED",
+      `ANI step count (${numStepsHeader}) exceeds maximum allowed (${MAX_ANI_STEPS})`
+    );
+  }
 
   // Optional rate chunk
   const rates: number[] = [];
   const rateChunk = findChild(root, "rate");
   if (rateChunk?.data && rateChunk.data.length >= 4) {
-    const n = Math.floor(rateChunk.data.length / 4);
+    const n = Math.min(Math.floor(rateChunk.data.length / 4), MAX_ANI_STEPS);
     for (let i = 0; i < n; i++) {
       rates.push(readU32LE(rateChunk.data, i * 4));
     }
@@ -45,7 +64,7 @@ async function readAni(bytes: Uint8Array): Promise<CursorAnimation> {
   const sequence: number[] = [];
   const seqChunk = findChild(root, "seq ");
   if (seqChunk?.data && seqChunk.data.length >= 4) {
-    const n = Math.floor(seqChunk.data.length / 4);
+    const n = Math.min(Math.floor(seqChunk.data.length / 4), MAX_ANI_STEPS);
     for (let i = 0; i < n; i++) {
       sequence.push(readU32LE(seqChunk.data, i * 4));
     }
@@ -58,51 +77,89 @@ async function readAni(bytes: Uint8Array): Promise<CursorAnimation> {
   const iconChunks = framList ? findChildren(framList, "icon") : [];
 
   if (iconChunks.length === 0) {
-    throw new Error("No icon chunks found in LIST/fram");
+    throw new NkxError(
+      "MISSING_ANIMATION_CHUNK",
+      "No icon chunks found in LIST/fram"
+    );
+  }
+
+  if (iconChunks.length > MAX_ANI_FRAMES) {
+    throw new NkxError(
+      "LIMIT_EXCEEDED",
+      `ANI icon chunk count (${iconChunks.length}) exceeds maximum allowed (${MAX_ANI_FRAMES})`
+    );
   }
 
   const decodedIcons: CursorFrame[][] = [];
   for (const icon of iconChunks) {
     if (!icon.data) continue;
     try {
-      const frames = await decodeIconData(icon.data);
+      const frames = await decodeIconData(icon.data, options);
       decodedIcons.push(frames);
     } catch {
-      // Skip malformed individual frame (matches C++ reader)
+      // Skip malformed individual frame if others succeed
     }
   }
 
   if (decodedIcons.length === 0) {
-    throw new Error("Failed to decode any icon frames from ANI file");
+    throw new NkxError(
+      "INVALID_ICON_DATA",
+      "Failed to decode any icon frames from ANI file"
+    );
   }
 
-  const numSteps = numStepsHeader > 0 ? numStepsHeader : decodedIcons.length;
+  const validFrameCount = decodedIcons.length;
+  const numSteps = numStepsHeader > 0 ? numStepsHeader : validFrameCount;
+  if (numSteps > MAX_ANI_STEPS) {
+    throw new NkxError(
+      "LIMIT_EXCEEDED",
+      `ANI step count (${numSteps}) exceeds maximum allowed (${MAX_ANI_STEPS})`
+    );
+  }
+
+  // Validate seq indices explicitly against decoded frame count
+  for (let i = 0; i < sequence.length; i++) {
+    if (sequence[i] >= validFrameCount) {
+      throw new NkxError(
+        "INVALID_ANI_HEADER",
+        `Sequence index seq[${i}]=${sequence[i]} out of range (valid frames: ${validFrameCount})`
+      );
+    }
+  }
+
+  // Store step objects referencing the unique decoded rgbaPixels buffer (zero buffer duplication)
   const sizeToFrames = new Map<number, CursorFrame[]>();
 
   for (let step = 0; step < numSteps; step++) {
     let frameIdx = step;
     if (sequence.length > 0 && step < sequence.length) {
       frameIdx = sequence[step];
-    }
-    if (frameIdx >= decodedIcons.length) {
-      frameIdx = frameIdx % decodedIcons.length;
+    } else if (frameIdx >= validFrameCount) {
+      frameIdx = frameIdx % validFrameCount;
     }
 
-    const delayJiffies =
-      rates.length > 0 && step < rates.length ? rates[step] : jifRate;
-    const delayMs = Math.max(16, jiffiesToMs(delayJiffies || 1));
+    const rawRate = rates.length > 0 && step < rates.length ? rates[step] : 0;
+    const delayJiffies = rawRate > 0 ? rawRate : jifRate;
+    const delayMs = Math.max(MIN_FRAME_DELAY_MS, jiffiesToMs(delayJiffies));
 
-    for (const frame of decodedIcons[frameIdx]) {
-      const cloned: CursorFrame = {
-        ...frame,
-        delayMs,
-        rgbaPixels: frame.rgbaPixels,
-      };
-      const existing = sizeToFrames.get(cloned.width);
+    for (const uniqueFrame of decodedIcons[frameIdx]) {
+      const stepFrame: CursorFrame =
+        uniqueFrame.delayMs === delayMs
+          ? uniqueFrame
+          : {
+              width: uniqueFrame.width,
+              height: uniqueFrame.height,
+              hotspotX: uniqueFrame.hotspotX,
+              hotspotY: uniqueFrame.hotspotY,
+              delayMs,
+              rgbaPixels: uniqueFrame.rgbaPixels,
+            };
+
+      const existing = sizeToFrames.get(stepFrame.width);
       if (existing) {
-        existing.push(cloned);
+        existing.push(stepFrame);
       } else {
-        sizeToFrames.set(cloned.width, [cloned]);
+        sizeToFrames.set(stepFrame.width, [stepFrame]);
       }
     }
   }
@@ -121,8 +178,11 @@ async function readAni(bytes: Uint8Array): Promise<CursorAnimation> {
   };
 }
 
-async function readCur(bytes: Uint8Array): Promise<CursorAnimation> {
-  const frames = await decodeIconData(bytes);
+async function readCur(
+  bytes: Uint8Array,
+  options: DecodeIconOptions
+): Promise<CursorAnimation> {
+  const frames = await decodeIconData(bytes, options);
   const sizeToFrames = new Map<number, CursorFrame[]>();
 
   for (const frame of frames) {
@@ -147,11 +207,17 @@ async function readCur(bytes: Uint8Array): Promise<CursorAnimation> {
 
 /**
  * Reads a Windows .ani or .cur binary buffer into a CursorAnimation.
- * Peeks the first 4 bytes for "RIFF" magic (matches src/ani/reader.cpp).
+ * Peeks the first 4 bytes for "RIFF" magic.
  */
-export async function readCursorBytes(bytes: Uint8Array): Promise<CursorAnimation> {
+export async function readCursorBytes(
+  bytes: Uint8Array,
+  options: DecodeIconOptions = {}
+): Promise<CursorAnimation> {
   if (bytes.length < 4) {
-    throw new Error("File is too small to be a valid .ani or .cur cursor");
+    throw new NkxError(
+      "INVALID_ICON_DATA",
+      "File is too small to be a valid .ani or .cur cursor"
+    );
   }
 
   const isRiff =
@@ -161,7 +227,7 @@ export async function readCursorBytes(bytes: Uint8Array): Promise<CursorAnimatio
     bytes[3] === 0x46;   // F
 
   if (isRiff) {
-    return readAni(bytes);
+    return readAni(bytes, options);
   }
-  return readCur(bytes);
+  return readCur(bytes, options);
 }

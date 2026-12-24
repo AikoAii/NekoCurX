@@ -8,23 +8,49 @@ import type {
   ThemeBuildOptions,
 } from "./types";
 
-function safeFolderName(name: string): string {
-  const trimmed = name.trim() || "ConvertedTheme";
-  return trimmed.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-");
+function stripIniLineBreaks(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
 }
 
-function buildIndexTheme(name: string, comment: string, author: string): string {
-  const finalName = name.trim() || "ConvertedTheme";
-  const finalComment = comment.trim() || "Converted using NekoCurX";
+export function safeFolderName(name: string): string {
+  const sanitized = stripIniLineBreaks(name)
+    .replace(/[<>:"/\\|?*\x00-\x1f$`]/g, "-")
+    .replace(/^\.+$/, "")
+    .trim();
+  if (!sanitized || sanitized === "." || sanitized === "..") {
+    return "ConvertedTheme";
+  }
+  return sanitized;
+}
+
+/** POSIX single-quote escaping so arbitrary characters cannot execute or break paths. */
+export function shQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+function buildIndexTheme(
+  name: string,
+  comment: string,
+  author: string,
+  inherits?: string
+): string {
+  const finalName = stripIniLineBreaks(name) || "ConvertedTheme";
+  const finalComment =
+    stripIniLineBreaks(comment) || "Converted using NekoCurX";
+  const cleanAuthor = stripIniLineBreaks(author);
+  const cleanInherits = stripIniLineBreaks(inherits ?? "");
+
   const lines = [
     "[Icon Theme]",
     `Name=${finalName}`,
     `Comment=${finalComment}`,
-    "",
-    "[X-NekoCurX]",
   ];
-  if (author.trim() && author.trim() !== "Unknown") {
-    lines.push(`Author=${author.trim()}`);
+  if (cleanInherits) {
+    lines.push(`Inherits=${cleanInherits}`);
+  }
+  lines.push("", "[X-NekoCurX]");
+  if (cleanAuthor && cleanAuthor !== "Unknown") {
+    lines.push(`Author=${cleanAuthor}`);
   }
   lines.push("Generator=NekoCurX", "");
   return lines.join("\n");
@@ -39,27 +65,31 @@ function buildInstallScript(
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     "",
-    `THEME_NAME="${safeName}"`,
-    'DEST="${HOME}/.local/share/icons/${THEME_NAME}"',
+    `THEME_NAME=${shQuote(safeName)}`,
+    'ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"',
+    'DEST="${ICONS_DIR}/${THEME_NAME}"',
     'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
     "",
+    'if [[ -z "${THEME_NAME}" || -z "${DEST}" || "${DEST}" == "/" || "${DEST}" == "${ICONS_DIR}" || "${DEST}" == "${ICONS_DIR}/" ]]; then',
+    '  echo "Refusing to install to unsafe destination: ${DEST}" >&2',
+    "  exit 1",
+    "fi",
+    "",
     'echo "Installing ${THEME_NAME} to ${DEST}..."',
-    'rm -rf "${DEST}"',
-    'mkdir -p "${HOME}/.local/share/icons"',
-    'cp -a "${SCRIPT_DIR}" "${DEST}"',
-    'cd "${DEST}/cursors"',
+    'rm -rf -- "${DEST}"',
+    'mkdir -p -- "${ICONS_DIR}"',
+    'cp -a -- "${SCRIPT_DIR}" "${DEST}"',
+    'cd -- "${DEST}/cursors"',
     "",
   ];
 
   for (const { primary, alias } of symlinkEntries) {
-    lines.push(`ln -sf "${primary}" "${alias}"`);
+    lines.push(`ln -sfn -- ${shQuote(primary)} ${shQuote(alias)}`);
   }
 
   lines.push(
     "",
-    'echo "Installed ${THEME_NAME} with ' +
-      symlinkEntries.length +
-      ' compatibility symlinks!"',
+    `echo "Installed \${THEME_NAME} with ${symlinkEntries.length} compatibility symlinks!"`,
     'echo "Select it in your desktop environment cursor settings."',
     ""
   );
@@ -67,17 +97,31 @@ function buildInstallScript(
   return lines.join("\n");
 }
 
+function reserveUniqueName(baseName: string, used: Set<string>): string {
+  if (!used.has(baseName)) {
+    used.add(baseName);
+    return baseName;
+  }
+  let n = 2;
+  while (used.has(`${baseName}_${n}`)) {
+    n++;
+  }
+  const unique = `${baseName}_${n}`;
+  used.add(unique);
+  return unique;
+}
+
 /**
- * Builds a complete Linux XCursor theme archive (ZIP) replicating
- * build_theme() from src/theme/builder.cpp.
+ * Builds a complete Linux XCursor theme archive (ZIP).
  */
 export async function buildThemeArchive(
   items: LoadedCursorItem[],
   options: ThemeBuildOptions
 ): Promise<BuiltThemeSummary> {
-  const themeName = options.themeName.trim() || "ConvertedTheme";
-  const comment = options.comment.trim() || "Converted using NekoCurX";
-  const author = options.author.trim() || "Unknown";
+  const themeName = stripIniLineBreaks(options.themeName) || "ConvertedTheme";
+  const comment =
+    stripIniLineBreaks(options.comment) || "Converted using NekoCurX";
+  const author = stripIniLineBreaks(options.author) || "Unknown";
   const folderName = `${safeFolderName(themeName)}-Linux`;
 
   const zip = new JSZip();
@@ -87,7 +131,14 @@ export async function buildThemeArchive(
   }
 
   const cursorsFolder = root.folder("cursors");
-  const extrasFolder = root.folder("extras");
+  let extrasFolder: JSZip | null = null;
+
+  const ensureExtrasFolder = () => {
+    if (!extrasFolder) {
+      extrasFolder = root.folder("extras");
+    }
+    return extrasFolder;
+  };
 
   const cursorsList: string[] = [];
   const extrasList: string[] = [];
@@ -101,22 +152,24 @@ export async function buildThemeArchive(
 
     const normalized = normalizeCursorAnimation(
       item.animation,
-      options.linuxFriendly
+      options.linuxFriendly,
+      options.scaleAlgorithm ?? "bilinear"
     );
     const xcursorBytes = writeXcursor(normalized);
 
     if (!item.isExtra && item.assignedRole && item.assignedRole !== "extras") {
       const role = item.assignedRole;
       if (cursorsSet.has(role)) {
-        // Avoid silently overwriting an existing mapped cursor; put duplicate in extras
-        const fallbackName = sanitizeExtraName(item.fileName);
-        if (extrasFolder) {
-          extrasFolder.file(fallbackName, xcursorBytes);
+        // Avoid silently overwriting an existing mapped cursor; put duplicate in extras with unique suffix
+        const fallbackName = reserveUniqueName(
+          sanitizeExtraName(item.fileName),
+          extrasSet
+        );
+        const folder = ensureExtrasFolder();
+        if (folder) {
+          folder.file(fallbackName, xcursorBytes);
         }
-        if (!extrasSet.has(fallbackName)) {
-          extrasSet.add(fallbackName);
-          extrasList.push(fallbackName);
-        }
+        extrasList.push(fallbackName);
         generatedFiles.push({
           path: `${folderName}/extras/${fallbackName}`,
           bytes: xcursorBytes.byteLength,
@@ -136,14 +189,15 @@ export async function buildThemeArchive(
       }
       totalBytes += xcursorBytes.byteLength;
     } else {
-      const extraName = sanitizeExtraName(item.fileName);
-      if (extrasFolder) {
-        extrasFolder.file(extraName, xcursorBytes);
+      const extraName = reserveUniqueName(
+        sanitizeExtraName(item.fileName),
+        extrasSet
+      );
+      const folder = ensureExtrasFolder();
+      if (folder) {
+        folder.file(extraName, xcursorBytes);
       }
-      if (!extrasSet.has(extraName)) {
-        extrasSet.add(extraName);
-        extrasList.push(extraName);
-      }
+      extrasList.push(extraName);
       generatedFiles.push({
         path: `${folderName}/extras/${extraName}`,
         bytes: xcursorBytes.byteLength,
@@ -169,7 +223,12 @@ export async function buildThemeArchive(
   cursorsList.sort();
   extrasList.sort();
 
-  const indexThemeContent = buildIndexTheme(themeName, comment, author);
+  const indexThemeContent = buildIndexTheme(
+    themeName,
+    comment,
+    author,
+    options.inherits
+  );
   const metadataObj = {
     theme_name: themeName,
     comment,
@@ -208,8 +267,7 @@ export async function buildThemeArchive(
     }
   );
 
-  // Also include symlinks as actual Unix symlink entries when supported by unzip
-  // while keeping install.sh for guaranteed cross-platform reliability.
+  // Include Unix symlink entries for POSIX unzip while keeping install.sh for guaranteed cross-platform reliability.
   for (const { primary, alias } of symlinkEntries) {
     if (cursorsFolder) {
       cursorsFolder.file(alias, primary, {
