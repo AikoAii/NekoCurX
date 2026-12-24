@@ -1,69 +1,19 @@
-# Prerequisites
-*.d
+# Dependencies
+node_modules/
+/.pnp
+.pnp.*
 
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
+# Next.js
+/.next/
+/out/
+/build/
+next-env.d.ts
 
-# Precompiled Headers
-*.gch
-*.pch
-
-# Linker files
-*.ilk
-
-# Debugger Files
-*.pdb
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-*.so.*
-
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
-*.exe
-*.out
-*.app
-
-# Build directories
-build/
-Build/
-build-*/
-
-# CMake generated files
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-Makefile
-install_manifest.txt
-compile_commands.json
-
-# Temporary files
-*.tmp
+# Misc
+.DS_Store
+*.pem
 *.log
-*.bak
-*.swp
+*.tmp
 
-# vcpkg
-vcpkg_installed/
-
-# debug information files
-*.dwo
-
-# test output & cache
-Testing/
-.cache/
+# Local env
+.env*.local
