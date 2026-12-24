@@ -26,8 +26,8 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f7f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#121419" },
+    { media: "(prefers-color-scheme: light)", color: "#dbe9fe" },
+    { media: "(prefers-color-scheme: dark)", color: "#121c2d" },
   ],
 };
 
@@ -145,7 +145,7 @@ const themeInitScript = `
     var isDark = saved === "dark" || (saved !== "light" && prefersDark);
     document.documentElement.classList.toggle("dark", isDark);
     var metas = document.querySelectorAll('meta[name="theme-color"]');
-    var color = isDark ? "#121419" : "#f6f7f4";
+    var color = isDark ? "#121c2d" : "#dbe9fe";
     if (metas.length > 0) {
       metas.forEach(function(m){ m.setAttribute("content", color); });
     } else {
@@ -184,7 +184,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-screen bg-[var(--bg-canvas)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[#fde047] selection:text-[#14171c]">
+      <body className="min-h-screen bg-[var(--bg-hero)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[#ffd23f] selection:text-[#111318]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border-2 focus:border-[var(--border-color)] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-[var(--shadow-sm)]"

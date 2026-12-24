@@ -4,34 +4,55 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f6f7f4;
-  --bg-surface: #ffffff;
-  --bg-btn-secondary: #ffffff;
-  --bg-subtle: #eceee9;
-  --ink-primary: #14171c;
-  --ink-secondary: #334155;
-  --ink-muted: #475569;
-  --border-color: #14171c;
+  --border-color: #111318;
   --border-hairline: #cbd5e1;
-  --shadow-color: #14171c;
+  --shadow-color: #111318;
   --border-w: 2px;
   --border-w-sm: 1.5px;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-link: #1d4ed8;
-  --accent-soft: #e0ebff;
-  --accent-note: #fde047;
-  --accent-note-hover: #facc15;
-  --accent-warn: #fef9c3;
-  --accent-warn-ink: #854d0e;
-  --accent-danger: #be123c;
-  --github-bg: #3d444d;
-  --github-hover: #4b5563;
+
+  --ink-primary: #111318;
+  --ink-secondary: #2e3745;
+  --ink-muted: #475569;
+
+  /* Flat Neo-Brutalist color blocking bands */
+  --bg-header: #fffdf5;
+  --bg-hero: #dbe9fe;
+  --bg-features: #fffdf5;
+  --bg-install: #f3eedb;
+  --bg-faq: #e8f1fd;
+  --bg-workspace: #e6eef9;
+  --bg-footer: #dde7f5;
+  --bg-footer-bar: #cdd9ec;
+
+  --bg-canvas: #dbe9fe;
+  --bg-surface: #ffffff;
+  --bg-btn-secondary: #ffffff;
+  --bg-subtle: #eef3fa;
+
+  --accent: #2b59ff;
+  --accent-hover: #1e46db;
+  --accent-link: #1e46db;
+  --accent-soft: #dbe9fe;
+  --accent-note: #ffd23f;
+  --accent-note-hover: #f2c01f;
+  --accent-sky: #74b9ff;
+  --accent-warn: #fff3c4;
+  --accent-warn-ink: #663c00;
+  --accent-danger: #e11d48;
+
+  --btn-github: #1f2328;
+  --btn-github-hover: #2d333b;
+  --btn-github-border: #000000;
+  --github-bg: var(--btn-github);
+  --github-hover: var(--btn-github-hover);
+
   --support-bg: #be123c;
   --support-hover: #9f1239;
+
   --code-bg: #0f172a;
-  --code-border: #14171c;
+  --code-border: #111318;
   --code-comment: #94a3b8;
+
   --shadow-lg: 4px 4px 0 var(--shadow-color);
   --shadow-md: 3px 3px 0 var(--shadow-color);
   --shadow-sm: 2px 2px 0 var(--shadow-color);
@@ -39,32 +60,53 @@
 
 .dark {
   color-scheme: dark;
-  --bg-canvas: #121419;
-  --bg-surface: #1b1f27;
-  --bg-btn-secondary: #222732;
-  --bg-subtle: #252b36;
-  --ink-primary: #f3f4f6;
-  --ink-secondary: #cbd5e1;
+  --border-color: #525b6b;
+  --border-hairline: #303846;
+  --shadow-color: #05070b;
+
+  --ink-primary: #f3f5f8;
+  --ink-secondary: #c6cfd9;
   --ink-muted: #a3b1c6;
-  --border-color: #4b5563;
-  --border-hairline: #2d3442;
-  --shadow-color: #07080b;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
+
+  /* Dark flat Neo-Brutalist color blocking bands */
+  --bg-header: #171b22;
+  --bg-hero: #121c2d;
+  --bg-features: #161a22;
+  --bg-install: #1b1e23;
+  --bg-faq: #131b2a;
+  --bg-workspace: #111722;
+  --bg-footer: #0f131a;
+  --bg-footer-bar: #0b0e14;
+
+  --bg-canvas: #121c2d;
+  --bg-surface: #1e2430;
+  --bg-btn-secondary: #262d3b;
+  --bg-subtle: #262d3b;
+
+  --accent: #3b6cff;
+  --accent-hover: #2b59ff;
   --accent-link: #93c5fd;
-  --accent-soft: #1e2d4a;
-  --accent-note: #facc15;
-  --accent-note-hover: #fde047;
-  --accent-warn: #2b2615;
-  --accent-warn-ink: #fde68a;
+  --accent-soft: #1d2d4a;
+  --accent-note: #ffd23f;
+  --accent-note-hover: #f2c01f;
+  --accent-sky: #74b9ff;
+  --accent-warn: #2c2512;
+  --accent-warn-ink: #ffe08a;
   --accent-danger: #fda4af;
-  --github-bg: #484f58;
-  --github-hover: #57606a;
+
+  --btn-github: #2d333b;
+  --btn-github-hover: #373e47;
+  --btn-github-border: #6e7681;
+  --github-bg: var(--btn-github);
+  --github-hover: var(--btn-github-hover);
+
   --support-bg: #be123c;
   --support-hover: #9f1239;
+
   --code-bg: #0f172a;
-  --code-border: #4b5563;
+  --code-border: #525b6b;
   --code-comment: #94a3b8;
+
   --shadow-lg: 4px 4px 0 var(--shadow-color);
   --shadow-md: 3px 3px 0 var(--shadow-color);
   --shadow-sm: 2px 2px 0 var(--shadow-color);
@@ -83,12 +125,12 @@
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-hero);
   color: var(--ink-primary);
 }
 
 body {
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-hero);
   color: var(--ink-primary);
   line-height: 1.55;
   overflow-x: clip;
@@ -129,24 +171,25 @@ body {
   box-shadow: var(--shadow-md);
 }
 
-/* Tactile mechanical button physics (interactive buttons/button-links only) */
+/* Tactile keycap button physics (neubrutalism.dev: sinks flush into shadow on hover/active) */
 .neo-btn {
   border: var(--border-w) solid var(--border-color);
   border-radius: 8px;
-  box-shadow: var(--shadow-md);
+  box-shadow: 4px 4px 0 var(--shadow-color);
   transform: translate(0, 0);
-  transition: transform 80ms ease, box-shadow 80ms ease,
-    background-color 120ms ease, color 120ms ease;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out,
+    background-color 120ms ease-out, color 120ms ease-out, filter 90ms ease-out;
 }
 
 .neo-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--shadow-color);
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--shadow-color);
 }
 
 .neo-btn:active:not(:disabled) {
-  transform: translate(3px, 3px);
+  transform: translate(4px, 4px);
   box-shadow: 0 0 0 var(--shadow-color);
+  filter: brightness(0.95);
 }
 
 .neo-btn:disabled {
@@ -159,20 +202,21 @@ body {
 .neo-btn-sm {
   border: var(--border-w) solid var(--border-color);
   border-radius: 7px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 3px 3px 0 var(--shadow-color);
   transform: translate(0, 0);
-  transition: transform 80ms ease, box-shadow 80ms ease,
-    background-color 120ms ease, color 120ms ease;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out,
+    background-color 120ms ease-out, color 120ms ease-out, filter 90ms ease-out;
 }
 
 .neo-btn-sm:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--shadow-color);
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--shadow-color);
 }
 
 .neo-btn-sm:active:not(:disabled) {
-  transform: translate(2px, 2px);
+  transform: translate(3px, 3px);
   box-shadow: 0 0 0 var(--shadow-color);
+  filter: brightness(0.95);
 }
 
 .neo-btn-sm:disabled {
@@ -182,34 +226,45 @@ body {
   cursor: not-allowed;
 }
 
+/* GitHub dark button border nuance */
+.neo-btn-github {
+  background-color: var(--btn-github);
+  border-color: var(--btn-github-border);
+  color: #ffffff;
+}
+
+.neo-btn-github:hover:not(:disabled) {
+  background-color: var(--btn-github-hover);
+}
+
 /* Adaptive checkerboard & grid stages */
 .checkerboard-mist {
-  background-color: #eceee9;
+  background-color: #eef3fa;
   background-image:
-    linear-gradient(45deg, #d7dbd2 25%, transparent 25%),
-    linear-gradient(-45deg, #d7dbd2 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #d7dbd2 75%),
-    linear-gradient(-45deg, transparent 75%, #d7dbd2 75%);
+    linear-gradient(45deg, #d6dfec 25%, transparent 25%),
+    linear-gradient(-45deg, #d6dfec 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d6dfec 75%),
+    linear-gradient(-45deg, transparent 75%, #d6dfec 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
 }
 
 .dark .checkerboard-mist {
-  background-color: #1f242e;
+  background-color: #1f2532;
   background-image:
-    linear-gradient(45deg, #2a313e 25%, transparent 25%),
-    linear-gradient(-45deg, #2a313e 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #2a313e 75%),
-    linear-gradient(-45deg, transparent 75%, #2a313e 75%);
+    linear-gradient(45deg, #2b3344 25%, transparent 25%),
+    linear-gradient(-45deg, #2b3344 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2b3344 75%),
+    linear-gradient(-45deg, transparent 75%, #2b3344 75%);
 }
 
 .checkerboard-sm {
-  background-color: #eceee9;
+  background-color: #eef3fa;
   background-image:
-    linear-gradient(45deg, #d5d9d0 25%, transparent 25%),
-    linear-gradient(-45deg, #d5d9d0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #d5d9d0 75%),
-    linear-gradient(-45deg, transparent 75%, #d5d9d0 75%);
+    linear-gradient(45deg, #d2dceb 25%, transparent 25%),
+    linear-gradient(-45deg, #d2dceb 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d2dceb 75%),
+    linear-gradient(-45deg, transparent 75%, #d2dceb 75%);
   background-size: 8px 8px;
   background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
 }
@@ -226,15 +281,15 @@ body {
 }
 
 .stage-grid-bg {
-  background-color: #f6f7f4;
+  background-color: #fffdf5;
   background-image:
-    linear-gradient(to right, rgba(20, 23, 28, 0.14) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(20, 23, 28, 0.14) 1px, transparent 1px);
+    linear-gradient(to right, rgba(17, 19, 24, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 19, 24, 0.14) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
 .dark .stage-grid-bg {
-  background-color: #151820;
+  background-color: #151b26;
   background-image:
     linear-gradient(to right, rgba(147, 197, 253, 0.18) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(147, 197, 253, 0.18) 1px, transparent 1px);
@@ -242,18 +297,18 @@ body {
 
 /* Native select options in dark mode */
 .dark select option {
-  background-color: #1b1f27;
-  color: #f3f4f6;
+  background-color: #1e2430;
+  color: #f3f5f8;
 }
 
 /* Clean scrollbar */
 .nb-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(20, 23, 28, 0.3) transparent;
+  scrollbar-color: rgba(17, 19, 24, 0.3) transparent;
 }
 
 .dark .nb-scroll {
-  scrollbar-color: rgba(203, 213, 225, 0.35) transparent;
+  scrollbar-color: rgba(198, 207, 217, 0.35) transparent;
 }
 
 .nb-scroll::-webkit-scrollbar {
@@ -266,12 +321,12 @@ body {
 }
 
 .nb-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(20, 23, 28, 0.3);
+  background-color: rgba(17, 19, 24, 0.3);
   border-radius: 3px;
 }
 
 .dark .nb-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(203, 213, 225, 0.35);
+  background-color: rgba(198, 207, 217, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {

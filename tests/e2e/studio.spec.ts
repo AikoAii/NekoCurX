@@ -81,9 +81,14 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
     )
     .toBe(false);
 
-  // Verify header anchor links exist and scroll cleanly
+  // Verify header anchor links exist (Converter, Features, Install, FAQ) and scroll cleanly
+  await expect(
+    page.locator("header nav").getByRole("link", { name: "Converter" })
+  ).toBeVisible();
   await page.locator("header").getByRole("link", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeVisible();
+  await page.locator("header").getByRole("link", { name: "Converter" }).click();
+  await expect(page.locator("#converter")).toBeVisible();
 
   // Exercise Install Guide tabs (click + keyboard ArrowRight)
   const installSection = page.locator("#install");
@@ -109,16 +114,25 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await secondFaq.click();
   await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
 
-  // Load built-in binary Demo Theme via Worker
+  // Load built-in binary NekoPaw Demo Theme via Worker (8 pixel-art cat cursors)
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.getByText("NekoPaw Demo").first()).toBeVisible();
   await expect(page.getByText("Normal.cur").first()).toBeVisible();
   await expect(page.getByText("Busy.ani").first()).toBeVisible();
+  await expect(page.getByText("Working.ani").first()).toBeVisible();
+  await expect(page.getByText("Unavailable.ani").first()).toBeVisible();
+  await expect(page.getByText("Help.cur").first()).toBeVisible();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(8);
 
   // Verify WorkspaceBar displays Back button and Demo source badge
   await expect(page.getByRole("button", { name: /^Back$/i })).toBeVisible();
   await expect(
     page.locator("main").getByText("Demo", { exact: true })
+  ).toBeVisible();
+  // Verify header shows Converter return link in workspace mode
+  await expect(
+    page.locator("header").getByRole("button", { name: /Converter/i })
   ).toBeVisible();
 
   // Verify header remains text-only in workspace
@@ -158,10 +172,9 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await page.keyboard.press("ArrowRight");
   await expect(exportTab).toHaveAttribute("aria-selected", "true");
 
-  // Verify Pre-flight Check & Scaling Filter selector inside Export tab
+  // Verify Pre-flight Check & Nearest scaling filter defaulted for NekoPaw Demo
   await expect(page.getByText("Pre-flight Check")).toBeVisible();
   const nearestBtn = page.getByRole("button", { name: /^Nearest$/i });
-  await nearestBtn.click();
   await expect(nearestBtn).toHaveAttribute("aria-pressed", "true");
 
   // Customize export metadata & download ZIP (encoded via Worker)
@@ -239,6 +252,14 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
     "aria-selected",
     "true"
   );
+
+  // Verify header ← Converter button returns to landing dropzone
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator("header").getByRole("button", { name: /Converter/i }).click();
+  await expect(page.locator("#converter")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Try Demo$/i })
+  ).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

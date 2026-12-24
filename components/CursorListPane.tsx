@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { LoadedCursorItem } from "@/lib/nkx/types";
+import type { LoadedCursorItem, ScaleAlgorithm } from "@/lib/nkx/types";
 import type { FilterMode } from "@/hooks/useCursorTheme";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { linuxCursorRoles, sanitizeExtraName } from "@/lib/nkx/detector";
@@ -31,6 +31,7 @@ interface CursorListPaneProps {
   infFileName: string | null;
   isLoading: boolean;
   decodeProgress: PipelineProgress | null;
+  scaleAlgorithm?: ScaleAlgorithm;
   onFilterChange: (mode: FilterMode) => void;
   onSelectItem: (id: string) => void;
   onRoleChange: (id: string, role: string) => void;
@@ -46,6 +47,7 @@ export default function CursorListPane({
   infFileName,
   isLoading,
   decodeProgress,
+  scaleAlgorithm = "bilinear",
   onFilterChange,
   onSelectItem,
   onRoleChange,
@@ -102,7 +104,7 @@ export default function CursorListPane({
                   className={cn(
                     "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[12.5px] font-semibold transition-colors duration-100",
                     active
-                      ? "neo-btn-sm bg-[var(--accent-note)] text-[#14171c] hover:bg-[var(--accent-note-hover)]"
+                      ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
                       : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/80 hover:text-[var(--ink-primary)]"
                   )}
                 >
@@ -193,7 +195,7 @@ export default function CursorListPane({
               style={{ borderColor: "var(--border-color)" }}
             >
               <div
-                className="h-full w-full origin-left bg-[#2563eb] transition-transform duration-150 ease-out"
+                className="h-full w-full origin-left bg-[var(--accent)] transition-transform duration-150 ease-out"
                 style={{ transform: `scaleX(${progressRatio})` }}
               />
             </div>
@@ -228,7 +230,7 @@ export default function CursorListPane({
               {isSelected && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-y-0 left-0 w-1 bg-[#2563eb]"
+                  className="absolute inset-y-0 left-0 w-1 bg-[var(--accent)]"
                 />
               )}
 
@@ -246,6 +248,7 @@ export default function CursorListPane({
                     frames={primarySize.frames}
                     isPlaying={isAnimated}
                     displaySize={34}
+                    pixelated={scaleAlgorithm === "nearest"}
                   />
                 ) : (
                   <AlertCircle className="h-5 w-5 text-[var(--accent-danger)]" />

@@ -13,7 +13,7 @@ const STORAGE_KEY = "nekocurx-theme";
 
 function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
-  const color = dark ? "#121419" : "#f6f7f4";
+  const color = dark ? "#121c2d" : "#dbe9fe";
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (metas.length > 0) {
     metas.forEach((m) => m.setAttribute("content", color));

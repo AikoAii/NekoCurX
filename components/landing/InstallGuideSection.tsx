@@ -126,11 +126,12 @@ export default function InstallGuideSection({
   return (
     <section
       id="install"
-      className="page-container scroll-mt-20 py-12 sm:py-16"
+      className="scroll-mt-20 border-b-2 border-[var(--border-color)] bg-[var(--bg-install)]"
     >
-      <h2 className="text-2xl font-bold tracking-[-0.01em] text-[var(--ink-primary)] sm:text-3xl">
-        Install Guide
-      </h2>
+      <div className="page-container py-12 sm:py-16">
+        <h2 className="text-2xl font-bold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-3xl">
+          Install Guide
+        </h2>
 
       <div className="neo-panel mt-6 overflow-hidden">
         {/* Tab Bar */}
@@ -142,7 +143,7 @@ export default function InstallGuideSection({
             role="tablist"
             aria-label="Linux desktop install guides"
             onKeyDown={handleKeyDown}
-            className="nb-scroll flex gap-2 overflow-x-auto pb-1.5 pr-1.5 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0.5 sm:pr-0.5"
+            className="nb-scroll flex gap-2 overflow-x-auto pb-2 pr-2 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-1 sm:pr-1"
           >
             {GUIDE_TABS.map((tab) => {
               const selected = tab.id === activeTab;
@@ -162,7 +163,7 @@ export default function InstallGuideSection({
                   className={cn(
                     "whitespace-nowrap rounded-[7px] px-3 py-2 text-[13px] font-semibold transition-colors duration-100",
                     selected
-                      ? "neo-btn-sm bg-[var(--accent-note)] text-[#14171c] hover:bg-[var(--accent-note-hover)]"
+                      ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
                       : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/75 hover:text-[var(--ink-primary)]"
                   )}
                 >
@@ -188,7 +189,7 @@ export default function InstallGuideSection({
                   className="flex items-start gap-3 text-[14px] leading-[1.6] text-[var(--ink-secondary)]"
                 >
                   <span
-                    className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border-[1.5px] bg-[var(--accent-note)] font-mono text-[11px] font-semibold text-[#14171c] tabular-nums"
+                    className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border-[1.5px] bg-[var(--accent-note)] font-mono text-[11px] font-semibold text-[#111318] tabular-nums"
                     style={{ borderColor: "var(--border-color)" }}
                   >
                     {i + 1}
@@ -199,7 +200,7 @@ export default function InstallGuideSection({
             </ol>
 
             <p
-              className="rounded-lg border-[1.5px] bg-[#fef9c3] px-3.5 py-3 text-[14px] leading-[1.6] text-[#14171c] dark:bg-[#2b2615] dark:text-[#fef3c7]"
+              className="rounded-lg border-[1.5px] bg-[var(--accent-warn)] px-3.5 py-3 text-[14px] leading-[1.6] text-[#111318] dark:text-[#ffe08a]"
               style={{ borderColor: "var(--border-color)" }}
             >
               {current.note}
@@ -222,7 +223,7 @@ export default function InstallGuideSection({
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="neo-btn-sm inline-flex items-center gap-1.5 !border-[#94a3b8] bg-[#3d444d] px-2.5 py-1 text-xs font-semibold text-white !shadow-[2px_2px_0_#07080b] hover:bg-[#4b5563]"
+                  className="neo-btn-sm inline-flex items-center gap-1.5 !border-[#94a3b8] bg-[#2d333b] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#373e47]"
                 >
                   {copied ? (
                     <>
@@ -253,6 +254,7 @@ export default function InstallGuideSection({
               </pre>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </section>

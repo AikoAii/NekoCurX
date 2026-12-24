@@ -105,7 +105,7 @@ export default function NekoCurXStudio() {
     setRightTab("inspect");
     setMobileTab("list");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    showToast("Demo theme loaded (6 cursors)");
+    showToast("NekoPaw Demo loaded (8 cursors)");
   }, [theme, showToast]);
 
   const handleClearAll = useCallback(() => {
@@ -173,7 +173,10 @@ export default function NekoCurXStudio() {
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="flex min-h-screen flex-col bg-[var(--bg-canvas)]"
+        className={cn(
+          "flex min-h-screen flex-col",
+          theme.items.length > 0 ? "bg-[var(--bg-workspace)]" : "bg-[var(--bg-hero)]"
+        )}
         onDragEnter={(e) => {
           e.preventDefault();
           dragDepthRef.current += 1;
@@ -244,9 +247,9 @@ export default function NekoCurXStudio() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12 }}
-              className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#121419]/65"
+              className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#111318]/65"
             >
-              <div className="neo-panel flex flex-col items-center border-dashed !border-[#2563eb] px-10 py-8 text-center">
+              <div className="neo-panel flex flex-col items-center border-dashed !border-[var(--accent)] px-10 py-8 text-center">
                 <Upload className="mb-3 h-8 w-8 text-[var(--accent-link)]" />
                 <p className="text-base font-bold text-[var(--ink-primary)]">
                   Drop cursor files or .zip here
@@ -377,7 +380,7 @@ export default function NekoCurXStudio() {
                       className={cn(
                         "inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] font-semibold tabular-nums transition-colors",
                         active
-                          ? "neo-btn-sm bg-[var(--accent-note)] text-[#14171c] hover:bg-[var(--accent-note-hover)]"
+                          ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
                           : "border-2 border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                       )}
                     >
@@ -411,6 +414,7 @@ export default function NekoCurXStudio() {
                     infFileName={theme.infFileName}
                     isLoading={theme.isLoading}
                     decodeProgress={theme.decodeProgress}
+                    scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
                     onFilterChange={theme.setFilterMode}
                     onSelectItem={(id) => {
                       theme.setSelectedId(id);
@@ -441,7 +445,7 @@ export default function NekoCurXStudio() {
                       className="hidden border-b-2 bg-[var(--bg-subtle)] p-2.5 lg:block"
                       style={{ borderColor: "var(--border-color)" }}
                     >
-                      <div className="grid grid-cols-2 gap-2 pb-0.5 pr-0.5">
+                      <div className="grid grid-cols-2 gap-2.5 pb-1 pr-1">
                         <button
                           id="tab-inspect"
                           type="button"

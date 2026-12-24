@@ -1,66 +1,61 @@
-# NekoCurX Design System — Soft Neo-Brutalism
+# NekoCurX Design System — Neo-Brutalism Color Blocking
 
 ## Principles
-- **Purpose-first & minimal:** Only elements with functional value. No decorative clouds, sparkles, eyebrow hype pills, fake previews, or repeated marketing slogans.
-- **Anti-box-in-box:** Outer containers use crisp `2px` borders and symmetrical hard offset shadows; inner list rows use simple horizontal dividers (`border-b`).
-- **Accessible contrast:** Light and dark tokens exceed WCAG AA (`>= 4.5:1`) and target `>= 7:1` for primary and secondary reading text.
-- **Zero bloat:** Pure CSS + minimal inline SVG divider. Zero gradients, zero glassmorphism/backdrop blur, zero purple/violet accents.
+- **Flat color blocking:** Distinct, high-contrast flat bands separate Header, Hero, Features, Install Guide, FAQ, Workspace, and Footer with crisp `2px` borders and zero gradients, zero blur/glassmorphism, and zero purple accents.
+- **Anti-box-in-box:** Outer containers use crisp `2px` borders and symmetrical hard offset shadows; inner list rows use horizontal hairline dividers (`border-b`).
+- **Accessible contrast:** Light and dark tokens exceed WCAG AA (`>= 4.5:1`) for all reading text, buttons, and badges.
+- **Purpose-first & minimal:** Functional UI only—no decorative fluff or fake metrics.
 
 ## Layout Grid
 - **`.page-container`:** `width: 100%; max-width: 70rem (1120px); margin-inline: auto; padding-inline: 1rem` (`1.5rem` at `sm+`). Applied identically to `StudioHeader`, `WorkspaceBar` + 2-column workspace, `ZigzagDivider`, `FeaturesSection`, `InstallGuideSection`, `FaqSection`, and `SiteFooter`.
-- **Focused inner measure:** Hero dropzone and FAQ list use `max-w-3xl mx-auto` inside `.page-container` for comfortable reading length.
+- **Focused inner measure:** Hero dropzone and FAQ list use `max-w-3xl mx-auto` inside `.page-container`.
 
-## Color Tokens (`app/globals.css`)
+## Color Blocking Tokens (`app/globals.css`)
 
 ### Light Mode (`:root`)
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| `--bg-canvas` | `#f6f7f4` | Page canvas |
-| `--bg-surface` | `#ffffff` | Solid opaque header, cards, dropzone, panels, FAQ items |
-| `--bg-btn-secondary` | `#ffffff` | Secondary tactile buttons |
-| `--bg-subtle` | `#eceee9` | Segmented controls, toolbar headers, hover fills |
-| `--ink-primary` | `#14171c` | Headings, primary copy, borders |
-| `--ink-secondary` | `#334155` | Supporting copy, descriptions, answers, metadata |
-| `--ink-muted` | `#475569` | Subtle captions & dividers |
-| `--border-color` | `#14171c` | `2px` panels/cards/buttons; `1.5px` internal inputs/tags |
-| `--shadow-color` | `#14171c` | Solid `0px`-blur offset shadows |
-| `--accent` | `#2563eb` | Primary cobalt CTA fill (hover `#1d4ed8`, white text) |
-| `--accent-note` | `#fde047` | Brand badge, Try Demo, active tab highlights (`#14171c` ink) |
-| `--accent-warn` | `#fef9c3` | Note callout / `extras/` background (`#854d0e` ink) |
-| `--github-bg` | `#3d444d` | GitHub button slate fill (hover `#4b5563`, white icon/text) |
-| `--support-bg` | `#be123c` | Trakteer Support button (hover `#9f1239`, white icon/text) |
-| `--code-bg` | `#0f172a` | Terminal block (`#94a3b8` comments) |
+| `--border-color` / `--shadow-color` | `#111318` | `2px` structural borders and solid `0px`-blur offset shadows |
+| `--ink-primary` / `--ink-secondary` | `#111318` / `#2e3745` | Headings, primary & supporting copy |
+| `--bg-header` | `#fffdf5` | Warm off-white sticky header (`border-b-2`, opaque) |
+| `--bg-hero` | `#dbe9fe` | Soft sky blue hero band |
+| `--bg-features` | `#fffdf5` | Off-white features band (after zigzag divider) |
+| `--bg-install` | `#f3eedb` | Warm cream-sand install guide band |
+| `--bg-faq` | `#e8f1fd` | Pale sky blue FAQ band |
+| `--bg-workspace` | `#e6eef9` | Calm slate-sky workspace backdrop |
+| `--bg-footer` / `--bg-footer-bar` | `#dde7f5` / `#cdd9ec` | Cool sky-slate footer + bottom copyright strip |
+| `--bg-surface` / `--bg-subtle` | `#ffffff` / `#eef3fa` | Cards, dropzone, panels, toolbar headers |
+| `--accent` / `--accent-hover` | `#2b59ff` / `#1e46db` | Primary CTA fill (white text) |
+| `--accent-note` / `--accent-note-hover` | `#ffd23f` / `#f2c01f` | Brand badge, Try Demo, active tab highlights (`#111318` ink) |
+| `--accent-sky` | `#74b9ff` | Non-primary sky accents (`#111318` ink) |
+| `--btn-github` / `--btn-github-border` | `#1f2328` / `#000000` | Dark GitHub button (`#2d333b` hover, white icon/text) |
+| `--support-bg` | `#be123c` | Trakteer Support button (`#9f1239` hover, white icon/text) |
 
 ### Dark Mode (`.dark`)
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| `--bg-canvas` | `#121419` | Matte charcoal canvas |
-| `--bg-surface` | `#1b1f27` | Solid opaque header, cards, dropzone, panels |
-| `--bg-btn-secondary` | `#222732` | Secondary tactile buttons |
-| `--bg-subtle` | `#252b36` | Segmented controls, toolbar headers, hover fills |
-| `--ink-primary` | `#f3f4f6` | Headings, primary copy |
-| `--ink-secondary` | `#cbd5e1` | Supporting copy, descriptions, answers, metadata |
-| `--ink-muted` | `#a3b1c6` | Subtle captions |
-| `--border-color` | `#4b5563` | Crisp dark borders |
-| `--shadow-color` | `#07080b` | Solid `0px`-blur dark offset shadows |
-| `--accent` | `#3b82f6` | Primary focus & accents |
-| `--accent-link` | `#93c5fd` | Text links & active mono accents |
-| `--accent-note` | `#facc15` | Brand badge, Try Demo, active tab highlights (`#14171c` ink) |
-| `--accent-warn` | `#2b2615` | Note callout / warning bg (`#fde68a` ink) |
-| `--github-bg` | `#484f58` | GitHub button slate fill (hover `#57606a`, white icon/text) |
-| `--support-bg` | `#be123c` | Trakteer Support button (hover `#9f1239`, white icon/text) |
+| `--border-color` / `--shadow-color` | `#525b6b` / `#05070b` | Crisp dark borders & deep solid shadows |
+| `--ink-primary` / `--ink-secondary` | `#f3f5f8` / `#c6cfd9` | High-contrast dark-mode text |
+| `--bg-header` | `#171b22` | Opaque dark header |
+| `--bg-hero` | `#121c2d` | Deep sky-slate hero band |
+| `--bg-features` | `#161a22` | Charcoal features band |
+| `--bg-install` | `#1b1e23` | Neutral warm-dark install band |
+| `--bg-faq` | `#131b2a` | Deep navy-slate FAQ band |
+| `--bg-workspace` | `#111722` | Workspace backdrop |
+| `--bg-footer` / `--bg-footer-bar` | `#0f131a` / `#0b0e14` | Footer + copyright strip |
+| `--bg-surface` / `--bg-subtle` | `#1e2430` / `#262d3b` | Cards, dropzone, panels, toolbar headers |
+| `--accent` / `--accent-hover` | `#3b6cff` / `#2b59ff` | Primary CTA fill (white text) |
+| `--accent-note` | `#ffd23f` | Brand badge, Try Demo, active tab highlights (`#111318` ink) |
+| `--btn-github` / `--btn-github-border` | `#2d333b` / `#6e7681` | Dark GitHub button (`#373e47` hover, white icon/text) |
 
-## Borders, Shadows & Tactile Physics
-- **Borders:** `--border-w: 2px` on panels, cards, FAQ items, header bottom, and buttons; `--border-w-sm: 1.5px` strictly for micro-elements (inputs, `<select>`, tags, non-click badges, callouts).
-- **Symmetrical Shadows (`X === Y`, zero blur):**
-  - `.neo-panel` → `4px 4px 0 var(--shadow-color)` (Dropzone, `WorkspaceBar`, `CursorListPane`, `Inspect/Export` panel, `Install Guide` card).
-  - `.neo-card` → `3px 3px 0 var(--shadow-color)` (`Features` cards, `FAQ` items, toast).
-  - `.neo-btn` → `3px 3px 0 var(--shadow-color)` (standard interactive buttons).
-  - `.neo-btn-sm` → `2px 2px 0 var(--shadow-color)` (compact/icon buttons & active pills).
-- **Button Press Physics (interactive buttons only):**
-  - `.neo-btn`: hover `translate(-1px, -1px)` (`4px 4px 0`); active `translate(3px, 3px)` (`0 0 0`).
-  - `.neo-btn-sm`: hover `translate(-1px, -1px)` (`3px 3px 0`); active `translate(2px, 2px)` (`0 0 0`).
-  - Fast `80ms ease` mechanical switch transition; disabled drops shadow/transform (`opacity: 0.5`).
-  - Static cards never translate on hover/active.
-- **Typography:** `Inter` (`400–800`) and `JetBrains Mono` (`400–600`, `tabular-nums`, no faux-bold).
-- **Reduced motion:** Full `prefers-reduced-motion: reduce` support disables transitions and smooth scrolling.
+## Button Press Physics (`neubrutalism.dev`)
+- **Interactive buttons sink flush into their shadow on hover/active:**
+  - `.neo-btn`: Rest `4px 4px 0`, Hover & Active `translate(4px, 4px)` with `0 0 0` shadow (`brightness(0.95)` on `:active`).
+  - `.neo-btn-sm`: Rest `3px 3px 0`, Hover & Active `translate(3px, 3px)` with `0 0 0` shadow (`brightness(0.95)` on `:active`).
+  - Transition: `90ms ease-out` for transform/shadow, disabled drops shadow/transform (`opacity: 0.5`).
+- **Static cards & preview chips never translate on hover/active.**
+
+## Demo Theme (`NekoPaw Demo`)
+- Generates 8 genuine `32×32` pixel-art cat binary cursors (`.cur` & RIFF/ACON `.ani`) + `install.inf` entirely in memory:
+  `Normal.cur`, `Link.cur`, `Working.ani` (8f), `Busy.ani` (8f), `Text.cur`, `Precision.cur`, `Help.cur`, `Unavailable.ani` (6f).
+- Defaults `scaleAlgorithm` to `nearest` on load for crisp pixel-art edges and preview (`image-rendering: pixelated`).

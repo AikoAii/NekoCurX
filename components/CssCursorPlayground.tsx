@@ -121,13 +121,13 @@ export default function CssCursorPlayground({
         className="flex flex-wrap items-center gap-2 pb-0.5 pr-0.5"
         style={{ cursor: preview.cssValue }}
       >
-        <div className="neo-btn-sm inline-flex h-9 items-center justify-center bg-[#ffffff] px-3 text-xs font-semibold text-[#14171c]">
+        <div className="inline-flex h-9 items-center justify-center rounded-[7px] border-2 border-[var(--border-color)] bg-[#ffffff] px-3 text-xs font-semibold text-[#111318] shadow-[2px_2px_0_var(--shadow-color)]">
           Light Surface
         </div>
-        <div className="neo-btn-sm inline-flex h-9 items-center justify-center bg-[#121419] px-3 text-xs font-semibold text-[#f3f4f6]">
+        <div className="inline-flex h-9 items-center justify-center rounded-[7px] border-2 border-[var(--border-color)] bg-[#111318] px-3 text-xs font-semibold text-[#f3f5f8] shadow-[2px_2px_0_var(--shadow-color)]">
           Dark Surface
         </div>
-        <div className="neo-btn-sm inline-flex h-9 items-center justify-center bg-[var(--bg-subtle)] px-3 font-mono text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
+        <div className="inline-flex h-9 items-center justify-center rounded-[7px] border-2 border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 font-mono text-xs font-semibold text-[var(--ink-primary)] shadow-[2px_2px_0_var(--shadow-color)] tabular-nums">
           {preview.size}px ({preview.hotX}, {preview.hotY})
         </div>
       </div>

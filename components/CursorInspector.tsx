@@ -53,9 +53,13 @@ export default function CursorInspector({
   const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
   const [showHotspot, setShowHotspot] = useState(true);
   const [editHotspot, setEditHotspot] = useState(false);
-  const [pixelated, setPixelated] = useState(false);
+  const [pixelated, setPixelated] = useState(scaleAlgorithm === "nearest");
   const [isPlaying, setIsPlaying] = useState(true);
   const [frameIndex, setFrameIndex] = useState(0);
+
+  useEffect(() => {
+    setPixelated(scaleAlgorithm === "nearest");
+  }, [scaleAlgorithm]);
 
   useEffect(() => {
     if (togglePlaySignal > 0) {
@@ -313,7 +317,7 @@ export default function CursorInspector({
                 "h-4 w-4 rounded-sm border-[1.5px]",
                 opt.bg,
                 backdrop === opt.id
-                  ? "border-[#2563eb] ring-2 ring-[#2563eb]/40"
+                  ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/40"
                   : "border-[var(--border-color)]/60"
               )}
             />
@@ -341,7 +345,7 @@ export default function CursorInspector({
               onChange={(e) =>
                 applyHotspot(Number(e.target.value), activeFrame.hotspotY)
               }
-              className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[#2563eb]"
+              className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[var(--accent)]"
               style={{ borderColor: "var(--border-color)" }}
             />
           </label>
@@ -356,7 +360,7 @@ export default function CursorInspector({
               onChange={(e) =>
                 applyHotspot(activeFrame.hotspotX, Number(e.target.value))
               }
-              className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[#2563eb]"
+              className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[var(--accent)]"
               style={{ borderColor: "var(--border-color)" }}
             />
           </label>
@@ -390,7 +394,7 @@ export default function CursorInspector({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-2 pb-0.5 pr-0.5">
+        <div className="flex flex-wrap gap-2.5 pb-1 pr-1">
           {normalized.sizes.map((cs) => {
             const isSynthetic = !rawSizeSet.has(cs.nominalSize);
             const active = cs.nominalSize === activeSizeObj.nominalSize;
@@ -402,7 +406,7 @@ export default function CursorInspector({
                 className={cn(
                   "neo-btn-sm inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 font-mono text-xs font-semibold tabular-nums",
                   active
-                    ? "bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                    ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
                     : "bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                 )}
               >
@@ -435,7 +439,7 @@ export default function CursorInspector({
                 type="button"
                 onClick={() => setIsPlaying((p) => !p)}
                 aria-label={isPlaying ? "Pause animation" : "Play animation"}
-                className="neo-btn-sm inline-flex h-8 w-8 items-center justify-center bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                className="neo-btn-sm inline-flex h-8 w-8 items-center justify-center bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
                 title={isPlaying ? "Pause animation (Space)" : "Play animation (Space)"}
               >
                 {isPlaying ? (
@@ -491,7 +495,7 @@ export default function CursorInspector({
                 className={cn(
                   "h-2 min-w-[14px] flex-1 rounded-sm border transition-colors",
                   !isPlaying && idx === safeFrameIdx
-                    ? "border-[var(--border-color)] bg-[#2563eb]"
+                    ? "border-[var(--border-color)] bg-[var(--accent)]"
                     : "border-[var(--border-color)]/35 bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)]"
                 )}
                 title={`Jump to frame ${idx + 1}`}

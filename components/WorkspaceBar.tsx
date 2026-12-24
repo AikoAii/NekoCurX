@@ -61,7 +61,7 @@ export default function WorkspaceBar({
 
         {inputSource && (
           <span
-            className="inline-flex shrink-0 items-center gap-1 rounded border-[1.5px] bg-[var(--accent-note)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#14171c]"
+            className="inline-flex shrink-0 items-center gap-1 rounded border-[1.5px] bg-[var(--accent-note)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#111318]"
             style={{ borderColor: "var(--border-color)" }}
           >
             <SourceIcon className="h-3 w-3" />

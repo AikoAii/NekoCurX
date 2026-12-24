@@ -378,12 +378,12 @@ export function useCursorTheme() {
         [
           {
             name: "install.inf",
-            relativePath: "NekoSparkle/install.inf",
+            relativePath: "NekoPaw/install.inf",
             bytes: infBytes,
           },
           ...demo.files.map((f) => ({
             name: f.name,
-            relativePath: `NekoSparkle/${f.name}`,
+            relativePath: `NekoPaw/${f.name}`,
             bytes: f.bytes,
           })),
         ],
@@ -391,10 +391,11 @@ export function useCursorTheme() {
       );
       setOptions((prev) => ({
         ...prev,
-        themeName: "NekoSparkle Demo",
-        comment: "Converted using NekoCurX",
+        themeName: "NekoPaw Demo",
+        comment: "Pixel-art cat demo converted with NekoCurX",
         author: "Aiko",
         linuxFriendly: true,
+        scaleAlgorithm: "nearest",
       }));
       setInputSource("Demo");
     } finally {

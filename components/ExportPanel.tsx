@@ -153,7 +153,7 @@ export default function ExportPanel({
               onBuilt(null);
             }}
             placeholder="ConvertedTheme"
-            className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+            className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
             style={{ borderColor: "var(--border-color)" }}
           />
         </div>
@@ -175,7 +175,7 @@ export default function ExportPanel({
                 onBuilt(null);
               }}
               placeholder="Optional"
-              className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+              className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
               style={{ borderColor: "var(--border-color)" }}
             />
           </div>
@@ -195,7 +195,7 @@ export default function ExportPanel({
                 onBuilt(null);
               }}
               placeholder="e.g. Adwaita"
-              className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+              className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
               style={{ borderColor: "var(--border-color)" }}
             />
           </div>
@@ -217,7 +217,7 @@ export default function ExportPanel({
               onBuilt(null);
             }}
             placeholder="Converted using NekoCurX"
-            className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+            className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
             style={{ borderColor: "var(--border-color)" }}
           />
         </div>
@@ -250,13 +250,13 @@ export default function ExportPanel({
           <span
             className={cn(
               "mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-md border-[1.5px] p-0.5 transition-colors",
-              options.linuxFriendly ? "bg-[#2563eb]" : "bg-[var(--bg-subtle)]"
+              options.linuxFriendly ? "bg-[var(--accent)]" : "bg-[var(--bg-subtle)]"
             )}
             style={{ borderColor: "var(--border-color)" }}
           >
             <span
               className={cn(
-                "h-4 w-4 rounded-sm border border-[#14171c] bg-white transition-transform duration-150",
+                "h-4 w-4 rounded-sm border border-[#111318] bg-white transition-transform duration-150",
                 options.linuxFriendly ? "translate-x-4" : "translate-x-0"
               )}
             />
@@ -274,7 +274,7 @@ export default function ExportPanel({
               </span>
             </div>
             <div
-              className="grid grid-cols-3 gap-1.5 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-1.5"
+              className="grid grid-cols-3 gap-2 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-2 pb-2.5 pr-2.5"
               style={{ borderColor: "var(--border-color)" }}
             >
               {SCALE_ALGORITHMS.map((algo) => {
@@ -292,7 +292,7 @@ export default function ExportPanel({
                     className={cn(
                       "h-8 whitespace-nowrap rounded-[7px] px-2 text-xs font-semibold transition-colors",
                       selected
-                        ? "neo-btn-sm bg-[var(--accent-note)] text-[#14171c] hover:bg-[var(--accent-note-hover)]"
+                        ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
                         : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
                     )}
                   >
@@ -322,7 +322,7 @@ export default function ExportPanel({
         type="button"
         onClick={handleBuildAndDownload}
         disabled={validItems.length === 0 || isBuilding}
-        className="neo-btn inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap bg-[#2563eb] px-4 text-sm font-semibold text-white hover:bg-[#1d4ed8]"
+        className="neo-btn inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
       >
         {isBuilding ? (
           <>

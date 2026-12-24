@@ -9,11 +9,9 @@ export default function FaqSection() {
   const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0]?.id ?? null);
 
   return (
-    <section
-      id="faq"
-      className="page-container scroll-mt-20 py-12 pb-16 sm:py-16 sm:pb-20"
-    >
-      <div className="mx-auto max-w-3xl">
+    <section id="faq" className="scroll-mt-20 bg-[var(--bg-faq)]">
+      <div className="page-container py-12 pb-16 sm:py-16 sm:pb-20">
+        <div className="mx-auto max-w-3xl">
         <h2 className="text-center text-2xl font-bold tracking-[-0.01em] text-[var(--ink-primary)] sm:text-3xl">
           FAQ
         </h2>
@@ -58,6 +56,7 @@ export default function FaqSection() {
               </div>
             );
           })}
+        </div>
         </div>
       </div>
     </section>

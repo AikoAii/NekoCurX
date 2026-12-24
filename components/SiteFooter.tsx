@@ -17,14 +17,14 @@ export default function SiteFooter({
 }: SiteFooterProps) {
   return (
     <footer
-      className="border-t-2 bg-[var(--bg-surface)]"
+      className="border-t-2 bg-[var(--bg-footer)]"
       style={{ borderColor: "var(--border-color)" }}
     >
       <div className="page-container py-10 sm:py-12">
         <div className="grid grid-cols-1 items-start gap-8 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.8fr)_minmax(0,0.85fr)] sm:gap-10">
           {/* Column 1: Brand & Actions */}
           <div className="space-y-3.5">
-            <span className="inline-flex items-center rounded-[7px] border-2 border-[var(--border-color)] bg-[var(--accent-note)] px-3 py-1 text-sm font-bold tracking-normal text-[#14171c] shadow-[2px_2px_0_var(--shadow-color)]">
+            <span className="inline-flex items-center rounded-[7px] border-2 border-[var(--border-color)] bg-[var(--accent-note)] px-3 py-1 text-sm font-bold tracking-normal text-[#111318] shadow-[2px_2px_0_var(--shadow-color)]">
               NekoCurX
             </span>
             <p className="max-w-sm text-[14px] leading-relaxed text-[var(--ink-secondary)]">
@@ -35,7 +35,7 @@ export default function SiteFooter({
                 href={REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="neo-btn-sm inline-flex h-9 items-center gap-1.5 bg-[var(--github-bg)] px-3 text-xs font-semibold text-white hover:bg-[var(--github-hover)]"
+                className="neo-btn-sm neo-btn-github inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold"
               >
                 <Github className="h-3.5 w-3.5 text-white" />
                 GitHub
@@ -173,14 +173,14 @@ export default function SiteFooter({
 
       {/* Bottom Bar */}
       <div
-        className="border-t-[1.5px]"
-        style={{ borderColor: "var(--border-hairline)" }}
+        className="border-t-2 bg-[var(--bg-footer-bar)]"
+        style={{ borderColor: "var(--border-color)" }}
       >
         <div className="page-container flex flex-wrap items-center justify-between gap-2 py-4 text-[13px] text-[var(--ink-secondary)]">
           <div className="flex items-center gap-2.5">
             <span>© 2026 NekoCurX</span>
             <span
-              className="rounded border-[1.5px] bg-[var(--accent-note)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#14171c] tabular-nums"
+              className="rounded border-[1.5px] bg-[var(--accent-note)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#111318] tabular-nums"
               style={{ borderColor: "var(--border-color)" }}
             >
               v1.0.0

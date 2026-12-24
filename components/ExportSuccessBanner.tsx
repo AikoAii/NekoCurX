@@ -82,7 +82,7 @@ export default function ExportSuccessBanner({
           <button
             type="button"
             onClick={handleCopy}
-            className="neo-btn-sm inline-flex items-center gap-1 !border-[#94a3b8] bg-[#3d444d] px-2.5 py-0.5 text-[11px] font-semibold text-white !shadow-[2px_2px_0_#07080b] hover:bg-[#4b5563]"
+            className="neo-btn-sm inline-flex items-center gap-1 !border-[#94a3b8] bg-[#2d333b] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#373e47]"
           >
             {copied ? (
               <>
