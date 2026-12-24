@@ -33,6 +33,3 @@ jobs:
 
       - name: Production static build
         run: npm run build
-        # For GitHub Pages subpath deployment, set NEXT_PUBLIC_BASE_PATH:
-        # env:
-        #   NEXT_PUBLIC_BASE_PATH: /NekoCurX

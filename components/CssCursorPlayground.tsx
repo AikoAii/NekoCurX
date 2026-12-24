@@ -23,7 +23,11 @@ export default function CssCursorPlayground({
 
   // Encode PNG data URL strictly on input changes (zero timer spam during animation)
   const preview = useMemo(() => {
-    if (typeof document === "undefined" || frame.width <= 0 || frame.height <= 0) {
+    if (
+      typeof document === "undefined" ||
+      frame.width <= 0 ||
+      frame.height <= 0
+    ) {
       return null;
     }
     const maxDim = Math.max(frame.width, frame.height);
@@ -64,9 +68,9 @@ export default function CssCursorPlayground({
       size: safeFrame.width,
       clamped: maxDim > MAX_PLAYGROUND_CURSOR_SIZE,
       cssValue: `url("${dataUrl}") ${hotX} ${hotY}, auto`,
-      snippet: `cursor: url("data:image/png;base64,...") ${hotX} ${hotY}, auto; /* ${roleName}, ${safeFrame.width}px */`,
+      snippet: `cursor: url("data:image/png;base64,...") ${hotX} ${hotY}, auto;`,
     };
-  }, [frame, scaleAlgorithm, roleName]);
+  }, [frame, scaleAlgorithm]);
 
   if (!preview) return null;
 
@@ -81,20 +85,23 @@ export default function CssCursorPlayground({
   };
 
   return (
-    <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-          <MousePointerClick className="h-3.5 w-3.5 text-[#1677ff]" />
+    <div
+      className="border-t pt-4"
+      style={{ borderColor: "var(--border-hairline)" }}
+    >
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
+          <MousePointerClick className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
           Live CSS Playground
         </div>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-[#1677ff]/40 hover:text-[#1677ff]"
+          className="inline-flex h-7 w-[88px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[#dae7f6] active:scale-[0.98]"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-600" />
+              <Check className="h-3 w-3 text-emerald-700" />
               Copied
             </>
           ) : (
@@ -109,23 +116,23 @@ export default function CssCursorPlayground({
       <div
         data-testid="css-cursor-playground"
         data-cursor-css={preview.cssValue}
-        className="grid grid-cols-3 gap-2 rounded-lg border border-dashed border-slate-300 bg-white p-2.5 text-center"
+        className="grid grid-cols-3 gap-2 rounded-xl"
         style={{ cursor: preview.cssValue }}
       >
-        <div className="flex flex-col items-center justify-center rounded-md bg-slate-50 px-2 py-3 text-[10px] font-medium text-slate-600">
-          Hover Area
+        <div className="flex flex-col items-center justify-center rounded-xl bg-[var(--bg-subtle)] px-2 py-3.5 text-[11px] font-medium text-[var(--ink-primary)]">
+          Light Surface
         </div>
-        <div className="flex flex-col items-center justify-center rounded-md bg-[#0b1226] px-2 py-3 text-[10px] font-semibold text-white">
+        <div className="flex flex-col items-center justify-center rounded-xl bg-[var(--ink-primary)] px-2 py-3.5 text-[11px] font-medium text-white">
           Dark Surface
         </div>
-        <div className="flex flex-col items-center justify-center rounded-md border border-slate-200 bg-white px-2 py-3 font-mono text-[10px] text-slate-500">
+        <div className="flex flex-col items-center justify-center rounded-xl bg-[var(--bg-canvas)] px-2 py-3.5 font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
           {preview.size}px ({preview.hotX},{preview.hotY})
         </div>
       </div>
 
-      <p className="mt-1.5 truncate font-mono text-[10px] text-slate-500">
+      <p className="mt-2 truncate font-mono text-[11px] text-[var(--ink-secondary)]">
         {preview.snippet}
-        {preview.clamped ? " (clamped ≤128px)" : ""}
+        {preview.clamped ? ` /* ${roleName}, clamped ≤128px */` : ` /* ${roleName} */`}
       </p>
     </div>
   );

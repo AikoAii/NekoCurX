@@ -10,22 +10,28 @@ export default function ErrorPage({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f5f7fc] px-4">
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
+      <div
+        className="w-full max-w-md rounded-2xl border bg-[var(--bg-surface)] p-8 text-center"
+        style={{
+          borderColor: "var(--border-hairline)",
+          boxShadow: "var(--shadow-cloud)",
+        }}
+      >
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
           <AlertCircle className="h-6 w-6" />
         </div>
-        <h1 className="text-lg font-bold text-[#0b1226]">
+        <h1 className="text-lg font-bold text-[var(--ink-primary)]">
           Something went wrong
         </h1>
-        <p className="mt-2 text-xs leading-relaxed text-slate-500">
+        <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)]">
           {error.message ||
             "An unexpected client-side error occurred while processing cursor files."}
         </p>
         <button
           type="button"
           onClick={() => reset()}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0b1226] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1677ff]"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-white transition-transform duration-150 ease-out hover:bg-[#1b2f4a] active:scale-[0.98]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           Reload Studio

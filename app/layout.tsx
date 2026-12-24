@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -13,6 +13,10 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   weight: ["400", "500", "600"],
 });
+
+export const viewport: Viewport = {
+  themeColor: "#eef4fb",
+};
 
 export const metadata: Metadata = {
   title: "NekoCurX — Windows to Linux XCursor Studio",
@@ -35,7 +39,7 @@ export default function RootLayout({
       lang="en"
       className={`${jakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#f5f7fc] font-sans text-[#0b1226] antialiased selection:bg-[#1677ff]/20 selection:text-[#0b1226]">
+      <body className="min-h-screen bg-[var(--bg-canvas)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[#3b82f6]/20 selection:text-[var(--ink-primary)]">
         {children}
       </body>
     </html>

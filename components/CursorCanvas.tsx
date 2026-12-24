@@ -166,9 +166,9 @@ export default function CursorCanvas({
             top: `${hotspotTopPct}%`,
           }}
         >
-          <span className="block h-5 w-5 rounded-full border-2 border-[#ff2e63] shadow-[0_0_0_1px_rgba(255,255,255,0.9)]" />
-          <span className="absolute left-1/2 top-1/2 block h-[1px] w-7 -translate-x-1/2 -translate-y-1/2 bg-[#ff2e63]" />
-          <span className="absolute left-1/2 top-1/2 block h-7 w-[1px] -translate-x-1/2 -translate-y-1/2 bg-[#ff2e63]" />
+          <span className="block h-5 w-5 rounded-full border-2 border-[#e11d48] shadow-[0_0_0_1px_rgba(255,255,255,0.92)]" />
+          <span className="absolute left-1/2 top-1/2 block h-[1px] w-7 -translate-x-1/2 -translate-y-1/2 bg-[#e11d48]" />
+          <span className="absolute left-1/2 top-1/2 block h-7 w-[1px] -translate-x-1/2 -translate-y-1/2 bg-[#e11d48]" />
         </div>
       )}
     </div>

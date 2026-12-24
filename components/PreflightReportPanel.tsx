@@ -12,53 +12,59 @@ export default function PreflightReportPanel({
   report,
 }: PreflightReportPanelProps) {
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+    <div
+      className="border-t pt-4"
+      style={{ borderColor: "var(--border-hairline)" }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0b1226]">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
           {report.errorCount > 0 ? (
-            <AlertCircle className="h-3.5 w-3.5 text-rose-600" />
+            <AlertCircle className="h-3.5 w-3.5 text-rose-700" />
           ) : report.warningCount > 0 ? (
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
           ) : (
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
           )}
           Pre-flight Check
         </div>
-        <div className="font-mono text-[10px] text-slate-500">
+        <div className="font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
           {report.mappedCount} mapped · {report.extraCount} extras · ~
           {report.estimatedSymlinks} links
         </div>
       </div>
 
       {report.issues.length > 0 && (
-        <ul className="mt-2 space-y-1.5">
+        <ul className="mt-2.5 divide-y" style={{ borderColor: "var(--border-hairline)" }}>
           {report.issues.map((issue) => (
             <li
               key={`${issue.code}-${issue.message}`}
-              className={cn(
-                "flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug",
-                issue.severity === "error" &&
-                  "border-rose-200 bg-rose-50/80 text-rose-800",
-                issue.severity === "warning" &&
-                  "border-amber-200 bg-amber-50/80 text-amber-800",
-                issue.severity === "info" &&
-                  "border-slate-200 bg-white text-slate-600"
-              )}
+              className="flex items-start gap-2 py-2 text-xs leading-snug first:pt-0 last:pb-0"
+              style={{ borderColor: "var(--border-hairline)" }}
             >
               {issue.severity === "error" ? (
-                <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-700" />
               ) : issue.severity === "warning" ? (
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
               ) : (
-                <Info className="mt-0.5 h-3 w-3 shrink-0 text-[#1677ff]" />
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]" />
               )}
               <div className="min-w-0">
-                <p>{issue.message}</p>
-                {issue.files && issue.files.length > 0 && (
-                  <p className="mt-0.5 truncate font-mono text-[10px] opacity-75">
-                    {issue.files.join(", ")}
-                  </p>
-                )}
+                <p
+                  className={cn(
+                    issue.severity === "error" && "text-rose-800",
+                    issue.severity === "warning" && "text-amber-900",
+                    issue.severity === "info" && "text-[var(--ink-secondary)]"
+                  )}
+                >
+                  {issue.message}
+                </p>
+                {issue.files &&
+                  issue.files.length > 0 &&
+                  !issue.message.includes(issue.files.join(", ")) && (
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--ink-secondary)]">
+                      {issue.files.join(", ")}
+                    </p>
+                  )}
               </div>
             </li>
           ))}
