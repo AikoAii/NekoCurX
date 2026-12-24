@@ -10,4 +10,4 @@ export const SITE_TITLE =
   "NekoCurX — Windows .ani/.cur to Linux XCursor Converter";
 
 export const SITE_DESCRIPTION =
-  "Convert Windows .ani, .cur, and .ico cursors into Linux XCursor 1.0 themes for Wayland, X11, and Hyprland. Edit hotspots and export ZIPs 100% in your browser.";
+  "Convert Windows .ani, .cur, .ico, and .zip cursor packs into Linux XCursor 1.0 themes for Wayland, X11, and Hyprland. 100% client-side in your browser.";

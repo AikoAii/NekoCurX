@@ -57,6 +57,7 @@ export default function StudioHeader({
                 type="button"
                 onClick={onAddFiles}
                 aria-label="Add Files"
+                title="Add .ani, .cur, .ico, .inf, or .zip files"
                 className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-all duration-150 ease-out hover:border-[var(--accent)]/40 hover:bg-[var(--bg-subtle)] active:scale-[0.98] sm:gap-1.5 sm:px-3"
                 style={{ borderColor: "var(--border-hairline)" }}
               >

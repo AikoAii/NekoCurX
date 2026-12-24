@@ -77,7 +77,7 @@ export default function EmptyStateHero({
         </div>
 
         <h2 className="text-lg font-bold text-[var(--ink-primary)]">
-          Drop your cursor folder or files
+          Drop your cursor folder, .zip, or files
         </h2>
         <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
           100% client-side binary parsing and XCursor encoding — nothing is
@@ -101,7 +101,7 @@ export default function EmptyStateHero({
             style={{ borderColor: "var(--border-hairline)" }}
           >
             <Plus className="h-4 w-4 text-[var(--ink-secondary)]" />
-            Choose Files
+            Choose Files / ZIP
           </button>
 
           <button

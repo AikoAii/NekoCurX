@@ -5,7 +5,7 @@
 <h1 align="center">NekoCurX</h1>
 
 <p align="center">
-  Convert Windows cursor themes (<code>.ani</code> / <code>.cur</code> / <code>.ico</code>) into Linux <strong>XCursor 1.0</strong> themes — 100% client-side in your browser.
+  Convert Windows cursor themes (<code>.ani</code> / <code>.cur</code> / <code>.ico</code> / <code>.zip</code>) into Linux <strong>XCursor 1.0</strong> themes — 100% client-side in your browser.
 </p>
 
 <p align="center">
@@ -39,6 +39,7 @@
 
 ## Features
 
+- **Direct `.zip`, folder, & file import** — drop or select `.ani`, `.cur`, `.ico`, `.inf`, full theme folders, or `.zip` archives with built-in zip-bomb/memory guards (50 MB archive / 512 entries / 16 MB per file / 128 MB total), automatic `__MACOSX/` and OS junk filtering, and friendly warnings for unsupported `.rar`/`.7z` or nested archives.
 - **Binary `.ani` (RIFF/ACON) & `.cur`/`.ico` parsing** — decodes 32/24/8/4/1-bit BMP frames (bottom-up and top-down, with legacy alpha-0 AND-mask fallback) and embedded PNG frames, enforcing strict sequence bounds (`MAX_ANI_STEPS` and unique frame references).
 - **Automatic role detection** — reads `install.inf` (`[Strings]` / `[Strings.*]`, UTF-8, UTF-16LE/BE, or Windows-1252 with `%key%` substitution) and applies Windows filename alias heuristics from `assets/compat_aliases.json`.
 - **High-DPI normalization (`Bilinear` / `Nearest` / `Bicubic`)** — synthesizes missing `32`, `48`, and `64px` sizes in premultiplied-alpha space with `[0, 255]` clamping and zeroed RGB at `alpha === 0` to prevent dark halos or overshoot.

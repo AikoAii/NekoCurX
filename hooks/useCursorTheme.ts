@@ -12,6 +12,12 @@ import {
   extractSchemeNameFromInf,
   parseInfContent,
 } from "@/lib/nkx/detector";
+import { isNkxError } from "@/lib/nkx/errors";
+import {
+  extractCursorEntriesFromZip,
+  isUnsupportedArchiveName,
+  isZipFile,
+} from "@/lib/nkx/zip-extractor";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { decodeCursorBatch } from "@/lib/nkx/worker-client";
 
@@ -21,6 +27,7 @@ export interface RawFileEntry {
   name: string;
   relativePath: string;
   bytes: Uint8Array;
+  mimeType?: string;
 }
 
 const DEFAULT_OPTIONS: ThemeBuildOptions = {
@@ -30,6 +37,8 @@ const DEFAULT_OPTIONS: ThemeBuildOptions = {
   linuxFriendly: true,
   scaleAlgorithm: "bilinear",
 };
+
+const IGNORED_OS_FILES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 
 async function readEntryRecursively(
   entry: FileSystemEntry,
@@ -45,6 +54,7 @@ async function readEntryRecursively(
       {
         name: file.name,
         relativePath,
+        mimeType: file.type,
         bytes: new Uint8Array(await file.arrayBuffer()),
       },
     ];
@@ -68,14 +78,18 @@ async function readEntryRecursively(
   return [];
 }
 
-async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<RawFileEntry[]> {
+async function collectDroppedFiles(
+  dataTransfer: DataTransfer
+): Promise<RawFileEntry[]> {
   const dtItems = dataTransfer.items ? Array.from(dataTransfer.items) : [];
   const entries = dtItems
     .map((item) => item.webkitGetAsEntry?.() ?? null)
     .filter((entry): entry is FileSystemEntry => entry !== null);
 
   if (entries.length > 0) {
-    const nested = await Promise.all(entries.map((e) => readEntryRecursively(e)));
+    const nested = await Promise.all(
+      entries.map((e) => readEntryRecursively(e))
+    );
     return nested.flat();
   }
 
@@ -83,9 +97,18 @@ async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<RawFileE
     Array.from(dataTransfer.files).map(async (file) => ({
       name: file.name,
       relativePath: file.name,
+      mimeType: file.type,
       bytes: new Uint8Array(await file.arrayBuffer()),
     }))
   );
+}
+
+function getDepth(relPath: string): number {
+  let count = 0;
+  for (let i = 0; i < relPath.length; i++) {
+    if (relPath[i] === "/") count += 1;
+  }
+  return count;
 }
 
 export function useCursorTheme() {
@@ -95,8 +118,14 @@ export function useCursorTheme() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [isLoading, setIsLoading] = useState(false);
-  const [decodeProgress, setDecodeProgress] = useState<PipelineProgress | null>(null);
-  const [builtSummary, setBuiltSummary] = useState<BuiltThemeSummary | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [decodeProgress, setDecodeProgress] = useState<PipelineProgress | null>(
+    null
+  );
+  const [builtSummary, setBuiltSummary] = useState<BuiltThemeSummary | null>(
+    null
+  );
   const [options, setOptions] = useState<ThemeBuildOptions>(DEFAULT_OPTIONS);
 
   const selectedItem = useMemo(
@@ -126,16 +155,85 @@ export function useCursorTheme() {
     async (rawFiles: RawFileEntry[], replaceExisting = false) => {
       setIsLoading(true);
       setDecodeProgress(null);
+      setStatusMessage(null);
       setBuiltSummary(null);
 
+      const collectedWarnings: string[] = [];
+      const expandedFiles: RawFileEntry[] = [];
+      let suggestedZipThemeName: string | null = null;
+
       try {
+        for (const entry of rawFiles) {
+          if (IGNORED_OS_FILES.has(entry.name.toLowerCase())) continue;
+
+          if (isUnsupportedArchiveName(entry.name)) {
+            collectedWarnings.push(
+              `Archive "${entry.name}" is not supported directly — please extract it locally first or upload a .zip archive.`
+            );
+            continue;
+          }
+
+          if (isZipFile({ name: entry.name, type: entry.mimeType })) {
+            setStatusMessage(`Extracting ${entry.name}...`);
+            try {
+              const extracted = await extractCursorEntriesFromZip(
+                entry.bytes,
+                entry.name
+              );
+              collectedWarnings.push(...extracted.warnings);
+              if (!suggestedZipThemeName && extracted.suggestedThemeName) {
+                suggestedZipThemeName = extracted.suggestedThemeName;
+              }
+              expandedFiles.push(...extracted.entries);
+            } catch (err) {
+              collectedWarnings.push(
+                isNkxError(err)
+                  ? err.message
+                  : `Could not extract "${entry.name}". Please check that it is a valid, unencrypted .zip archive.`
+              );
+            }
+            continue;
+          }
+
+          expandedFiles.push(entry);
+        }
+
+        setStatusMessage(null);
+
+        if (expandedFiles.length === 0) {
+          if (collectedWarnings.length > 0) {
+            setWarnings(collectedWarnings);
+          }
+          return;
+        }
+
         let activeInfMap = replaceExisting ? null : infMapping;
         let activeInfName = replaceExisting ? null : infFileName;
         let inferredThemeName: string | null = null;
 
-        const infEntry = rawFiles.find((f) =>
-          f.name.toLowerCase().endsWith(".inf")
-        );
+        const infCandidates = expandedFiles
+          .filter((f) => f.name.toLowerCase().endsWith(".inf"))
+          .sort((a, b) => {
+            const aInstall = a.name.toLowerCase() === "install.inf" ? 0 : 1;
+            const bInstall = b.name.toLowerCase() === "install.inf" ? 0 : 1;
+            if (aInstall !== bInstall) return aInstall - bInstall;
+            const depthDiff =
+              getDepth(a.relativePath) - getDepth(b.relativePath);
+            if (depthDiff !== 0) return depthDiff;
+            return a.relativePath.localeCompare(b.relativePath);
+          });
+
+        const infEntry = infCandidates[0] ?? null;
+        if (infCandidates.length > 1) {
+          const skipped = infCandidates
+            .slice(1)
+            .map((e) => e.relativePath)
+            .join(", ");
+          collectedWarnings.push(
+            `Multiple .inf files found. Using "${infEntry!.relativePath}" and skipping: ${skipped}.`
+          );
+        }
+
         if (infEntry) {
           const text = decodeInfBytes(infEntry.bytes);
           activeInfMap = parseInfContent(text);
@@ -148,8 +246,12 @@ export function useCursorTheme() {
           setInfFileName(null);
         }
 
-        if (!inferredThemeName && rawFiles.length > 0) {
-          const firstRel = rawFiles[0].relativePath;
+        if (!inferredThemeName && suggestedZipThemeName) {
+          inferredThemeName = suggestedZipThemeName;
+        }
+
+        if (!inferredThemeName && expandedFiles.length > 0) {
+          const firstRel = expandedFiles[0].relativePath;
           const folderSegment = firstRel.includes("/")
             ? firstRel.split("/")[0]
             : null;
@@ -165,7 +267,7 @@ export function useCursorTheme() {
           setOptions((prev) => ({ ...prev, themeName: inferredThemeName! }));
         }
 
-        const cursorEntries = rawFiles.filter((f) => {
+        const cursorEntries = expandedFiles.filter((f) => {
           const lower = f.name.toLowerCase();
           return (
             lower.endsWith(".ani") ||
@@ -174,11 +276,16 @@ export function useCursorTheme() {
           );
         });
 
-        const parsedItems = await decodeCursorBatch(
-          cursorEntries,
-          activeInfMap,
-          setDecodeProgress
-        );
+        const parsedItems =
+          cursorEntries.length > 0
+            ? await decodeCursorBatch(
+                cursorEntries,
+                activeInfMap,
+                setDecodeProgress
+              )
+            : [];
+
+        setWarnings(collectedWarnings);
 
         setItems((prev) => {
           const base = replaceExisting ? [] : prev;
@@ -208,6 +315,7 @@ export function useCursorTheme() {
         });
       } finally {
         setIsLoading(false);
+        setStatusMessage(null);
         setDecodeProgress(null);
       }
     },
@@ -221,8 +329,9 @@ export function useCursorTheme() {
         Array.from(fileList).map(async (file) => ({
           name: file.name,
           relativePath:
-            (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-            file.name,
+            (file as File & { webkitRelativePath?: string })
+              .webkitRelativePath || file.name,
+          mimeType: file.type,
           bytes: new Uint8Array(await file.arrayBuffer()),
         }))
       );
@@ -243,6 +352,7 @@ export function useCursorTheme() {
 
   const handleLoadDemo = useCallback(async () => {
     setIsLoading(true);
+    setWarnings([]);
     try {
       const { generateDemoWindowsTheme } = await import("@/lib/nkx/sample-theme");
       const demo = generateDemoWindowsTheme();
@@ -357,7 +467,13 @@ export function useCursorTheme() {
     setSelectedId(null);
     setBuiltSummary(null);
     setDecodeProgress(null);
+    setStatusMessage(null);
+    setWarnings([]);
     setOptions(DEFAULT_OPTIONS);
+  }, []);
+
+  const dismissWarnings = useCallback(() => {
+    setWarnings([]);
   }, []);
 
   const updateOptions = useCallback((patch: Partial<ThemeBuildOptions>) => {
@@ -375,6 +491,9 @@ export function useCursorTheme() {
     filteredItems,
     counts,
     isLoading,
+    statusMessage,
+    warnings,
+    dismissWarnings,
     decodeProgress,
     builtSummary,
     setBuiltSummary,

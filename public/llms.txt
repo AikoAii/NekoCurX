@@ -24,7 +24,7 @@ NekoCurX is a browser-based converter and inspector migrated from the original C
 
 ## Input & Output Formats
 
-- **Inputs:** Windows `.ani`, `.cur`, `.ico` cursor files, optional `install.inf`, and full theme folders (drag-and-drop or file picker).
+- **Inputs:** Windows `.ani`, `.cur`, `.ico` cursor files, optional `install.inf`, `.zip` cursor theme archives (with zip-bomb protection and macOS/OS junk filtering), and full theme folders (drag-and-drop or file picker).
 - **Outputs:** Downloadable `.zip` archive containing:
   - `cursors/` — XCursor 1.0 premultiplied ARGB32 binaries and compatibility symlinks
   - `extras/` — unmapped cursor binaries preserved for manual use

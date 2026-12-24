@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AlertTriangle, Upload } from "lucide-react";
+import { AlertTriangle, Loader2, Upload, X } from "lucide-react";
 import { useCursorTheme } from "@/hooks/useCursorTheme";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
 import StudioHeader from "./StudioHeader";
@@ -86,7 +86,7 @@ export default function NekoCurXStudio() {
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".ani,.cur,.ico,.inf"
+          accept=".ani,.cur,.ico,.inf,.zip,application/zip,application/x-zip-compressed"
           className="hidden"
           onChange={async (e) => {
             await theme.handleBrowserFiles(e.target.files);
@@ -145,7 +145,8 @@ export default function NekoCurXStudio() {
                 </p>
                 <p className="mt-1 text-xs text-[var(--ink-secondary)]">
                   Supports <span className="font-mono">.ani</span>,{" "}
-                  <span className="font-mono">.cur</span>, and{" "}
+                  <span className="font-mono">.cur</span>,{" "}
+                  <span className="font-mono">.zip</span>, and{" "}
                   <span className="font-mono">install.inf</span>
                 </p>
               </div>
@@ -155,6 +156,48 @@ export default function NekoCurXStudio() {
 
         {/* Main Content */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
+          {theme.statusMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mx-auto mb-4 flex max-w-3xl items-center gap-2 rounded-xl border bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs font-medium text-[var(--ink-primary)]"
+              style={{
+                borderColor: "var(--border-hairline)",
+                boxShadow: "var(--shadow-cloud)",
+              }}
+            >
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563eb]" />
+              <span className="truncate">{theme.statusMessage}</span>
+            </div>
+          )}
+
+          {theme.warnings.length > 0 && (
+            <div
+              role="alert"
+              className={cn(
+                "mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950",
+                theme.items.length === 0 && "mx-auto max-w-3xl"
+              )}
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+              <ul className="min-w-0 flex-1 space-y-1">
+                {theme.warnings.map((msg, idx) => (
+                  <li key={`${idx}-${msg.slice(0, 24)}`} className="leading-relaxed">
+                    {msg}
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={theme.dismissWarnings}
+                aria-label="Dismiss warnings"
+                className="shrink-0 rounded-md p-0.5 text-amber-800 transition-colors hover:bg-amber-200/60"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {theme.items.length === 0 ? (
             <EmptyStateHero
               isDragging={isDragging}

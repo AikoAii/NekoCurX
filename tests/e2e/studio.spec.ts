@@ -170,3 +170,106 @@ test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CS
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+test("ZIP import: uploads synthetic .zip archive, loads cursors & install.inf, exports valid XCursor ZIP without overflow", async ({
+  page,
+}) => {
+  const { default: JSZip } = await import("jszip");
+  const { buildAni, buildBmp32Cur, createSolidRgba } = await import(
+    "../helpers/fixtures"
+  );
+
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  const frameA = buildBmp32Cur(
+    createSolidRgba(32, 32, 37, 99, 235, 255),
+    32,
+    32,
+    { hotspotX: 4, hotspotY: 4 }
+  );
+  const frameB = buildBmp32Cur(
+    createSolidRgba(32, 32, 18, 32, 51, 255),
+    32,
+    32,
+    { hotspotX: 16, hotspotY: 16 }
+  );
+  const busyAni = buildAni({ icons: [frameA, frameB], jifRate: 8 });
+  const infContent = `[Strings]
+SCHEME_NAME="ZipPackDemo"
+pointer="Normal.cur"
+work="Busy.ani"
+`;
+
+  const zip = new JSZip();
+  zip.file("ZipPackDemo/install.inf", infContent);
+  zip.file("__MACOSX/._install.inf", new Uint8Array([0, 1]));
+  zip.file("ZipPackDemo/.DS_Store", new Uint8Array([0]));
+  zip.file("ZipPackDemo/Normal.cur", frameA);
+  zip.file("ZipPackDemo/Busy.ani", busyAni);
+  const zipBuffer = await zip.generateAsync({ type: "nodebuffer" });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // Verify Choose Files / ZIP copy and file input accept attribute
+  await expect(
+    page.getByRole("button", { name: /Choose Files \/ ZIP/i })
+  ).toBeVisible();
+  const fileInput = page.locator('input[type="file"][accept*=".zip"]');
+  await fileInput.setInputFiles({
+    name: "ZipPackDemo.zip",
+    mimeType: "application/zip",
+    buffer: zipBuffer,
+  });
+
+  // Verify cursors and install.inf extracted and loaded
+  await expect(page.getByText("Normal.cur").first()).toBeVisible();
+  await expect(page.getByText("Busy.ani").first()).toBeVisible();
+  await expect(page.getByText("install.inf").first()).toBeVisible();
+
+  // Switch to Export tab and download converted XCursor ZIP
+  const exportTab = page.locator("#tab-export");
+  await exportTab.click();
+  await expect(exportTab).toHaveAttribute("aria-selected", "true");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Build & Download Theme/i }).click();
+  const download = await downloadPromise;
+  const dlPath = await download.path();
+  expect(dlPath).toBeTruthy();
+  const outBytes = fs.readFileSync(dlPath!);
+  expect(outBytes[0]).toBe(0x50);
+  expect(outBytes[1]).toBe(0x4b);
+  expect(outBytes.byteLength).toBeGreaterThan(1000);
+
+  // Ensure zero horizontal overflow across 4 viewports
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+    { width: 768, height: 1024 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(100);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth
+    );
+    expect(
+      overflow,
+      `Horizontal overflow after ZIP import at ${vp.width}x${vp.height}`
+    ).toBeLessThanOrEqual(1);
+  }
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
