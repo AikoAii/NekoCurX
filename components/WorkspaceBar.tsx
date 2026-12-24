@@ -1,0 +1,105 @@
+"use client";
+
+import {
+  ArrowLeft,
+  Files,
+  FolderArchive,
+  FolderOpen,
+  Sparkles,
+} from "lucide-react";
+
+export type InputSourceKind = "ZIP Archive" | "Folder" | "Files" | "Demo" | null;
+
+interface WorkspaceBarProps {
+  themeName: string;
+  inputSource: InputSourceKind;
+  counts: {
+    total: number;
+    mapped: number;
+    extras: number;
+    errors: number;
+  };
+  onBackHome: () => void;
+}
+
+export default function WorkspaceBar({
+  themeName,
+  inputSource,
+  counts,
+  onBackHome,
+}: WorkspaceBarProps) {
+  const SourceIcon =
+    inputSource === "ZIP Archive"
+      ? FolderArchive
+      : inputSource === "Folder"
+      ? FolderOpen
+      : inputSource === "Demo"
+      ? Sparkles
+      : Files;
+
+  return (
+    <div className="neo-panel mb-4 flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <button
+          type="button"
+          onClick={onBackHome}
+          className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[var(--bg-btn-secondary)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back
+        </button>
+
+        <span
+          className="hidden h-4 w-[1.5px] shrink-0 sm:block"
+          style={{ backgroundColor: "var(--border-hairline)" }}
+          aria-hidden="true"
+        />
+
+        <span className="truncate text-[15px] font-bold tracking-normal text-[var(--ink-primary)]">
+          {themeName || "ConvertedTheme"}
+        </span>
+
+        {inputSource && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 rounded border-[1.5px] bg-[var(--accent-note)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#14171c]"
+            style={{ borderColor: "var(--border-color)" }}
+          >
+            <SourceIcon className="h-3 w-3" />
+            {inputSource}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+        <span>
+          <strong className="font-semibold text-[var(--ink-primary)]">
+            {counts.total}
+          </strong>{" "}
+          cursor{counts.total === 1 ? "" : "s"}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          <strong className="font-semibold text-emerald-700 dark:text-emerald-400">
+            {counts.mapped}
+          </strong>{" "}
+          mapped
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          <strong className="font-semibold text-[var(--accent-warn-ink)]">
+            {counts.extras}
+          </strong>{" "}
+          extras
+        </span>
+        {counts.errors > 0 && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="font-semibold text-[var(--accent-danger)]">
+              {counts.errors} err
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

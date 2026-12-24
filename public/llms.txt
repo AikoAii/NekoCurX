@@ -1,6 +1,6 @@
 # NekoCurX
 
-> Convert Windows cursor themes (`.ani`, `.cur`, `.ico`) into Linux **XCursor 1.0** themes directly in the browser — 100% client-side with zero uploads.
+> Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, and Hyprland.
 
 - **Live App:** https://nekocurx.vercel.app
 - **Source Code:** https://github.com/aikoaii/nekocurx

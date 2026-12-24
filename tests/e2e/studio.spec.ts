@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
-import path from "node:path";
 
-test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CSS, switches to Export tab, and downloads valid ZIP", async ({
+test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide & FAQ work, Demo Theme exports valid ZIP", async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
@@ -19,50 +18,111 @@ test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CS
     workerUrls.push(worker.url());
   });
 
-  const shotsDir = process.env.PW_SCREENSHOTS_DIR;
-  if (shotsDir) {
-    fs.mkdirSync(shotsDir, { recursive: true });
-  }
-
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
 
-  // Verify hero & placeholder logo load cleanly
+  // Verify text-only brand in header, single <h1>, and hero logo
+  await expect(page.locator("header img")).toHaveCount(0);
+  await expect(page.locator("h1")).toHaveCount(1);
   await expect(
-    page.getByRole("heading", { name: /Convert Windows cursors/i })
+    page.getByRole("heading", { name: /Windows to Linux cursor converter/i })
   ).toBeVisible();
-  const logos = page.getByAltText("NekoCurX");
-  await expect(logos.first()).toBeVisible();
-  const naturalWidth = await logos
-    .first()
-    .evaluate((img: HTMLImageElement) => img.naturalWidth);
+  const logo = page.getByAltText("NekoCurX").first();
+  await expect(logo).toBeVisible();
+  const naturalWidth = await logo.evaluate(
+    (img: HTMLImageElement) => img.naturalWidth
+  );
   expect(naturalWidth).toBeGreaterThan(0);
 
-  if (shotsDir) {
-    await page.screenshot({
-      path: path.join(shotsDir, "desktop-empty.png"),
-      fullPage: false,
-    });
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.waitForTimeout(150);
-    const mobileEmptyOverflow = await page.evaluate(
+  // Verify zero horizontal overflow on landing across 4 viewports
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+    { width: 768, height: 1024 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(100);
+    const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth
     );
-    expect(mobileEmptyOverflow, "Horizontal overflow on mobile empty hero").toBeLessThanOrEqual(1);
-    await page.screenshot({
-      path: path.join(shotsDir, "mobile-empty.png"),
-      fullPage: true,
-    });
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(120);
+    expect(
+      overflow,
+      `Horizontal overflow on landing at ${vp.width}x${vp.height}`
+    ).toBeLessThanOrEqual(1);
   }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Verify Dark Mode toggle persists across reload
+  await page
+    .locator("header")
+    .getByRole("button", { name: /Switch to dark mode/i })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.classList.contains("dark"))
+    )
+    .toBe(true);
+  await page.reload();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.classList.contains("dark"))
+    )
+    .toBe(true);
+  await page
+    .locator("header")
+    .getByRole("button", { name: /Switch to light mode/i })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.classList.contains("dark"))
+    )
+    .toBe(false);
+
+  // Verify header anchor links exist and scroll cleanly
+  await page.locator("header").getByRole("link", { name: "Features" }).click();
+  await expect(page.locator("#features")).toBeVisible();
+
+  // Exercise Install Guide tabs (click + keyboard ArrowRight)
+  const installSection = page.locator("#install");
+  await installSection.scrollIntoViewIfNeeded();
+  const gnomeTab = installSection.getByRole("tab", { name: /GNOME \/ GTK/i });
+  await gnomeTab.click();
+  await expect(gnomeTab).toHaveAttribute("aria-selected", "true");
+  await gnomeTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    installSection.getByRole("tab", { name: /KDE Plasma/i })
+  ).toHaveAttribute("aria-selected", "true");
+
+  // Exercise FAQ accordion expand / collapse
+  const faqSection = page.locator("#faq");
+  await faqSection.scrollIntoViewIfNeeded();
+  const secondFaq = faqSection.getByRole("button", {
+    name: /Can I drop a \.zip pack directly/i,
+  });
+  await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
+  await secondFaq.click();
+  await expect(secondFaq).toHaveAttribute("aria-expanded", "true");
+  await secondFaq.click();
+  await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
 
   // Load built-in binary Demo Theme via Worker
-  await page.getByRole("button", { name: /Try Demo Theme/i }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
   await expect(page.getByText("Normal.cur").first()).toBeVisible();
   await expect(page.getByText("Busy.ani").first()).toBeVisible();
+
+  // Verify WorkspaceBar displays Back button and Demo source badge
+  await expect(page.getByRole("button", { name: /^Back$/i })).toBeVisible();
+  await expect(
+    page.locator("main").getByText("Demo", { exact: true })
+  ).toBeVisible();
+
+  // Verify header remains text-only in workspace
+  await expect(page.locator("header img")).toHaveCount(0);
 
   // Verify Web Worker instantiated from static export
   expect(workerUrls.length).toBeGreaterThanOrEqual(1);
@@ -78,11 +138,14 @@ test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CS
   const cursorCss = await playground.getAttribute("data-cursor-css");
   expect(cursorCss).toMatch(/^url\("data:image\/png;base64,/);
 
-  // Edit hotspot via numeric stepper and confirm coordinate badge updates
+  // Edit hotspot via numeric stepper
+  await page.getByText("Normal.cur").first().click();
   await page.getByRole("button", { name: /^Edit$/i }).click();
   await page.getByLabel("Hotspot X").fill("12");
   await page.getByLabel("Hotspot Y").fill("18");
-  await expect(page.getByTestId("inspector-coords")).toContainText("hot (12, 18)");
+  await expect(page.getByTestId("inspector-coords")).toContainText(
+    "hot (12, 18)"
+  );
 
   // Select Busy.ani and verify animation canvas & timeline
   await page.getByText("Busy.ani").first().click();
@@ -90,15 +153,7 @@ test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CS
   const canvasCount = await page.locator("canvas").count();
   expect(canvasCount).toBeGreaterThanOrEqual(2);
 
-  if (shotsDir) {
-    await page.waitForTimeout(220);
-    await page.screenshot({
-      path: path.join(shotsDir, "desktop-inspect.png"),
-      fullPage: false,
-    });
-  }
-
-  // Switch to Export tab via keyboard ArrowRight to verify a11y navigation
+  // Switch to Export tab via keyboard ArrowRight
   await inspectTab.focus();
   await page.keyboard.press("ArrowRight");
   await expect(exportTab).toHaveAttribute("aria-selected", "true");
@@ -126,17 +181,39 @@ test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CS
   expect(zipBytes[3]).toBe(0x04);
   expect(zipBytes.byteLength).toBeGreaterThan(1000);
 
+  // Verify ExportSuccessBanner appears with Quick Install commands
   await expect(page.getByText("Theme archive ready")).toBeVisible();
+  await expect(
+    page.getByText(/hyprctl setcursor "NekoPlaywright" 32/i)
+  ).toBeVisible();
 
-  if (shotsDir) {
-    await page.waitForTimeout(200);
-    await page.screenshot({
-      path: path.join(shotsDir, "desktop-export.png"),
-      fullPage: false,
+  // Verify header, workspace, and footer container left/right edges align at 1280x720 and 1440x900
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(100);
+    const edges = await page.evaluate(() => {
+      const h = document.querySelector("header .page-container")!.getBoundingClientRect();
+      const w = document.querySelector("main .page-container")!.getBoundingClientRect();
+      const f = document.querySelector("footer .page-container")!.getBoundingClientRect();
+      return {
+        hLeft: Math.round(h.left),
+        hRight: Math.round(h.right),
+        wLeft: Math.round(w.left),
+        wRight: Math.round(w.right),
+        fLeft: Math.round(f.left),
+        fRight: Math.round(f.right),
+      };
     });
+    expect(Math.abs(edges.hLeft - edges.wLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.hRight - edges.wRight)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.hLeft - edges.fLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.hRight - edges.fRight)).toBeLessThanOrEqual(1);
   }
 
-  // Verify no horizontal overflow across responsive viewports
+  // Verify zero horizontal overflow across 4 viewports inside workspace
   for (const vp of [
     { width: 1440, height: 900 },
     { width: 1280, height: 720 },
@@ -150,28 +227,24 @@ test("Sky Morning Cloudy Craft: loads Demo Theme via Worker, inspects hotspot/CS
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth
     );
-    expect(overflow, `Horizontal overflow at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+    expect(
+      overflow,
+      `Horizontal overflow in workspace at ${vp.width}x${vp.height}`
+    ).toBeLessThanOrEqual(1);
   }
 
-  // Switch mobile switcher back to List and capture mobile screenshot
+  // Verify mobile tab switcher
   await page.locator("#mobile-tab-list").click();
   await expect(page.locator("#mobile-tab-list")).toHaveAttribute(
     "aria-selected",
     "true"
   );
-  if (shotsDir) {
-    await page.waitForTimeout(150);
-    await page.screenshot({
-      path: path.join(shotsDir, "mobile-list.png"),
-      fullPage: false,
-    });
-  }
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
 
-test("ZIP import: uploads synthetic .zip archive, loads cursors & install.inf, exports valid XCursor ZIP without overflow", async ({
+test("ZIP import: uploads synthetic .zip archive, shows ZIP Archive badge, loads cursors & install.inf, exports valid XCursor ZIP without overflow", async ({
   page,
 }) => {
   const { default: JSZip } = await import("jszip");
@@ -218,7 +291,7 @@ work="Busy.ani"
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
 
-  // Verify Choose Files / ZIP copy and file input accept attribute
+  // Verify Choose Files / ZIP button and file input accept attribute
   await expect(
     page.getByRole("button", { name: /Choose Files \/ ZIP/i })
   ).toBeVisible();
@@ -229,7 +302,8 @@ work="Busy.ani"
     buffer: zipBuffer,
   });
 
-  // Verify cursors and install.inf extracted and loaded
+  // Verify WorkspaceBar shows ZIP Archive badge and extracted cursors
+  await expect(page.getByText("ZIP Archive").first()).toBeVisible();
   await expect(page.getByText("Normal.cur").first()).toBeVisible();
   await expect(page.getByText("Busy.ani").first()).toBeVisible();
   await expect(page.getByText("install.inf").first()).toBeVisible();
@@ -248,6 +322,8 @@ work="Busy.ani"
   expect(outBytes[0]).toBe(0x50);
   expect(outBytes[1]).toBe(0x4b);
   expect(outBytes.byteLength).toBeGreaterThan(1000);
+
+  await expect(page.getByText("Theme archive ready")).toBeVisible();
 
   // Ensure zero horizontal overflow across 4 viewports
   for (const vp of [
@@ -272,4 +348,3 @@ work="Busy.ani"
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
-

@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
+import { FAQ_ITEMS } from "@/lib/faq";
 import {
+  AUTHOR_URL,
+  COMPAT_SYMLINK_COUNT,
   REPO_URL,
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -9,9 +12,9 @@ import {
 } from "@/lib/site";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-jakarta",
+  variable: "--font-inter",
   weight: ["400", "500", "600", "700", "800"],
 });
 
@@ -22,7 +25,10 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#eef4fb",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#121419" },
+  ],
 };
 
 export const metadata: Metadata = {
@@ -44,8 +50,9 @@ export const metadata: Metadata = {
     "xcursor 1.0",
     "cursor hotspot editor",
     "install.inf converter",
+    "zip cursor converter",
   ],
-  authors: [{ name: "AikoAii", url: "https://github.com/aikoaii" }],
+  authors: [{ name: "AikoAii", url: AUTHOR_URL }],
   creator: "AikoAii",
   alternates: {
     canonical: "/",
@@ -72,7 +79,7 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "NekoCurX — Browser-based Windows .ani/.cur to Linux XCursor converter",
+        alt: "NekoCurX — Windows to Linux XCursor converter",
       },
     ],
   },
@@ -84,7 +91,7 @@ export const metadata: Metadata = {
   },
 };
 
-const jsonLd = {
+const webAppJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   name: SITE_NAME,
@@ -97,25 +104,59 @@ const jsonLd = {
     price: "0",
     priceCurrency: "USD",
   },
-  browserRequirements: "Modern browser with JavaScript and Web Worker support",
+  browserRequirements: "Modern browser with JavaScript",
   featureList: [
     "Binary .ani (RIFF/ACON), .cur, and .ico cursor parsing (BMP 32/24/8/4/1-bit and embedded PNG frames)",
-    "Automatic role detection via install.inf and Windows filename alias heuristics",
-    "Multi-size High-DPI scaling (32, 48, 64px) with Bilinear, Nearest, and Bicubic premultiplied-alpha filters",
+    "Direct .zip archive, folder, and file import with size/entry guards and OS junk filtering",
+    `Automatic install.inf role detection and ${COMPAT_SYMLINK_COUNT} X11/Wayland compatibility symlinks`,
+    "Multi-size scaling (32, 48, 64px) with Nearest, Bilinear, and Bicubic filtering",
     "Click-to-set hotspot editor with proportional coordinate scaling",
-    "Live CSS cursor playground using safe PNG data URLs",
-    "Pure TypeScript XCursor 1.0 binary encoder",
-    "ZIP archive export with compatibility symlinks, index.theme, and POSIX install.sh",
-    "Client-side Web Worker processing pipeline with main-thread fallback",
+    "Animation frame playback and live CSS cursor preview",
+    "XCursor 1.0 binary export with index.theme, extras/, and install.sh",
   ],
   codeRepository: REPO_URL,
   license: "https://opensource.org/licenses/MIT",
   author: {
     "@type": "Person",
     name: "AikoAii",
-    url: "https://github.com/aikoaii",
+    url: AUTHOR_URL,
   },
 };
+
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: FAQ_ITEMS.map((item) => ({
+    "@type": "Question",
+    name: item.question,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: item.answer,
+    },
+  })),
+};
+
+const themeInitScript = `
+(function(){
+  try {
+    var k = "nekocurx-theme";
+    var saved = localStorage.getItem(k);
+    var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var isDark = saved === "dark" || (saved !== "light" && prefersDark);
+    document.documentElement.classList.toggle("dark", isDark);
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    var color = isDark ? "#121419" : "#f6f7f4";
+    if (metas.length > 0) {
+      metas.forEach(function(m){ m.setAttribute("content", color); });
+    } else {
+      var m = document.createElement("meta");
+      m.setAttribute("name", "theme-color");
+      m.setAttribute("content", color);
+      document.head.appendChild(m);
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -125,17 +166,31 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+            __html: JSON.stringify(webAppJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c"),
           }}
         />
       </head>
-      <body className="min-h-screen bg-[var(--bg-canvas)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[#3b82f6]/20 selection:text-[var(--ink-primary)]">
+      <body className="min-h-screen bg-[var(--bg-canvas)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[#fde047] selection:text-[#14171c]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border-2 focus:border-[var(--border-color)] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-[var(--shadow-sm)]"
+        >
+          Skip to main content
+        </a>
         {children}
       </body>
     </html>

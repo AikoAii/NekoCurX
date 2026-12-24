@@ -19,9 +19,11 @@ import {
   isZipFile,
 } from "@/lib/nkx/zip-extractor";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
+import { generateDemoWindowsTheme } from "@/lib/nkx/sample-theme";
 import { decodeCursorBatch } from "@/lib/nkx/worker-client";
 
 export type FilterMode = "all" | "mapped" | "extras";
+export type InputSourceKind = "ZIP Archive" | "Folder" | "Files" | "Demo" | null;
 
 export interface RawFileEntry {
   name: string;
@@ -118,6 +120,7 @@ export function useCursorTheme() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [isLoading, setIsLoading] = useState(false);
+  const [inputSource, setInputSource] = useState<InputSourceKind>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [decodeProgress, setDecodeProgress] = useState<PipelineProgress | null>(
@@ -161,10 +164,13 @@ export function useCursorTheme() {
       const collectedWarnings: string[] = [];
       const expandedFiles: RawFileEntry[] = [];
       let suggestedZipThemeName: string | null = null;
+      let sawZip = false;
+      let sawFolder = false;
 
       try {
         for (const entry of rawFiles) {
           if (IGNORED_OS_FILES.has(entry.name.toLowerCase())) continue;
+          if (entry.relativePath.includes("/")) sawFolder = true;
 
           if (isUnsupportedArchiveName(entry.name)) {
             collectedWarnings.push(
@@ -174,6 +180,7 @@ export function useCursorTheme() {
           }
 
           if (isZipFile({ name: entry.name, type: entry.mimeType })) {
+            sawZip = true;
             setStatusMessage(`Extracting ${entry.name}...`);
             try {
               const extracted = await extractCursorEntriesFromZip(
@@ -286,6 +293,17 @@ export function useCursorTheme() {
             : [];
 
         setWarnings(collectedWarnings);
+        if (parsedItems.length > 0) {
+          setInputSource((prev) =>
+            replaceExisting || !prev
+              ? sawZip
+                ? "ZIP Archive"
+                : sawFolder
+                ? "Folder"
+                : "Files"
+              : prev
+          );
+        }
 
         setItems((prev) => {
           const base = replaceExisting ? [] : prev;
@@ -354,7 +372,6 @@ export function useCursorTheme() {
     setIsLoading(true);
     setWarnings([]);
     try {
-      const { generateDemoWindowsTheme } = await import("@/lib/nkx/sample-theme");
       const demo = generateDemoWindowsTheme();
       const infBytes = new TextEncoder().encode(demo.infContent);
       await ingestFileList(
@@ -379,6 +396,7 @@ export function useCursorTheme() {
         author: "Aiko",
         linuxFriendly: true,
       }));
+      setInputSource("Demo");
     } finally {
       setIsLoading(false);
     }
@@ -469,6 +487,7 @@ export function useCursorTheme() {
     setDecodeProgress(null);
     setStatusMessage(null);
     setWarnings([]);
+    setInputSource(null);
     setOptions(DEFAULT_OPTIONS);
   }, []);
 
@@ -491,6 +510,7 @@ export function useCursorTheme() {
     filteredItems,
     counts,
     isLoading,
+    inputSource,
     statusMessage,
     warnings,
     dismissWarnings,

@@ -72,21 +72,17 @@ export default function CursorListPane({
 
   return (
     <section
-      className="flex flex-col overflow-hidden rounded-2xl border bg-[var(--bg-surface)]"
-      style={{
-        borderColor: "var(--border-hairline)",
-        boxShadow: "var(--shadow-cloud)",
-      }}
+      className="neo-panel flex flex-col overflow-hidden"
       aria-label="Loaded cursor files"
     >
       {/* Top Toolbar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-3"
-        style={{ borderColor: "var(--border-hairline)" }}
+        className="flex flex-wrap items-center justify-between gap-2.5 border-b-2 bg-[var(--bg-subtle)] px-4 py-2.5"
+        style={{ borderColor: "var(--border-color)" }}
       >
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 pb-0.5 pr-0.5">
           <div
-            className="inline-flex items-center gap-0.5 rounded-xl bg-[var(--bg-subtle)] p-1"
+            className="inline-flex items-center gap-1.5"
             role="group"
             aria-label="Filter cursors"
           >
@@ -104,21 +100,14 @@ export default function CursorListPane({
                   type="button"
                   onClick={() => onFilterChange(tab.id)}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98]",
+                    "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[12.5px] font-semibold transition-colors duration-100",
                     active
-                      ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-[0_1px_2px_rgba(18,32,51,0.08)]"
-                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      ? "neo-btn-sm bg-[var(--accent-note)] text-[#14171c] hover:bg-[var(--accent-note-hover)]"
+                      : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/80 hover:text-[var(--ink-primary)]"
                   )}
                 >
                   <span>{tab.label}</span>
-                  <span
-                    className={cn(
-                      "font-mono text-[11px] tabular-nums",
-                      active
-                        ? "text-[var(--accent-ink)]"
-                        : "text-[var(--ink-secondary)]"
-                    )}
-                  >
+                  <span className="font-mono text-[11px] tabular-nums">
                     {tab.count}
                   </span>
                 </button>
@@ -128,11 +117,11 @@ export default function CursorListPane({
 
           {infFileName && (
             <span
-              className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)]"
+              className="inline-flex items-center gap-1 text-[12.5px] text-[var(--ink-secondary)]"
               title={`Mappings loaded from ${infFileName}`}
             >
-              <FileText className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
-              <span className="max-w-[140px] truncate font-mono text-[11px] text-[var(--ink-primary)]">
+              <FileText className="h-3.5 w-3.5 text-[var(--accent-link)]" />
+              <span className="max-w-[140px] truncate font-mono text-[12px] font-semibold text-[var(--ink-primary)]">
                 {infFileName}
               </span>
             </span>
@@ -142,26 +131,29 @@ export default function CursorListPane({
         <button
           type="button"
           onClick={onSelectFolder}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] active:scale-[0.98]"
+          className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]"
         >
           <FolderOpen className="h-3.5 w-3.5" />
           Folder
         </button>
       </div>
 
-      {/* Quick Search (appears automatically when > 12 cursors loaded) */}
+      {/* Quick Search (> 12 cursors) */}
       {showSearch && (
         <div
-          className="border-b px-4 py-2"
+          className="border-b-[1.5px] px-4 py-2"
           style={{ borderColor: "var(--border-hairline)" }}
         >
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-subtle)]/70 px-2.5 py-1.5">
+          <div
+            className="flex items-center gap-2 rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+            style={{ borderColor: "var(--border-color)" }}
+          >
             <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter by filename or role…"
+              placeholder="Filter by filename or role..."
               aria-label="Filter cursor list"
               className="w-full bg-transparent text-xs text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)]"
             />
@@ -179,15 +171,15 @@ export default function CursorListPane({
         </div>
       )}
 
-      {/* Compositor-only Web Worker Decode Progress */}
+      {/* Decode Progress */}
       {isLoading && (
         <div
-          className="border-b bg-[#f4f8fd] px-4 py-2.5 text-xs text-[var(--accent-ink)]"
+          className="border-b-[1.5px] bg-[var(--accent-soft)] px-4 py-2.5 text-xs text-[var(--ink-primary)]"
           style={{ borderColor: "var(--border-hairline)" }}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-medium">
-              {decodeProgress?.label ?? "Decoding binary cursor files…"}
+            <span className="truncate font-semibold">
+              {decodeProgress?.label ?? "Decoding cursor files..."}
             </span>
             {decodeProgress && decodeProgress.total > 0 && (
               <span className="font-mono text-[11px] font-semibold tabular-nums">
@@ -196,9 +188,12 @@ export default function CursorListPane({
             )}
           </div>
           {decodeProgress && decodeProgress.total > 0 && (
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[var(--accent)]/15">
+            <div
+              className="mt-1.5 h-2 w-full overflow-hidden rounded-sm border-[1.5px] bg-[var(--bg-surface)]"
+              style={{ borderColor: "var(--border-color)" }}
+            >
               <div
-                className="h-full w-full origin-left rounded-full bg-[var(--accent-solid)] transition-transform duration-150 ease-out"
+                className="h-full w-full origin-left bg-[#2563eb] transition-transform duration-150 ease-out"
                 style={{ transform: `scaleX(${progressRatio})` }}
               />
             </div>
@@ -206,8 +201,8 @@ export default function CursorListPane({
         </div>
       )}
 
-      {/* Scrollable Cursor Rows */}
-      <div className="cloud-scroll lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto">
+      {/* Flat hairline-divided rows (anti box-in-box) */}
+      <div className="nb-scroll lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto">
         {visibleItems.map((item) => {
           const isSelected = selectedId === item.id;
           const primarySize = item.animation?.sizes
@@ -219,20 +214,31 @@ export default function CursorListPane({
           return (
             <div
               key={item.id}
+              data-cursor-row="true"
+              aria-current={isSelected ? "true" : undefined}
               onClick={() => onSelectItem(item.id)}
               className={cn(
-                "group relative flex cursor-pointer items-center gap-3 border-b px-4 py-2.5 transition-colors duration-150 last:border-b-0",
+                "group relative flex cursor-pointer items-center gap-3 border-b px-4 py-2.5 transition-colors duration-100 last:border-b-0",
                 isSelected
-                  ? "bg-[var(--bg-subtle)]/90"
-                  : "hover:bg-[var(--bg-subtle)]/45"
+                  ? "bg-[var(--accent-soft)]"
+                  : "hover:bg-[var(--bg-subtle)]/70"
               )}
               style={{ borderColor: "var(--border-hairline)" }}
             >
-              {/* Thumbnail on subtle mist surface (no outer border box) */}
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 w-1 bg-[#2563eb]"
+                />
+              )}
+
+              {/* Thumbnail */}
               <div
                 className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-150",
-                  isSelected ? "bg-white/90" : "bg-[var(--bg-subtle)]"
+                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border-[1.5px]",
+                  isSelected
+                    ? "border-[var(--border-color)] bg-[var(--bg-surface)]"
+                    : "border-transparent bg-[var(--bg-subtle)]"
                 )}
               >
                 {item.status === "parsed" && primarySize ? (
@@ -242,7 +248,7 @@ export default function CursorListPane({
                     displaySize={34}
                   />
                 ) : (
-                  <AlertCircle className="h-5 w-5 text-rose-600" />
+                  <AlertCircle className="h-5 w-5 text-[var(--accent-danger)]" />
                 )}
               </div>
 
@@ -250,13 +256,13 @@ export default function CursorListPane({
               <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
+                    <span className="truncate text-sm font-bold text-[var(--ink-primary)]">
                       {item.fileName}
                     </span>
                     {item.matchSource === "inf" && (
                       <span
                         title="Matched via install.inf"
-                        className="inline-flex shrink-0 items-center text-[var(--accent-ink)]"
+                        className="inline-flex shrink-0 items-center text-[var(--accent-link)]"
                         aria-label="Matched via install.inf"
                       >
                         <Check className="h-3.5 w-3.5" />
@@ -265,30 +271,29 @@ export default function CursorListPane({
                   </div>
 
                   {item.status === "parsed" && item.rawSizes ? (
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
                       <span className="truncate">
                         {item.rawSizes.map((s) => `${s}px`).join(", ")}
                       </span>
                       {isAnimated && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="shrink-0 font-semibold text-[var(--accent-ink)]">
+                          <span className="shrink-0 font-semibold text-[var(--accent-link)]">
                             {frameCount}f
                           </span>
                         </>
                       )}
                     </div>
                   ) : (
-                    <div className="mt-0.5 truncate text-[11px] text-rose-700">
+                    <div className="mt-0.5 truncate text-[12.5px] font-medium text-[var(--accent-danger)]">
                       {item.errorMessage}
                     </div>
                   )}
                 </div>
 
-                {/* Subtle Role Select & Delete */}
                 {item.status === "parsed" && (
                   <div
-                    className="flex shrink-0 items-center justify-between gap-1 sm:justify-end"
+                    className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <select
@@ -296,12 +301,12 @@ export default function CursorListPane({
                       value={item.isExtra ? "extras" : item.assignedRole}
                       onChange={(e) => onRoleChange(item.id, e.target.value)}
                       className={cn(
-                        "w-full max-w-[180px] truncate rounded-lg border border-transparent px-2 py-1 font-mono text-xs font-medium outline-none transition-colors duration-150 sm:w-[164px] sm:py-1.5",
+                        "w-full max-w-[180px] truncate rounded-[7px] border-[1.5px] px-2 py-1 font-mono text-xs font-semibold outline-none transition-colors duration-100 sm:w-[168px] sm:py-1.5",
                         item.isExtra
-                          ? "bg-amber-50/90 text-amber-800 hover:border-amber-200 focus:border-amber-400 focus:bg-white"
+                          ? "border-[var(--border-color)] bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]"
                           : isSelected
-                          ? "border-[var(--border-hairline)] bg-white text-[var(--ink-primary)] focus:border-[var(--accent)]"
-                          : "bg-[var(--bg-subtle)]/50 text-[var(--ink-secondary)] sm:bg-transparent group-hover:border-[var(--border-hairline)] group-hover:bg-white group-hover:text-[var(--ink-primary)] focus:border-[var(--accent)] focus:bg-white focus:text-[var(--ink-primary)]"
+                          ? "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                          : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] focus:border-[var(--border-color)] focus:bg-[var(--bg-surface)] focus:text-[var(--ink-primary)]"
                       )}
                     >
                       {linuxCursorRoles.map((role) => (
@@ -318,7 +323,7 @@ export default function CursorListPane({
                       type="button"
                       onClick={() => onRemoveItem(item.id)}
                       aria-label={`Remove ${item.fileName}`}
-                      className="rounded-lg p-1.5 text-[var(--ink-secondary)] opacity-60 transition-all duration-150 hover:bg-rose-50 hover:text-rose-700 hover:opacity-100 group-hover:opacity-100 active:scale-[0.95]"
+                      className="rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
                       title="Remove cursor"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

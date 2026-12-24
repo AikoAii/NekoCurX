@@ -19,6 +19,7 @@ import { runPreflightCheck } from "@/lib/nkx/preflight";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { buildThemeArchiveAsync } from "@/lib/nkx/worker-client";
 import PreflightReportPanel from "./PreflightReportPanel";
+import ExportSuccessBanner from "./ExportSuccessBanner";
 import { cn } from "@/lib/utils";
 
 interface ExportPanelProps {
@@ -27,6 +28,7 @@ interface ExportPanelProps {
   onOptionsChange: (patch: Partial<ThemeBuildOptions>) => void;
   builtSummary: BuiltThemeSummary | null;
   onBuilt: (summary: BuiltThemeSummary | null) => void;
+  onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
 type PreviewTab = "index" | "metadata" | "install";
@@ -36,16 +38,10 @@ const SCALE_ALGORITHMS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: "bilinear", label: "Bilinear", hint: "Smooth premultiplied filtering" },
-  { id: "nearest", label: "Nearest", hint: "Crisp pixel-art edges" },
-  { id: "bicubic", label: "Bicubic", hint: "Sharp Catmull-Rom clamped" },
+  { id: "bilinear", label: "Bilinear", hint: "Smooth anti-aliased scaling" },
+  { id: "nearest", label: "Nearest", hint: "Hard pixel-art edges" },
+  { id: "bicubic", label: "Bicubic", hint: "Sharper edge definition" },
 ];
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 export default function ExportPanel({
   items,
@@ -53,6 +49,7 @@ export default function ExportPanel({
   onOptionsChange,
   builtSummary,
   onBuilt,
+  onNotify,
 }: ExportPanelProps) {
   const [isBuilding, setIsBuilding] = useState(false);
   const [buildProgress, setBuildProgress] = useState<PipelineProgress | null>(
@@ -96,6 +93,7 @@ export default function ExportPanel({
       a.download = safeFile;
       a.click();
       URL.revokeObjectURL(url);
+      onNotify?.(`Exported ${safeFile}`, "success");
     } catch (err) {
       setBuildError(
         err instanceof Error ? err.message : "Failed to build XCursor theme ZIP"
@@ -119,9 +117,19 @@ export default function ExportPanel({
     try {
       await navigator.clipboard.writeText(activePreviewText);
       setCopied(true);
+      onNotify?.(
+        `Copied ${
+          previewTab === "index"
+            ? "index.theme"
+            : previewTab === "metadata"
+            ? "metadata.json"
+            : "install.sh"
+        }`,
+        "success"
+      );
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard may be blocked in restricted contexts
+      // Clipboard may be blocked
     }
   };
 
@@ -132,7 +140,7 @@ export default function ExportPanel({
         <div>
           <label
             htmlFor="nkx-theme-name"
-            className="mb-1 block text-xs font-semibold text-[var(--ink-primary)]"
+            className="mb-1 block text-xs font-bold text-[var(--ink-primary)]"
           >
             Theme Name
           </label>
@@ -145,8 +153,8 @@ export default function ExportPanel({
               onBuilt(null);
             }}
             placeholder="ConvertedTheme"
-            className="w-full rounded-xl border bg-[#f8fbff] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-white"
-            style={{ borderColor: "var(--border-hairline)" }}
+            className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+            style={{ borderColor: "var(--border-color)" }}
           />
         </div>
 
@@ -154,7 +162,7 @@ export default function ExportPanel({
           <div>
             <label
               htmlFor="nkx-author"
-              className="mb-1 block text-xs font-semibold text-[var(--ink-primary)]"
+              className="mb-1 block text-xs font-bold text-[var(--ink-primary)]"
             >
               Author
             </label>
@@ -167,14 +175,14 @@ export default function ExportPanel({
                 onBuilt(null);
               }}
               placeholder="Optional"
-              className="w-full rounded-xl border bg-[#f8fbff] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-white"
-              style={{ borderColor: "var(--border-hairline)" }}
+              className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+              style={{ borderColor: "var(--border-color)" }}
             />
           </div>
           <div>
             <label
               htmlFor="nkx-inherits"
-              className="mb-1 block text-xs font-semibold text-[var(--ink-primary)]"
+              className="mb-1 block text-xs font-bold text-[var(--ink-primary)]"
             >
               Inherits
             </label>
@@ -187,8 +195,8 @@ export default function ExportPanel({
                 onBuilt(null);
               }}
               placeholder="e.g. Adwaita"
-              className="w-full rounded-xl border bg-[#f8fbff] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-white"
-              style={{ borderColor: "var(--border-hairline)" }}
+              className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+              style={{ borderColor: "var(--border-color)" }}
             />
           </div>
         </div>
@@ -196,7 +204,7 @@ export default function ExportPanel({
         <div>
           <label
             htmlFor="nkx-comment"
-            className="mb-1 block text-xs font-semibold text-[var(--ink-primary)]"
+            className="mb-1 block text-xs font-bold text-[var(--ink-primary)]"
           >
             Comment
           </label>
@@ -209,15 +217,15 @@ export default function ExportPanel({
               onBuilt(null);
             }}
             placeholder="Converted using NekoCurX"
-            className="w-full rounded-xl border bg-[#f8fbff] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-white"
-            style={{ borderColor: "var(--border-hairline)" }}
+            className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[#2563eb] focus:bg-[var(--bg-surface)]"
+            style={{ borderColor: "var(--border-color)" }}
           />
         </div>
       </div>
 
-      {/* Flat Scaling Options */}
+      {/* Scaling Options */}
       <div
-        className="space-y-3 border-t pt-4"
+        className="space-y-3 border-t-[1.5px] pt-4"
         style={{ borderColor: "var(--border-hairline)" }}
       >
         <button
@@ -231,23 +239,24 @@ export default function ExportPanel({
           className="flex w-full items-start justify-between gap-4 text-left"
         >
           <div>
-            <div className="text-xs font-semibold text-[var(--ink-primary)]">
+            <div className="text-[12.5px] font-bold text-[var(--ink-primary)]">
               Linux-Friendly Scaling
             </div>
-            <p className="mt-0.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
-              Synthesizes missing 32, 48, and 64px sizes with proportional
+            <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
+              Generates missing 32, 48, and 64px sizes with proportional
               hotspots.
             </p>
           </div>
           <span
             className={cn(
-              "mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150",
-              options.linuxFriendly ? "bg-[var(--accent-solid)]" : "bg-slate-300"
+              "mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-md border-[1.5px] p-0.5 transition-colors",
+              options.linuxFriendly ? "bg-[#2563eb]" : "bg-[var(--bg-subtle)]"
             )}
+            style={{ borderColor: "var(--border-color)" }}
           >
             <span
               className={cn(
-                "h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out",
+                "h-4 w-4 rounded-sm border border-[#14171c] bg-white transition-transform duration-150",
                 options.linuxFriendly ? "translate-x-4" : "translate-x-0"
               )}
             />
@@ -257,14 +266,17 @@ export default function ExportPanel({
         {options.linuxFriendly && (
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--ink-primary)]">
+              <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
                 Scaling Filter
               </span>
-              <span className="text-[11px] text-[var(--ink-secondary)]">
+              <span className="text-[12px] text-[var(--ink-secondary)]">
                 {activeAlgorithmHint}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-subtle)] p-1">
+            <div
+              className="grid grid-cols-3 gap-1.5 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-1.5"
+              style={{ borderColor: "var(--border-color)" }}
+            >
               {SCALE_ALGORITHMS.map((algo) => {
                 const selected = activeAlgorithm === algo.id;
                 return (
@@ -278,10 +290,10 @@ export default function ExportPanel({
                       onBuilt(null);
                     }}
                     className={cn(
-                      "h-8 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98]",
+                      "h-8 whitespace-nowrap rounded-[7px] px-2 text-xs font-semibold transition-colors",
                       selected
-                        ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-[0_1px_2px_rgba(18,32,51,0.08)]"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        ? "neo-btn-sm bg-[var(--accent-note)] text-[#14171c] hover:bg-[var(--accent-note-hover)]"
+                        : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
                     )}
                   >
                     {algo.label}
@@ -293,26 +305,29 @@ export default function ExportPanel({
         )}
       </div>
 
-      {/* Pre-flight Check (flat hairline-divided list) */}
+      {/* Pre-flight Check */}
       <PreflightReportPanel report={preflight} />
 
       {buildError && (
-        <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800">
+        <div
+          className="rounded-lg border-2 bg-[var(--accent-warn)] px-3 py-2 text-xs font-medium text-[var(--accent-danger)]"
+          style={{ borderColor: "var(--accent-danger)" }}
+        >
           {buildError}
         </div>
       )}
 
-      {/* Sole Solid Primary CTA (#122033) */}
+      {/* Primary Export CTA */}
       <button
         type="button"
         onClick={handleBuildAndDownload}
         disabled={validItems.length === 0 || isBuilding}
-        className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--ink-primary)] px-4 text-sm font-semibold text-white transition-all duration-150 ease-out hover:bg-[#1b2f4a] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+        className="neo-btn inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap bg-[#2563eb] px-4 text-sm font-semibold text-white hover:bg-[#1d4ed8]"
       >
         {isBuilding ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            {buildProgress?.label ?? "Encoding XCursor Theme…"}
+            {buildProgress?.label ?? "Encoding XCursor Theme..."}
           </>
         ) : (
           <>
@@ -322,28 +337,24 @@ export default function ExportPanel({
         )}
       </button>
 
-      {/* Flat Built Summary + Generated File Preview */}
+      {/* Post-Export Success Banner + File Preview */}
       {builtSummary && (
         <div
-          className="space-y-3 border-t pt-4"
+          className="space-y-3 border-t-[1.5px] pt-4"
           style={{ borderColor: "var(--border-hairline)" }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
-              <Check className="h-3.5 w-3.5 text-emerald-700" />
-              Theme archive ready
-            </span>
-            <span className="font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
-              {builtSummary.cursorCount} cursors · {builtSummary.extraCount}{" "}
-              extras · {builtSummary.symlinkCount} links ·{" "}
-              {formatBytes(builtSummary.totalBytes)}
-            </span>
-          </div>
+          <ExportSuccessBanner
+            summary={builtSummary}
+            onCopied={(msg) => onNotify?.(msg, "success")}
+          />
 
-          <div className="overflow-hidden rounded-xl bg-[var(--bg-canvas)]">
+          <div
+            className="overflow-hidden rounded-lg border-2 bg-[var(--bg-canvas)]"
+            style={{ borderColor: "var(--border-color)" }}
+          >
             <div
-              className="flex items-center justify-between border-b px-2 py-1.5"
-              style={{ borderColor: "var(--border-hairline)" }}
+              className="flex items-center justify-between border-b-[1.5px] bg-[var(--bg-subtle)] px-2 py-1.5"
+              style={{ borderColor: "var(--border-color)" }}
             >
               <div className="flex gap-1">
                 {(
@@ -358,10 +369,10 @@ export default function ExportPanel({
                     type="button"
                     onClick={() => setPreviewTab(tab.id)}
                     className={cn(
-                      "rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-colors duration-150",
+                      "rounded px-2 py-1 font-mono text-[11px] font-semibold transition-colors",
                       previewTab === tab.id
-                        ? "bg-[var(--bg-surface)] text-[var(--accent-ink)] shadow-[0_1px_2px_rgba(18,32,51,0.06)]"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        ? "border-[1.5px] border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                        : "border-[1.5px] border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                     )}
                   >
                     {tab.label}
@@ -371,11 +382,11 @@ export default function ExportPanel({
               <button
                 type="button"
                 onClick={handleCopyPreview}
-                className="inline-flex w-[64px] shrink-0 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-white/70 hover:text-[var(--ink-primary)]"
+                className="neo-btn-sm inline-flex w-[74px] shrink-0 items-center justify-center gap-1 bg-[var(--bg-btn-secondary)] px-2 py-1 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]"
               >
                 {copied ? (
                   <>
-                    <Check className="h-3 w-3 text-emerald-700" />
+                    <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                     Copied
                   </>
                 ) : (
@@ -386,7 +397,7 @@ export default function ExportPanel({
                 )}
               </button>
             </div>
-            <pre className="cloud-scroll max-h-44 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
+            <pre className="nb-scroll max-h-44 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
               {activePreviewText}
             </pre>
           </div>

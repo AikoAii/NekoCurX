@@ -1,22 +1,77 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --bg-canvas: #eef4fb;
+  color-scheme: light;
+  --bg-canvas: #f6f7f4;
   --bg-surface: #ffffff;
-  --bg-subtle: #e8f0f9;
-  --ink-primary: #122033;
-  --ink-secondary: #4f627a;
+  --bg-btn-secondary: #ffffff;
+  --bg-subtle: #eceee9;
+  --ink-primary: #14171c;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
+  --border-color: #14171c;
+  --border-hairline: #cbd5e1;
+  --shadow-color: #14171c;
+  --border-w: 2px;
+  --border-w-sm: 1.5px;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-link: #1d4ed8;
+  --accent-soft: #e0ebff;
+  --accent-note: #fde047;
+  --accent-note-hover: #facc15;
+  --accent-warn: #fef9c3;
+  --accent-warn-ink: #854d0e;
+  --accent-danger: #be123c;
+  --github-bg: #3d444d;
+  --github-hover: #4b5563;
+  --support-bg: #be123c;
+  --support-hover: #9f1239;
+  --code-bg: #0f172a;
+  --code-border: #14171c;
+  --code-comment: #94a3b8;
+  --shadow-lg: 4px 4px 0 var(--shadow-color);
+  --shadow-md: 3px 3px 0 var(--shadow-color);
+  --shadow-sm: 2px 2px 0 var(--shadow-color);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #121419;
+  --bg-surface: #1b1f27;
+  --bg-btn-secondary: #222732;
+  --bg-subtle: #252b36;
+  --ink-primary: #f3f4f6;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #a3b1c6;
+  --border-color: #4b5563;
+  --border-hairline: #2d3442;
+  --shadow-color: #07080b;
   --accent: #3b82f6;
-  --accent-soft: #60a5fa;
-  --accent-ink: #1d4ed8;
-  --accent-solid: #2563eb;
-  --border-hairline: rgba(18, 32, 51, 0.08);
-  --shadow-cloud: 0 1px 2px rgba(18, 32, 51, 0.04),
-    0 8px 24px rgba(59, 130, 246, 0.06);
+  --accent-hover: #2563eb;
+  --accent-link: #93c5fd;
+  --accent-soft: #1e2d4a;
+  --accent-note: #facc15;
+  --accent-note-hover: #fde047;
+  --accent-warn: #2b2615;
+  --accent-warn-ink: #fde68a;
+  --accent-danger: #fda4af;
+  --github-bg: #484f58;
+  --github-hover: #57606a;
+  --support-bg: #be123c;
+  --support-hover: #9f1239;
+  --code-bg: #0f172a;
+  --code-border: #4b5563;
+  --code-comment: #94a3b8;
+  --shadow-lg: 4px 4px 0 var(--shadow-color);
+  --shadow-md: 3px 3px 0 var(--shadow-color);
+  --shadow-sm: 2px 2px 0 var(--shadow-color);
 }
 
 @theme inline {
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
@@ -24,83 +79,206 @@
   --color-ink: var(--ink-primary);
   --color-ink-secondary: var(--ink-secondary);
   --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-solid: var(--accent-solid);
-  --color-hairline: var(--border-hairline);
 }
 
-html,
-body {
+html {
+  scroll-behavior: smooth;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
 }
 
-/* Consistent Sky Morning focus ring */
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  line-height: 1.55;
+  overflow-x: clip;
+}
+
+/* Single unified container width across Header, Workspace, Sections, and Footer */
+.page-container {
+  width: 100%;
+  max-width: 70rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 640px) {
+  .page-container {
+    padding-inline: 1.5rem;
+  }
+}
+
+/* Crisp keyboard focus ring */
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Soft mist-blue checkerboards harmonized with #eef4fb */
-.checkerboard-light {
-  background-color: #f4f8fd;
+/* Static Neo-Brutalist surfaces (no hover/press translation) */
+.neo-panel {
+  background-color: var(--bg-surface);
+  border: var(--border-w) solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+
+.neo-card {
+  background-color: var(--bg-surface);
+  border: var(--border-w) solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+}
+
+/* Tactile mechanical button physics (interactive buttons/button-links only) */
+.neo-btn {
+  border: var(--border-w) solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  transform: translate(0, 0);
+  transition: transform 80ms ease, box-shadow 80ms ease,
+    background-color 120ms ease, color 120ms ease;
+}
+
+.neo-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--shadow-color);
+}
+
+.neo-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--shadow-color);
+}
+
+.neo-btn:disabled {
+  box-shadow: none;
+  transform: none;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.neo-btn-sm {
+  border: var(--border-w) solid var(--border-color);
+  border-radius: 7px;
+  box-shadow: var(--shadow-sm);
+  transform: translate(0, 0);
+  transition: transform 80ms ease, box-shadow 80ms ease,
+    background-color 120ms ease, color 120ms ease;
+}
+
+.neo-btn-sm:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--shadow-color);
+}
+
+.neo-btn-sm:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--shadow-color);
+}
+
+.neo-btn-sm:disabled {
+  box-shadow: none;
+  transform: none;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Adaptive checkerboard & grid stages */
+.checkerboard-mist {
+  background-color: #eceee9;
   background-image:
-    linear-gradient(45deg, #e2ebf6 25%, transparent 25%),
-    linear-gradient(-45deg, #e2ebf6 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e2ebf6 75%),
-    linear-gradient(-45deg, transparent 75%, #e2ebf6 75%);
+    linear-gradient(45deg, #d7dbd2 25%, transparent 25%),
+    linear-gradient(-45deg, #d7dbd2 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d7dbd2 75%),
+    linear-gradient(-45deg, transparent 75%, #d7dbd2 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
 }
 
-.checkerboard-sm {
-  background-color: #f4f8fd;
+.dark .checkerboard-mist {
+  background-color: #1f242e;
   background-image:
-    linear-gradient(45deg, #dfe9f5 25%, transparent 25%),
-    linear-gradient(-45deg, #dfe9f5 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #dfe9f5 75%),
-    linear-gradient(-45deg, transparent 75%, #dfe9f5 75%);
+    linear-gradient(45deg, #2a313e 25%, transparent 25%),
+    linear-gradient(-45deg, #2a313e 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2a313e 75%),
+    linear-gradient(-45deg, transparent 75%, #2a313e 75%);
+}
+
+.checkerboard-sm {
+  background-color: #eceee9;
+  background-image:
+    linear-gradient(45deg, #d5d9d0 25%, transparent 25%),
+    linear-gradient(-45deg, #d5d9d0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d5d9d0 75%),
+    linear-gradient(-45deg, transparent 75%, #d5d9d0 75%);
   background-size: 8px 8px;
   background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
 }
 
 .checkerboard-dark {
-  background-color: #162438;
+  background-color: #111318;
   background-image:
-    linear-gradient(45deg, #1f314b 25%, transparent 25%),
-    linear-gradient(-45deg, #1f314b 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #1f314b 75%),
-    linear-gradient(-45deg, transparent 75%, #1f314b 75%);
+    linear-gradient(45deg, #1d222b 25%, transparent 25%),
+    linear-gradient(-45deg, #1d222b 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1d222b 75%),
+    linear-gradient(-45deg, transparent 75%, #1d222b 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
 }
 
-/* Soft thin scrollbar for desktop cursor list */
-.cloud-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(79, 98, 122, 0.28) transparent;
+.stage-grid-bg {
+  background-color: #f6f7f4;
+  background-image:
+    linear-gradient(to right, rgba(20, 23, 28, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 23, 28, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
-.cloud-scroll::-webkit-scrollbar {
+.dark .stage-grid-bg {
+  background-color: #151820;
+  background-image:
+    linear-gradient(to right, rgba(147, 197, 253, 0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(147, 197, 253, 0.18) 1px, transparent 1px);
+}
+
+/* Native select options in dark mode */
+.dark select option {
+  background-color: #1b1f27;
+  color: #f3f4f6;
+}
+
+/* Clean scrollbar */
+.nb-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 23, 28, 0.3) transparent;
+}
+
+.dark .nb-scroll {
+  scrollbar-color: rgba(203, 213, 225, 0.35) transparent;
+}
+
+.nb-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-.cloud-scroll::-webkit-scrollbar-track {
+.nb-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.cloud-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(79, 98, 122, 0.28);
-  border-radius: 9999px;
+.nb-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(20, 23, 28, 0.3);
+  border-radius: 3px;
 }
 
-.cloud-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(79, 98, 122, 0.45);
+.dark .nb-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(203, 213, 225, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {

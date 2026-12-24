@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
-import { Plus, Sparkles, Trash2 } from "lucide-react";
-import logoWebp from "@/public/logo.webp";
+import { Github, Plus, Sparkles, Trash2 } from "lucide-react";
+import { REPO_URL } from "@/lib/site";
+import ThemeToggle from "./ThemeToggle";
 
 interface StudioHeaderProps {
   hasItems: boolean;
@@ -11,79 +11,113 @@ interface StudioHeaderProps {
   onLoadDemo: () => void;
 }
 
+const NAV_LINKS = [
+  { href: "#features", label: "Features" },
+  { href: "#install", label: "Install" },
+  { href: "#faq", label: "FAQ" },
+] as const;
+
 export default function StudioHeader({
   hasItems,
   onAddFiles,
   onClearAll,
   onLoadDemo,
 }: StudioHeaderProps) {
+  const handleBrandClick = () => {
+    if (hasItems) {
+      onClearAll();
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   return (
     <header
-      className="sticky top-0 z-20 border-b bg-white/90 backdrop-blur-md"
-      style={{ borderColor: "var(--border-hairline)" }}
+      className="sticky top-0 z-40 border-b-2 bg-[var(--bg-surface)]"
+      style={{ borderColor: "var(--border-color)" }}
     >
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-          {/* Phase 5C logo swap slot: header lockup (mobile h-7 w-[98px], desktop h-9 w-[132px]) */}
-          <div className="relative h-7 w-[98px] shrink-0 sm:h-9 sm:w-[132px]">
-            <Image
-              src={logoWebp}
-              alt="NekoCurX"
-              fill
-              priority
-              sizes="(max-width: 639px) 98px, 132px"
-              referrerPolicy="no-referrer"
-              className="object-contain object-left"
-            />
-          </div>
-          <span
-            className="hidden h-4 w-px shrink-0 sm:block"
-            style={{ backgroundColor: "var(--border-hairline)" }}
-            aria-hidden="true"
-          />
-          <p className="hidden truncate text-xs text-[var(--ink-secondary)] sm:block">
-            Windows{" "}
-            <span className="font-mono text-[var(--ink-primary)]">.ani</span>
-            {" / "}
-            <span className="font-mono text-[var(--ink-primary)]">.cur</span>
-            {" → Linux XCursor Converter"}
-          </p>
-        </div>
+      <div
+        className={
+          hasItems
+            ? "page-container flex h-[64px] items-center justify-between gap-1.5 sm:gap-2"
+            : "page-container flex h-[64px] items-center justify-between gap-2 md:grid md:grid-cols-[1fr_auto_1fr]"
+        }
+      >
+        {/* Left: Accent Brand Button */}
+        <button
+          type="button"
+          onClick={handleBrandClick}
+          className="neo-btn-sm inline-flex h-9 shrink-0 items-center justify-self-start bg-[var(--accent-note)] px-2.5 text-sm font-bold tracking-normal text-[#14171c] hover:bg-[var(--accent-note-hover)] sm:px-3.5"
+          title={hasItems ? "Back to home" : "NekoCurX"}
+        >
+          NekoCurX
+        </button>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Center: Plain Anchor Links (landing only, mathematically centered) */}
+        {!hasItems && (
+          <nav
+            aria-label="Primary"
+            className="hidden items-center justify-self-center gap-8 md:flex"
+          >
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="text-sm font-semibold tracking-normal text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline hover:decoration-2 hover:underline-offset-4"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        )}
+
+        {/* Right: Actions */}
+        <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-2">
           {hasItems && (
             <>
               <button
                 type="button"
                 onClick={onAddFiles}
-                aria-label="Add Files"
-                title="Add .ani, .cur, .ico, .inf, or .zip files"
-                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-all duration-150 ease-out hover:border-[var(--accent)]/40 hover:bg-[var(--bg-subtle)] active:scale-[0.98] sm:gap-1.5 sm:px-3"
-                style={{ borderColor: "var(--border-hairline)" }}
+                className="neo-btn-sm inline-flex h-9 items-center gap-1 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] sm:gap-1.5 sm:px-3"
               >
-                <Plus className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
-                <span className="sm:hidden">Add</span>
+                <Plus className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Add Files</span>
+                <span className="sm:hidden">Add</span>
               </button>
               <button
                 type="button"
                 onClick={onClearAll}
-                aria-label="Clear all cursors"
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-[var(--ink-secondary)] transition-all duration-150 ease-out hover:bg-rose-50 hover:text-rose-700 active:scale-[0.98] sm:px-2.5"
+                className="neo-btn-sm inline-flex h-9 items-center gap-1 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[#ffe4e6] hover:text-[#be123c] dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af] sm:gap-1.5 sm:px-3"
+                aria-label="Clear loaded cursors"
+                title="Clear loaded cursors"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Clear</span>
               </button>
             </>
           )}
+
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="NekoCurX on GitHub"
+            title="View source on GitHub"
+            className="neo-btn-sm hidden h-9 w-9 items-center justify-center bg-[var(--github-bg)] text-white hover:bg-[var(--github-hover)] sm:inline-flex"
+          >
+            <Github className="h-4 w-4 text-white" />
+          </a>
+
+          <ThemeToggle />
+
           <button
             type="button"
             onClick={onLoadDemo}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#122033] px-3 text-xs font-semibold text-white transition-all duration-150 ease-out hover:bg-[#1b2f4a] active:scale-[0.98] sm:px-3.5"
+            className="neo-btn-sm inline-flex h-9 items-center gap-1 whitespace-nowrap bg-[#2563eb] px-2.5 text-xs font-semibold text-white hover:bg-[#1d4ed8] sm:gap-1.5 sm:px-3.5"
           >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden">Demo</span>
+            <Sparkles className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Demo Theme</span>
+            <span className="sm:hidden">Demo</span>
           </button>
         </div>
       </div>

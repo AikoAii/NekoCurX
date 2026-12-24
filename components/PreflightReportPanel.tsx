@@ -13,28 +13,31 @@ export default function PreflightReportPanel({
 }: PreflightReportPanelProps) {
   return (
     <div
-      className="border-t pt-4"
+      className="border-t-[1.5px] pt-4"
       style={{ borderColor: "var(--border-hairline)" }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
+        <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
           {report.errorCount > 0 ? (
-            <AlertCircle className="h-3.5 w-3.5 text-rose-700" />
+            <AlertCircle className="h-3.5 w-3.5 text-[var(--accent-danger)]" />
           ) : report.warningCount > 0 ? (
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+            <AlertTriangle className="h-3.5 w-3.5 text-[var(--accent-warn-ink)]" />
           ) : (
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
           )}
           Pre-flight Check
         </div>
-        <div className="font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
+        <div className="font-mono text-[12px] font-medium text-[var(--ink-secondary)] tabular-nums">
           {report.mappedCount} mapped · {report.extraCount} extras · ~
           {report.estimatedSymlinks} links
         </div>
       </div>
 
       {report.issues.length > 0 && (
-        <ul className="mt-2.5 divide-y" style={{ borderColor: "var(--border-hairline)" }}>
+        <ul
+          className="mt-2.5 divide-y"
+          style={{ borderColor: "var(--border-hairline)" }}
+        >
           {report.issues.map((issue) => (
             <li
               key={`${issue.code}-${issue.message}`}
@@ -42,17 +45,17 @@ export default function PreflightReportPanel({
               style={{ borderColor: "var(--border-hairline)" }}
             >
               {issue.severity === "error" ? (
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-700" />
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-danger)]" />
               ) : issue.severity === "warning" ? (
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-warn-ink)]" />
               ) : (
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]" />
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-link)]" />
               )}
               <div className="min-w-0">
                 <p
                   className={cn(
-                    issue.severity === "error" && "text-rose-800",
-                    issue.severity === "warning" && "text-amber-900",
+                    issue.severity === "error" && "text-[var(--accent-danger)]",
+                    issue.severity === "warning" && "text-[var(--accent-warn-ink)]",
                     issue.severity === "info" && "text-[var(--ink-secondary)]"
                   )}
                 >
