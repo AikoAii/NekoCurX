@@ -3,6 +3,14 @@
 import { useState } from "react";
 import { Check, Copy, Terminal } from "lucide-react";
 import type { BuiltThemeSummary } from "@/lib/nkx/types";
+import { safeFolderName } from "@/lib/nkx/theme-builder";
+import {
+  INSTALL_TARGETS,
+  buildQuickInstallCommand,
+  getInstallTarget,
+  type InstallTargetId,
+} from "@/lib/install-guides";
+import { cn } from "@/lib/utils";
 
 interface ExportSuccessBannerProps {
   summary: BuiltThemeSummary;
@@ -15,32 +23,40 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function quoteShellArg(value: string): string {
-  return `"${value.replace(/(["\\$`])/g, "\\$1")}"`;
-}
-
 export default function ExportSuccessBanner({
   summary,
   onCopied,
 }: ExportSuccessBannerProps) {
+  const [targetId, setTargetId] = useState<InstallTargetId>("hyprland");
   const [copied, setCopied] = useState(false);
 
-  const safeTheme = (summary.themeName.trim() || "ConvertedTheme").replace(
-    /[<>:"/\\|?*\x00-\x1f]/g,
-    "-"
-  );
+  const safeTheme = safeFolderName(summary.themeName);
   const zipFileName = `${safeTheme}-Linux.zip`;
-  const installCommands = [
-    `unzip ${quoteShellArg(zipFileName)} && cd ${quoteShellArg(safeTheme)}`,
-    `bash ./install.sh`,
-    `hyprctl setcursor ${quoteShellArg(safeTheme)} 32`,
-  ].join("\n");
+  const activeTarget = getInstallTarget(targetId);
+  const installCommands = buildQuickInstallCommand(targetId, summary.themeName);
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = INSTALL_TARGETS.findIndex((t) => t.id === targetId);
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setCopied(false);
+      setTargetId(INSTALL_TARGETS[(idx + 1) % INSTALL_TARGETS.length].id);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setCopied(false);
+      setTargetId(
+        INSTALL_TARGETS[
+          (idx - 1 + INSTALL_TARGETS.length) % INSTALL_TARGETS.length
+        ].id
+      );
+    }
+  };
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(installCommands);
       setCopied(true);
-      onCopied?.("Install commands copied");
+      onCopied?.(`${activeTarget.shortLabel} install commands copied`);
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard may be blocked
@@ -67,8 +83,46 @@ export default function ExportSuccessBanner({
         extras · {summary.symlinkCount} links
       </p>
 
+      {/* 4-target switcher */}
       <div
-        className="mt-3 overflow-hidden rounded-md border-2"
+        role="tablist"
+        aria-label="Quick install target"
+        onKeyDown={handleTabKeyDown}
+        className="mt-3 grid grid-cols-4 gap-1.5 pb-1 pr-1"
+      >
+        {INSTALL_TARGETS.map((target) => {
+          const active = target.id === targetId;
+          return (
+            <button
+              key={target.id}
+              id={`quick-install-tab-${target.id}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-controls={`quick-install-panel-${target.id}`}
+              tabIndex={active ? 0 : -1}
+              onClick={() => {
+                setCopied(false);
+                setTargetId(target.id);
+              }}
+              className={cn(
+                "h-8 whitespace-nowrap rounded-[7px] px-1.5 text-[11.5px] font-semibold transition-colors duration-100",
+                active
+                  ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                  : "border-2 border-transparent text-[var(--ink-primary)]/80 hover:bg-black/5 hover:text-[var(--ink-primary)] dark:hover:bg-white/10"
+              )}
+            >
+              {target.shortLabel}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        id={`quick-install-panel-${activeTarget.id}`}
+        role="tabpanel"
+        aria-labelledby={`quick-install-tab-${activeTarget.id}`}
+        className="mt-2 overflow-hidden rounded-md border-2"
         style={{
           backgroundColor: "var(--code-bg)",
           borderColor: "var(--border-color)",
@@ -77,7 +131,7 @@ export default function ExportSuccessBanner({
         <div className="flex items-center justify-between border-b border-white/15 px-3 py-2">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#cbd5e1]">
             <Terminal className="h-3.5 w-3.5 text-[#93c5fd]" />
-            Quick Install (Hyprland)
+            Quick Install ({activeTarget.shortLabel})
           </span>
           <button
             type="button"

@@ -158,18 +158,38 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   const cursorCss = await playground.getAttribute("data-cursor-css");
   expect(cursorCss).toMatch(/^url\("data:image\/png;base64,/);
 
-  // Edit hotspot via numeric stepper on Normal.ani
+  // Verify human-friendly role labels in select
+  const normalSelect = page.getByLabel("Linux XCursor role for Normal.ani");
+  await expect(normalSelect).toContainText("Normal Pointer — left_ptr");
+
+  // Verify search matches human label (15 cursors > 12 shows search input)
+  const searchInput = page.getByLabel("Filter cursor list");
+  await searchInput.fill("Link Pointer");
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+  await expect(page.locator('[data-cursor-row="true"]').first()).toContainText("hand2");
+  await searchInput.fill("");
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+
+  // Edit hotspot via numeric stepper on Normal.ani and verify human header, hint text, Original/Generated badges, & variable-delay timing readout
   await page.getByText("Normal.ani").first().click();
+  await expect(page.getByText(/Normal Pointer\s*·\s*ANI → cursors\/left_ptr/)).toBeVisible();
+  await expect(page.getByTestId("inspector-timing")).toContainText(/avg\s+\d+\s+ms.*FPS/i);
+  // Shima Rin Normal.ani is 32px (downscale-only normalization keeps 32px Original)
+  await expect(page.getByRole("button", { name: /32 × 32 \(Original\)/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Generated/i })).toHaveCount(0);
   await page.getByRole("button", { name: /^Edit$/i }).click();
+  await expect(
+    page.getByText(/Origin is top-left \(0, 0\)\. Clamped to frame bounds/i)
+  ).toBeVisible();
   await page.getByLabel("Hotspot X").fill("12");
   await page.getByLabel("Hotspot Y").fill("18");
   await expect(page.getByTestId("inspector-coords")).toContainText(
     "hot (12, 18)"
   );
 
-  // Select Busy.ani and verify animation canvas & timeline
+  // Select Busy.ani and verify animation canvas & uniform timing readout
   await page.getByText("Busy.ani").first().click();
-  await expect(page.getByText(/Frame\s+\d+[–-]\d+/i)).toBeVisible();
+  await expect(page.getByTestId("inspector-timing")).toContainText(/\d+\s+frames\s+·.*FPS/i);
   const canvasCount = await page.locator("canvas").count();
   expect(canvasCount).toBeGreaterThanOrEqual(2);
 
@@ -178,8 +198,19 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await page.keyboard.press("ArrowRight");
   await expect(exportTab).toHaveAttribute("aria-selected", "true");
 
-  // Verify Pre-flight Check & Nearest scaling filter defaulted for Shima Rin demo
+  // Verify Pre-flight Check 6-metric grid, XCursor format note, & Nearest scaling filter defaulted for Shima Rin demo
   await expect(page.getByText("Pre-flight Check")).toBeVisible();
+  const summaryGrid = page.getByTestId("preflight-summary-grid");
+  await expect(summaryGrid).toContainText("Valid cursors");
+  await expect(summaryGrid).toContainText("Failed / Skipped");
+  await expect(summaryGrid).toContainText("Assigned roles");
+  await expect(summaryGrid).toContainText("Duplicate roles");
+  await expect(summaryGrid).toContainText("Missing standard");
+  await expect(summaryGrid).toContainText("Compat aliases");
+  await expect(summaryGrid).toContainText("/ 79");
+  await expect(
+    page.getByText("Exports XCursor 1.0 themes (not native Hyprcursor format).")
+  ).toBeVisible();
   const nearestBtn = page.getByRole("button", { name: /^Nearest$/i });
   await expect(nearestBtn).toHaveAttribute("aria-pressed", "true");
 
@@ -200,11 +231,24 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   expect(zipBytes[3]).toBe(0x04);
   expect(zipBytes.byteLength).toBeGreaterThan(1000);
 
-  // Verify ExportSuccessBanner appears with Quick Install commands
+  // Verify ExportSuccessBanner appears with cd "<name>-Linux" fix and 4-target switcher
   await expect(page.getByText("Theme archive ready")).toBeVisible();
+  await expect(
+    page.getByText(/unzip "NekoPlaywright-Linux\.zip" && cd "NekoPlaywright-Linux"/)
+  ).toBeVisible();
   await expect(
     page.getByText(/hyprctl setcursor "NekoPlaywright" 32/i)
   ).toBeVisible();
+  await page.getByRole("tab", { name: "GNOME", exact: true }).click();
+  await expect(
+    page.getByText(/gsettings set org\.gnome\.desktop\.interface cursor-theme 'NekoPlaywright'/i)
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "KDE", exact: true }).click();
+  await expect(
+    page.getByText(/plasma-apply-cursortheme "NekoPlaywright" --size 32/i)
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "X11", exact: true }).click();
+  await expect(page.getByText(/xrdb -merge ~\/\.Xresources/i)).toBeVisible();
 
   // Verify header, workspace, and footer container left/right edges align at 1280x720 and 1440x900
   for (const vp of [
@@ -575,5 +619,105 @@ test("Partial parse errors display warning 'partial' badge, valid/skipped counts
   await expect(
     page.getByRole("button", { name: /Build & Download Valid \(1\)/i })
   ).toBeEnabled();
+});
+
+test("Mapping badges (Auto/Manual/Unmapped/Duplicate) and extras/ explanation display cleanly", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32)
+  );
+  const curB = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 255, 196, 61, 255), 32, 32)
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  const fileInput = page.locator('input[type="file"][accept*=".zip"]');
+  await fileInput.setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+    { name: "CustomExtra.cur", mimeType: "application/octet-stream", buffer: curB },
+  ]);
+
+  // Normal.cur is Auto (filename), CustomExtra.cur is Unmapped -> extras/ note visible
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
+  await expect(
+    page.locator('[data-cursor-row="true"]').filter({ hasText: "Normal.cur" })
+  ).toContainText("Auto");
+  await expect(
+    page.locator('[data-cursor-row="true"]').filter({ hasText: "CustomExtra.cur" })
+  ).toContainText("Unmapped");
+  await expect(
+    page.getByText(
+      "Unmapped cursors are saved in extras/ inside the ZIP and are not assigned to standard Linux roles automatically."
+    )
+  ).toBeVisible();
+
+  // Assign CustomExtra.cur manually to left_ptr -> Manual + Duplicate badges appear
+  await page
+    .getByLabel("Linux XCursor role for CustomExtra.cur")
+    .selectOption("left_ptr");
+  const extraRow = page
+    .locator('[data-cursor-row="true"]')
+    .filter({ hasText: "CustomExtra.cur" });
+  await expect(extraRow).toContainText("Manual");
+  await expect(extraRow).toContainText("Duplicate");
+  await expect(
+    page.locator('[data-cursor-row="true"]').filter({ hasText: "Normal.cur" })
+  ).toContainText("Duplicate");
+
+  // Preflight summary reflects 1 duplicate role
+  await page.locator("#tab-export").click();
+  await expect(page.getByTestId("preflight-summary-grid")).toContainText(
+    "Duplicate roles1"
+  );
+});
+
+test("CursorInspector displays Original vs Generated badges for downscaled 128px cursors", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const bigCur = Buffer.from(
+    buildBmp32Cur(createSolidRgba(128, 128, 43, 89, 255, 255), 128, 128, {
+      hotspotX: 8,
+      hotspotY: 8,
+    })
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles({
+    name: "HiDpiPointer.cur",
+    mimeType: "application/octet-stream",
+    buffer: bigCur,
+  });
+
+  await expect(page.getByText("HiDpiPointer.cur").first()).toBeVisible();
+  await page.getByText("HiDpiPointer.cur").first().click();
+
+  await expect(
+    page.getByRole("button", { name: /32 × 32 \(Generated\)/i })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /48 × 48 \(Generated\)/i })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /64 × 64 \(Generated\)/i })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /128 × 128 \(Original\)/i })
+  ).toBeVisible();
+
+  // Turn off Linux-Friendly Scaling -> Generated sizes disappear, Original remains
+  await page.locator("#tab-export").click();
+  await page.getByRole("switch", { name: /Linux-Friendly Scaling/i }).click();
+  await page.locator("#tab-inspect").click();
+  await expect(
+    page.getByRole("button", { name: /128 × 128 \(Original\)/i })
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Generated/i })).toHaveCount(0);
 });
 

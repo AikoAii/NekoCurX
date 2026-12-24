@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import { Check, Copy, Terminal } from "lucide-react";
+import {
+  INSTALL_TARGETS,
+  XCURSOR_FORMAT_NOTE,
+  getInstallTarget,
+  type InstallTargetId,
+} from "@/lib/install-guides";
 import { cn } from "@/lib/utils";
 
-export type InstallGuideTabId = "hyprland" | "gnome" | "kde" | "x11";
+export type InstallGuideTabId = InstallTargetId;
 
 interface InstallGuideSectionProps {
   activeTab: InstallGuideTabId;
@@ -12,85 +18,7 @@ interface InstallGuideSectionProps {
   onCopySuccess?: (msg: string) => void;
 }
 
-const GUIDE_TABS: Array<{
-  id: InstallGuideTabId;
-  label: string;
-  steps: string[];
-  code: string;
-  note: string;
-}> = [
-  {
-    id: "hyprland",
-    label: "Hyprland / Wayland",
-    steps: [
-      "Extract the ZIP archive and run install.sh to copy files into ~/.local/share/icons/ with symlinks intact.",
-      "Apply immediately with hyprctl setcursor, then save XCURSOR_THEME and XCURSOR_SIZE in hyprland.conf.",
-      "Match the theme in nwg-look so GTK apps follow the same cursor.",
-    ],
-    code: `unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
-bash ./install.sh
-
-# Apply immediately in the current session
-hyprctl setcursor "MyTheme" 32
-
-# Persist in ~/.config/hypr/hyprland.conf
-env = XCURSOR_THEME,MyTheme
-env = XCURSOR_SIZE,32`,
-    note: "Note: Hyprland prioritizes HYPRCURSOR_THEME over XCURSOR_THEME. If another theme stays active, unset HYPRCURSOR_THEME or match the cursor size across GTK/Qt.",
-  },
-  {
-    id: "gnome",
-    label: "GNOME / GTK",
-    steps: [
-      "Extract the ZIP archive and run bash ./install.sh to preserve POSIX symlinks.",
-      "Set the active theme via gsettings, GNOME Tweaks, or nwg-look.",
-      "Log out and back in if open apps keep the previous cursor cached.",
-    ],
-    code: `unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
-bash ./install.sh
-
-# Activate via gsettings
-gsettings set org.gnome.desktop.interface cursor-theme 'MyTheme'
-gsettings set org.gnome.desktop.interface cursor-size 32
-
-# Optional: allow Flatpak apps to read user icons
-flatpak override --user --filesystem=xdg-data/icons:ro`,
-    note: "Note: For X11/XWayland fallback apps, also set Inherits=MyTheme inside ~/.icons/default/index.theme.",
-  },
-  {
-    id: "kde",
-    label: "KDE Plasma",
-    steps: [
-      "Extract the ZIP archive and execute bash ./install.sh.",
-      "Select the theme under System Settings → Colors & Themes → Cursors.",
-      "Or apply from a terminal with plasma-apply-cursortheme.",
-    ],
-    code: `unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
-bash ./install.sh
-
-# Apply in KDE Plasma
-plasma-apply-cursortheme "MyTheme" --size 32`,
-    note: "Note: Set the Inherits field in the Export tab (for example Breeze or Adwaita) so missing shapes fall back cleanly.",
-  },
-  {
-    id: "x11",
-    label: "X11 / General",
-    steps: [
-      "Extract the ZIP archive and run bash ./install.sh to install into ${XDG_DATA_HOME:-$HOME/.local/share}/icons/.",
-      "Configure ~/.icons/default/index.theme and ~/.Xresources.",
-      "Reload resources with xrdb -merge ~/.Xresources, then log out and back in.",
-    ],
-    code: `unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
-bash ./install.sh
-
-# ~/.Xresources
-Xcursor.theme: MyTheme
-Xcursor.size: 32
-
-xrdb -merge ~/.Xresources`,
-    note: "Note: You can validate any exported archive on Linux with ./scripts/verify-xcursor-native.sh \"MyTheme-Linux.zip\".",
-  },
-];
+const EXAMPLE_THEME_NAME = "MyTheme";
 
 export default function InstallGuideSection({
   activeTab,
@@ -99,22 +27,27 @@ export default function InstallGuideSection({
 }: InstallGuideSectionProps) {
   const [copied, setCopied] = useState(false);
 
-  const current = GUIDE_TABS.find((t) => t.id === activeTab) ?? GUIDE_TABS[0];
+  const current = getInstallTarget(activeTab);
+  const currentCode = current.buildGuideCode(EXAMPLE_THEME_NAME);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const idx = GUIDE_TABS.findIndex((t) => t.id === activeTab);
+    const idx = INSTALL_TARGETS.findIndex((t) => t.id === activeTab);
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      onTabChange(GUIDE_TABS[(idx + 1) % GUIDE_TABS.length].id);
+      onTabChange(INSTALL_TARGETS[(idx + 1) % INSTALL_TARGETS.length].id);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      onTabChange(GUIDE_TABS[(idx - 1 + GUIDE_TABS.length) % GUIDE_TABS.length].id);
+      onTabChange(
+        INSTALL_TARGETS[
+          (idx - 1 + INSTALL_TARGETS.length) % INSTALL_TARGETS.length
+        ].id
+      );
     }
   };
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(current.code);
+      await navigator.clipboard.writeText(currentCode);
       setCopied(true);
       onCopySuccess?.(`${current.label} commands copied`);
       setTimeout(() => setCopied(false), 1800);
@@ -129,9 +62,14 @@ export default function InstallGuideSection({
       className="scroll-mt-20 border-b-2 border-[var(--border-color)] bg-[var(--bg-install)]"
     >
       <div className="page-container py-12 sm:py-16">
-        <h2 className="text-2xl font-bold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-3xl">
-          Install Guide
-        </h2>
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between">
+          <h2 className="text-2xl font-bold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-3xl">
+            Install Guide
+          </h2>
+          <p className="text-[13px] font-medium text-[var(--ink-secondary)]">
+            {XCURSOR_FORMAT_NOTE}
+          </p>
+        </div>
 
       <div className="neo-panel mt-6 overflow-hidden">
         {/* Tab Bar */}
@@ -145,7 +83,7 @@ export default function InstallGuideSection({
             onKeyDown={handleKeyDown}
             className="nb-scroll flex gap-2 overflow-x-auto pb-2 pr-2 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-1 sm:pr-1"
           >
-            {GUIDE_TABS.map((tab) => {
+            {INSTALL_TARGETS.map((tab) => {
               const selected = tab.id === activeTab;
               return (
                 <button
@@ -239,7 +177,7 @@ export default function InstallGuideSection({
                 </button>
               </div>
               <pre className="nb-scroll overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-[#f1f5f9]">
-                {current.code.split("\n").map((line, idx) => (
+                {currentCode.split("\n").map((line, idx) => (
                   <span
                     key={idx}
                     className={

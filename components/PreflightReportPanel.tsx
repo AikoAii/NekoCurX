@@ -2,6 +2,7 @@
 
 import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import type { PreflightReport } from "@/lib/nkx/preflight";
+import { COMPAT_SYMLINK_COUNT } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 interface PreflightReportPanelProps {
@@ -12,6 +13,55 @@ export default function PreflightReportPanel({
   report,
 }: PreflightReportPanelProps) {
   const isPartial = report.failedCount > 0 && report.validCount > 0;
+  const missingLeftPtr = report.missingCoreRoles.includes("left_ptr");
+
+  const metrics = [
+    {
+      label: "Valid cursors",
+      value: `${report.validCount}`,
+      tone:
+        report.validCount === 0
+          ? "text-[var(--accent-danger)]"
+          : "text-[var(--ink-primary)]",
+    },
+    {
+      label: "Failed / Skipped",
+      value: `${report.failedCount}`,
+      tone:
+        report.failedCount > 0
+          ? report.validCount === 0
+            ? "text-[var(--accent-danger)]"
+            : "text-[var(--accent-warn-ink)]"
+          : "text-[var(--ink-primary)]",
+    },
+    {
+      label: "Assigned roles",
+      value: `${report.mappedCount}`,
+      tone: "text-[var(--ink-primary)]",
+    },
+    {
+      label: "Duplicate roles",
+      value: `${report.duplicateRoles.length}`,
+      tone:
+        report.duplicateRoles.length > 0
+          ? "text-[var(--accent-warn-ink)]"
+          : "text-[var(--ink-primary)]",
+    },
+    {
+      label: "Missing standard",
+      value: `${report.missingCoreRoles.length}`,
+      tone:
+        missingLeftPtr && report.validCount > 0
+          ? "text-[var(--accent-warn-ink)]"
+          : "text-[var(--ink-primary)]",
+    },
+    {
+      label: "Compat aliases",
+      value: `${report.estimatedSymlinks}`,
+      suffix: ` / ${COMPAT_SYMLINK_COUNT}`,
+      tone: "text-[var(--ink-primary)]",
+    },
+  ];
 
   return (
     <div
@@ -37,24 +87,47 @@ export default function PreflightReportPanel({
             </span>
           )}
         </div>
-        <div className="font-mono text-[12px] font-medium text-[var(--ink-secondary)] tabular-nums">
-          {isPartial ? (
-            <>
-              {report.validCount} valid · {report.failedCount} skipped · ~
-              {report.estimatedSymlinks} links
-            </>
-          ) : (
-            <>
-              {report.mappedCount} mapped · {report.extraCount} extras · ~
-              {report.estimatedSymlinks} links
-            </>
-          )}
-        </div>
+        {isPartial && (
+          <div className="font-mono text-[11.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+            {report.validCount} valid · {report.failedCount} skipped
+          </div>
+        )}
       </div>
+
+      {/* Flat 2x3 (mobile) / 3x2 (desktop) summary grid */}
+      <dl
+        data-testid="preflight-summary-grid"
+        className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3"
+      >
+        {metrics.map((metric) => (
+          <div
+            key={metric.label}
+            className="rounded-md border-[1.5px] bg-[var(--bg-subtle)] px-2.5 py-2"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <dt className="text-[11px] font-medium leading-tight text-[var(--ink-secondary)]">
+              {metric.label}
+            </dt>
+            <dd
+              className={cn(
+                "mt-0.5 font-mono text-sm font-bold leading-tight tabular-nums",
+                metric.tone
+              )}
+            >
+              {metric.value}
+              {metric.suffix && (
+                <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                  {metric.suffix}
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
 
       {report.issues.length > 0 && (
         <ul
-          className="mt-2.5 divide-y"
+          className="mt-3 divide-y"
           style={{ borderColor: "var(--border-hairline)" }}
         >
           {report.issues.map((issue) => (

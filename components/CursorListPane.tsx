@@ -3,9 +3,9 @@
 import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  Check,
   FileText,
   FolderOpen,
+  Info,
   Search,
   Trash2,
   X,
@@ -14,6 +14,11 @@ import type { LoadedCursorItem, ScaleAlgorithm } from "@/lib/nkx/types";
 import type { FilterMode } from "@/hooks/useCursorTheme";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { linuxCursorRoles, sanitizeExtraName } from "@/lib/nkx/detector";
+import {
+  formatRoleOptionLabel,
+  getRoleDescription,
+  matchesRoleQuery,
+} from "@/lib/nkx/role-labels";
 import CursorCanvas from "./CursorCanvas";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +33,7 @@ interface CursorListPaneProps {
     extras: number;
     errors: number;
   };
+  duplicateRoles?: ReadonlySet<string>;
   infFileName: string | null;
   isLoading: boolean;
   statusMessage?: string | null;
@@ -42,11 +48,60 @@ interface CursorListPaneProps {
   onCancelImport?: () => void;
 }
 
+const EXTRAS_EXPLANATION =
+  "Unmapped cursors are saved in extras/ inside the ZIP and are not assigned to standard Linux roles automatically.";
+
+function getMappingBadge(item: LoadedCursorItem): {
+  label: "Auto" | "Manual" | "Unmapped";
+  title: string;
+  className: string;
+} {
+  if (item.isExtra || item.assignedRole === "extras") {
+    return {
+      label: "Unmapped",
+      title: "Unmapped — saved in extras/ inside the ZIP",
+      className:
+        "border-[var(--accent-warn-ink)]/35 bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]",
+    };
+  }
+  if (item.matchSource === "manual") {
+    return {
+      label: "Manual",
+      title: "Manually assigned role",
+      className:
+        "border-[var(--border-color)]/35 bg-[var(--bg-subtle)] text-[var(--ink-primary)]",
+    };
+  }
+  if (item.matchSource === "inf") {
+    return {
+      label: "Auto",
+      title: "Mapped via install.inf",
+      className:
+        "border-[var(--accent-link)]/35 bg-[var(--accent-soft)] text-[var(--accent-link)]",
+    };
+  }
+  if (item.matchSource === "filename") {
+    return {
+      label: "Auto",
+      title: "Matched from filename",
+      className:
+        "border-[var(--accent-link)]/35 bg-[var(--accent-soft)] text-[var(--accent-link)]",
+    };
+  }
+  return {
+    label: "Unmapped",
+    title: "Unmapped — saved in extras/ inside the ZIP",
+    className:
+      "border-[var(--accent-warn-ink)]/35 bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]",
+  };
+}
+
 export default function CursorListPane({
   items,
   selectedId,
   filterMode,
   counts,
+  duplicateRoles,
   infFileName,
   isLoading,
   statusMessage,
@@ -67,11 +122,17 @@ export default function CursorListPane({
   const visibleItems = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     if (!showSearch || !trimmed) return items;
-    return items.filter(
-      (i) =>
-        i.fileName.toLowerCase().includes(trimmed) ||
-        i.assignedRole.toLowerCase().includes(trimmed)
-    );
+    return items.filter((i) => {
+      if (i.fileName.toLowerCase().includes(trimmed)) return true;
+      if (i.isExtra) {
+        return (
+          "extras".includes(trimmed) ||
+          "unmapped".includes(trimmed) ||
+          sanitizeExtraName(i.fileName).toLowerCase().includes(trimmed)
+        );
+      }
+      return matchesRoleQuery(i.assignedRole, trimmed);
+    });
   }, [items, query, showSearch]);
 
   const progressRatio =
@@ -117,6 +178,8 @@ export default function CursorListPane({
       moveSelection(visibleItems.length - 1);
     }
   };
+
+  const showExtrasNote = counts.extras > 0 || filterMode === "extras";
 
   return (
     <section
@@ -201,7 +264,7 @@ export default function CursorListPane({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter by filename or role..."
+              placeholder="Filter by filename or role (e.g. Link Pointer)..."
               aria-label="Filter cursor list"
               className="w-full bg-transparent text-xs text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)]"
             />
@@ -217,6 +280,17 @@ export default function CursorListPane({
             )}
           </div>
         </div>
+      )}
+
+      {/* Extras Explanation Note */}
+      {showExtrasNote && (
+        <p
+          className="flex items-start gap-2 border-b-[1.5px] bg-[var(--accent-warn)] px-4 py-2 text-xs leading-snug text-[var(--accent-warn-ink)]"
+          style={{ borderColor: "var(--border-hairline)" }}
+        >
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{EXTRAS_EXPLANATION}</span>
+        </p>
       )}
 
       {/* Read / Decode Progress + Cancel */}
@@ -273,6 +347,13 @@ export default function CursorListPane({
                 : null;
               const frameCount = primarySize?.frames.length ?? 0;
               const isAnimated = frameCount > 1;
+              const badge =
+                item.status === "parsed" ? getMappingBadge(item) : null;
+              const isDuplicate =
+                item.status === "parsed" &&
+                !item.isExtra &&
+                item.assignedRole !== "extras" &&
+                Boolean(duplicateRoles?.has(item.assignedRole));
 
               return (
                 <li
@@ -332,23 +413,33 @@ export default function CursorListPane({
 
                     {/* Metadata */}
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-bold text-[var(--ink-primary)]">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="max-w-full truncate text-sm font-bold text-[var(--ink-primary)]">
                           {item.fileName}
                         </span>
-                        {item.matchSource === "inf" && (
+                        {badge && (
                           <span
-                            title="Matched via install.inf"
-                            className="inline-flex shrink-0 items-center text-[var(--accent-link)]"
-                            aria-label="Matched via install.inf"
+                            title={badge.title}
+                            className={cn(
+                              "inline-flex shrink-0 items-center rounded border px-1.5 py-[1px] text-[10.5px] font-bold leading-tight",
+                              badge.className
+                            )}
                           >
-                            <Check className="h-3.5 w-3.5" />
+                            {badge.label}
+                          </span>
+                        )}
+                        {isDuplicate && (
+                          <span
+                            title="Multiple files share this role; duplicates move to extras/ on export"
+                            className="inline-flex shrink-0 items-center rounded border border-[#9f1239]/35 bg-[#ffe4e6] px-1.5 py-[1px] text-[10.5px] font-bold leading-tight text-[#9f1239] dark:border-[#fda4af]/40 dark:bg-[#3f1d24] dark:text-[#fda4af]"
+                          >
+                            Duplicate
                           </span>
                         )}
                       </span>
 
                       {item.status === "parsed" && item.rawSizes ? (
-                        <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+                        <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[12px] font-medium text-[var(--ink-secondary)] tabular-nums">
                           <span className="truncate">
                             {item.rawSizes.map((s) => `${s}px`).join(", ")}
                           </span>
@@ -371,13 +462,16 @@ export default function CursorListPane({
 
                   {/* Controls (outside the select button in the DOM) */}
                   {item.status === "parsed" && (
-                    <div className="flex shrink-0 items-center justify-between gap-1.5 pl-14 sm:justify-end sm:pl-0">
+                    <div className="flex min-w-0 shrink-0 items-center justify-between gap-1.5 pl-14 sm:justify-end sm:pl-0">
                       <select
                         aria-label={`Linux XCursor role for ${item.fileName}`}
+                        title={getRoleDescription(
+                          item.isExtra ? "extras" : item.assignedRole
+                        )}
                         value={item.isExtra ? "extras" : item.assignedRole}
                         onChange={(e) => onRoleChange(item.id, e.target.value)}
                         className={cn(
-                          "w-full max-w-[180px] truncate rounded-[7px] border-[1.5px] px-2 py-1 font-mono text-xs font-semibold outline-none transition-colors duration-100 sm:w-[168px] sm:py-1.5",
+                          "min-w-0 flex-1 truncate rounded-[7px] border-[1.5px] px-2 py-1 text-xs font-semibold outline-none transition-colors duration-100 sm:w-[196px] sm:flex-none sm:py-1.5",
                           item.isExtra
                             ? "border-[var(--border-color)] bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]"
                             : isSelected
@@ -387,11 +481,11 @@ export default function CursorListPane({
                       >
                         {linuxCursorRoles.map((role) => (
                           <option key={role} value={role}>
-                            {role}
+                            {formatRoleOptionLabel(role)}
                           </option>
                         ))}
                         <option value="extras">
-                          extras/{sanitizeExtraName(item.fileName)}
+                          Extra — extras/{sanitizeExtraName(item.fileName)}
                         </option>
                       </select>
 
@@ -399,7 +493,7 @@ export default function CursorListPane({
                         type="button"
                         onClick={() => onRemoveItem(item.id)}
                         aria-label={`Remove ${item.fileName}`}
-                        className="rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
+                        className="shrink-0 rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
                         title="Remove cursor"
                       >
                         <Trash2 className="h-3.5 w-3.5" />

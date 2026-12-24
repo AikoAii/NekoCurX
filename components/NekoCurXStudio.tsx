@@ -124,6 +124,11 @@ export default function NekoCurXStudio() {
     [theme.items, theme.options]
   );
 
+  const duplicateRolesSet = useMemo(
+    () => new Set(preflight.duplicateRoles),
+    [preflight.duplicateRoles]
+  );
+
   const performClearAll = useCallback(
     (scrollTargetId?: string) => {
       theme.handleClearAll();
@@ -554,6 +559,7 @@ export default function NekoCurXStudio() {
                     selectedId={theme.selectedItem?.id ?? null}
                     filterMode={theme.filterMode}
                     counts={theme.counts}
+                    duplicateRoles={duplicateRolesSet}
                     infFileName={theme.infFileName}
                     isLoading={theme.isLoading}
                     statusMessage={theme.statusMessage}

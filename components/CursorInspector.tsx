@@ -14,6 +14,8 @@ import {
 import type { LoadedCursorItem, ScaleAlgorithm } from "@/lib/nkx/types";
 import { normalizeCursorAnimation } from "@/lib/nkx/scaler";
 import { getSymlinksForRole, sanitizeExtraName } from "@/lib/nkx/detector";
+import { getRoleDescription, getRoleLabel } from "@/lib/nkx/role-labels";
+import { summarizeFrameTiming } from "@/lib/nkx/frame-timing";
 import { inspectXcursorHeader, writeXcursor } from "@/lib/nkx/xcursor-writer";
 import CursorCanvas from "./CursorCanvas";
 import CssCursorPlayground from "./CssCursorPlayground";
@@ -140,6 +142,10 @@ export default function CursorInspector({
   const playgroundFrame =
     isPlaying && frames.length > 1 ? frames[0] : activeFrame;
   const isAnimated = frames.length > 1;
+  const timingSummary = summarizeFrameTiming(frames, safeFrameIdx);
+  const roleKey = item.isExtra ? "extras" : item.assignedRole;
+  const humanRoleLabel = getRoleLabel(roleKey);
+  const roleDescription = getRoleDescription(roleKey);
   const roleLabel = item.isExtra
     ? `extras/${sanitizeExtraName(item.fileName)}`
     : item.assignedRole;
@@ -183,11 +189,22 @@ export default function CursorInspector({
           <h3 className="truncate text-[15px] font-bold tracking-normal text-[var(--ink-primary)]">
             {item.fileName}
           </h3>
-          <p className="mt-0.5 truncate font-mono text-[12.5px] font-medium text-[var(--ink-secondary)]">
-            {normalized.sourceFormat} →{" "}
-            {item.isExtra
-              ? `extras/${sanitizeExtraName(item.fileName)}`
-              : `cursors/${item.assignedRole}`}
+          <p
+            className="mt-0.5 flex flex-col gap-0.5 text-[12.5px] font-medium text-[var(--ink-secondary)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-1.5"
+            title={roleDescription}
+          >
+            <span className="font-semibold text-[var(--ink-primary)]">
+              {humanRoleLabel}
+            </span>
+            <span aria-hidden="true" className="hidden sm:inline">
+              ·
+            </span>
+            <span className="font-mono text-[12px]">
+              {normalized.sourceFormat} →{" "}
+              {item.isExtra
+                ? `extras/${sanitizeExtraName(item.fileName)}`
+                : `cursors/${item.assignedRole}`}
+            </span>
           </p>
         </div>
 
@@ -328,54 +345,60 @@ export default function CursorInspector({
       {/* Inline Hotspot Coordinates Bar */}
       {editHotspot && (
         <div
-          className="flex flex-wrap items-center gap-3 rounded-lg border-[1.5px] bg-[var(--accent-warn)] px-3 py-2 text-xs text-[var(--ink-primary)]"
+          className="space-y-2 rounded-lg border-[1.5px] bg-[var(--accent-warn)] px-3 py-2.5 text-xs text-[var(--ink-primary)]"
           style={{ borderColor: "var(--border-color)" }}
         >
-          <span className="font-bold text-[#92400e] dark:text-[#fcd34d]">
-            Hotspot
-          </span>
-          <label className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
-            X
-            <input
-              type="number"
-              aria-label="Hotspot X"
-              min={0}
-              max={Math.max(0, activeFrame.width - 1)}
-              value={activeFrame.hotspotX}
-              onChange={(e) =>
-                applyHotspot(Number(e.target.value), activeFrame.hotspotY)
-              }
-              className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[var(--accent)]"
-              style={{ borderColor: "var(--border-color)" }}
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
-            Y
-            <input
-              type="number"
-              aria-label="Hotspot Y"
-              min={0}
-              max={Math.max(0, activeFrame.height - 1)}
-              value={activeFrame.hotspotY}
-              onChange={(e) =>
-                applyHotspot(activeFrame.hotspotX, Number(e.target.value))
-              }
-              className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[var(--accent)]"
-              style={{ borderColor: "var(--border-color)" }}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              const cx = Math.floor(activeFrame.width / 2);
-              const cy = Math.floor(activeFrame.height / 2);
-              applyHotspot(cx, cy);
-              onNotify?.(`Hotspot centered at (${cx}, ${cy})`, "info");
-            }}
-            className="neo-btn-sm ml-auto bg-[var(--bg-btn-secondary)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-          >
-            Center
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-bold text-[var(--accent-warn-ink)]">
+              Hotspot
+            </span>
+            <label className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
+              X
+              <input
+                type="number"
+                aria-label="Hotspot X"
+                min={0}
+                max={Math.max(0, activeFrame.width - 1)}
+                value={activeFrame.hotspotX}
+                onChange={(e) =>
+                  applyHotspot(Number(e.target.value), activeFrame.hotspotY)
+                }
+                className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[var(--accent)]"
+                style={{ borderColor: "var(--border-color)" }}
+              />
+            </label>
+            <label className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
+              Y
+              <input
+                type="number"
+                aria-label="Hotspot Y"
+                min={0}
+                max={Math.max(0, activeFrame.height - 1)}
+                value={activeFrame.hotspotY}
+                onChange={(e) =>
+                  applyHotspot(activeFrame.hotspotX, Number(e.target.value))
+                }
+                className="w-14 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-xs text-[var(--ink-primary)] tabular-nums outline-none focus:border-[var(--accent)]"
+                style={{ borderColor: "var(--border-color)" }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const cx = Math.floor(activeFrame.width / 2);
+                const cy = Math.floor(activeFrame.height / 2);
+                applyHotspot(cx, cy);
+                onNotify?.(`Hotspot centered at (${cx}, ${cy})`, "info");
+              }}
+              className="neo-btn-sm ml-auto bg-[var(--bg-btn-secondary)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              Center
+            </button>
+          </div>
+          <p className="text-[11px] leading-snug text-[var(--accent-warn-ink)]">
+            Origin is top-left (0, 0). Clamped to frame bounds and scaled
+            proportionally to all generated sizes.
+          </p>
         </div>
       )}
 
@@ -394,33 +417,44 @@ export default function CursorInspector({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-2.5 pb-1 pr-1">
+        <div className="flex flex-wrap gap-2 pb-1 pr-1">
           {normalized.sizes.map((cs) => {
             const isSynthetic = !rawSizeSet.has(cs.nominalSize);
             const active = cs.nominalSize === activeSizeObj.nominalSize;
+            const originLabel = isSynthetic ? "Generated" : "Original";
+            const compactOrigin = isSynthetic ? "Gen" : "Orig";
+            const fullDesc = `${cs.nominalSize} × ${cs.nominalSize} (${originLabel})`;
             return (
               <button
                 key={cs.nominalSize}
                 type="button"
                 onClick={() => setSelectedSize(cs.nominalSize)}
+                aria-label={fullDesc}
+                title={
+                  isSynthetic
+                    ? `${cs.nominalSize} × ${cs.nominalSize} — generated via ${scaleAlgorithm} scaling`
+                    : `${cs.nominalSize} × ${cs.nominalSize} — original source size`
+                }
                 className={cn(
-                  "neo-btn-sm inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 font-mono text-xs font-semibold tabular-nums",
+                  "neo-btn-sm inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-xs font-semibold tabular-nums",
                   active
                     ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
                     : "bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                 )}
               >
-                {cs.nominalSize}px
-                {isSynthetic && (
-                  <span
-                    className={cn(
-                      "text-[10px]",
-                      active ? "text-white/90" : "text-[var(--ink-secondary)]"
-                    )}
-                  >
-                    *
-                  </span>
-                )}
+                <span className="font-mono">
+                  {cs.nominalSize} × {cs.nominalSize}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "font-sans text-[10.5px] font-semibold",
+                    active ? "text-white" : "text-[var(--ink-secondary)]"
+                  )}
+                >
+                  · <span className="hidden sm:inline">{originLabel}</span>
+                  <span className="sm:hidden">{compactOrigin}</span>
+                </span>
               </button>
             );
           })}
@@ -433,8 +467,8 @@ export default function CursorInspector({
           className="border-t-[1.5px] pt-4"
           style={{ borderColor: "var(--border-hairline)" }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setIsPlaying((p) => !p)}
@@ -473,12 +507,16 @@ export default function CursorInspector({
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
-              Frame{" "}
-              {isPlaying
-                ? `1–${frames.length}`
-                : `${safeFrameIdx + 1}/${frames.length}`}{" "}
-              · {activeFrame.delayMs} ms
+            <div
+              data-testid="inspector-timing"
+              className="min-w-0 font-mono text-[11.5px] font-medium leading-snug text-[var(--ink-secondary)] tabular-nums sm:text-right"
+            >
+              {!isPlaying && (
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  #{safeFrameIdx + 1}/{frames.length} ·{" "}
+                </span>
+              )}
+              {timingSummary.summaryText}
             </div>
           </div>
 

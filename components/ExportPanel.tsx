@@ -16,6 +16,8 @@ import type {
   ThemeBuildOptions,
 } from "@/lib/nkx/types";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
+import { safeFolderName } from "@/lib/nkx/theme-builder";
+import { XCURSOR_FORMAT_NOTE } from "@/lib/install-guides";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { buildThemeArchiveAsync } from "@/lib/nkx/worker-client";
 import PreflightReportPanel from "./PreflightReportPanel";
@@ -82,11 +84,7 @@ export default function ExportPanel({
       );
       onBuilt(summary);
 
-      const safeFile =
-        (summary.themeName.trim() || "ConvertedTheme").replace(
-          /[<>:"/\\|?*\x00-\x1f]/g,
-          "-"
-        ) + "-Linux.zip";
+      const safeFile = `${safeFolderName(summary.themeName)}-Linux.zip`;
       const url = URL.createObjectURL(summary.zipBlob);
       const a = document.createElement("a");
       a.href = url;
@@ -319,6 +317,12 @@ export default function ExportPanel({
 
       {/* Primary Export CTA */}
       <div className="space-y-2">
+        {preflight.extraCount > 0 && (
+          <p className="rounded-md border-[1.5px] bg-[var(--accent-warn)] px-3 py-2 text-xs leading-snug text-[var(--accent-warn-ink)]" style={{ borderColor: "var(--border-hairline)" }}>
+            Unmapped cursors are saved in extras/ inside the ZIP and are not
+            assigned to standard Linux roles automatically.
+          </p>
+        )}
         {preflight.failedCount > 0 && preflight.validCount > 0 && (
           <p className="text-center text-xs font-medium text-[var(--accent-warn-ink)]">
             {preflight.failedCount} unreadable file
@@ -350,6 +354,9 @@ export default function ExportPanel({
             </>
           )}
         </button>
+        <p className="text-center text-[11.5px] text-[var(--ink-secondary)]">
+          {XCURSOR_FORMAT_NOTE}
+        </p>
       </div>
 
       {/* Post-Export Success Banner + File Preview */}
