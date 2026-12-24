@@ -112,7 +112,7 @@ const webAppJsonLd = {
     "Multi-size scaling (32, 48, 64px) with Nearest, Bilinear, and Bicubic filtering",
     "Click-to-set hotspot editor with proportional coordinate scaling",
     "Animation frame playback and live CSS cursor preview",
-    "XCursor 1.0 binary export with index.theme, extras/, and install.sh",
+    "XCursor 1.0 binary export (not native Hyprcursor) with index.theme, optional extras/, and a safe Bash install.sh",
   ],
   codeRepository: REPO_URL,
   license: "https://opensource.org/licenses/MIT",

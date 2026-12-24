@@ -27,6 +27,9 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await expect(
     page.getByRole("heading", { name: /Windows to Linux cursor converter/i })
   ).toBeVisible();
+  await expect(
+    page.getByText("Runs in your browser — files are never uploaded.")
+  ).toBeVisible();
   const logo = page.getByAltText("NekoCurX").first();
   await expect(logo).toBeVisible();
   const naturalWidth = await logo.evaluate(
@@ -102,9 +105,20 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
     installSection.getByRole("tab", { name: /KDE Plasma/i })
   ).toHaveAttribute("aria-selected", "true");
 
-  // Exercise FAQ accordion expand / collapse
+  // Verify benefit-oriented Features headings
+  const featuresSection = page.locator("#features");
+  await featuresSection.scrollIntoViewIfNeeded();
+  await expect(
+    featuresSection.getByRole("heading", { name: "Open Windows Cursors" })
+  ).toBeVisible();
+  await expect(
+    featuresSection.getByRole("heading", { name: "Ready-to-Install ZIP" })
+  ).toBeVisible();
+
+  // Exercise FAQ accordion expand / collapse (including a Phase D entry)
   const faqSection = page.locator("#faq");
   await faqSection.scrollIntoViewIfNeeded();
+  await expect(faqSection.locator("button[aria-expanded]")).toHaveCount(13);
   const secondFaq = faqSection.getByRole("button", {
     name: /Can I drop a \.zip pack directly/i,
   });
@@ -113,6 +127,15 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await expect(secondFaq).toHaveAttribute("aria-expanded", "true");
   await secondFaq.click();
   await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
+
+  const aniFaq = faqSection.getByRole("button", {
+    name: /Are \.ani animations and frame timings preserved/i,
+  });
+  await aniFaq.click();
+  await expect(aniFaq).toHaveAttribute("aria-expanded", "true");
+  await expect(faqSection).toContainText("16 ms");
+  await aniFaq.click();
+  await expect(aniFaq).toHaveAttribute("aria-expanded", "false");
 
   // Load bundled Shima Rin binary Demo Theme archive (/demo/demo-theme.zip) via Worker
   await page.evaluate(() => window.scrollTo(0, 0));

@@ -3,9 +3,9 @@
 > Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, and Hyprland.
 
 - **Live App:** https://nekocurx.vercel.app
-- **Source Code:** https://github.com/aikoaii/nekocurx
+- **Source Code:** https://github.com/AikoAii/NekoCurX
 - **License:** MIT
-- **Author:** AikoAii (https://github.com/aikoaii)
+- **Author:** AikoAii (https://github.com/AikoAii)
 
 ## Purpose
 
@@ -20,17 +20,17 @@ NekoCurX is a browser-based converter and inspector migrated from the original C
 - **Live CSS Cursor Playground:** Tests the active cursor frame directly inside the page using a safe PNG `data:` URL (`<= 128px`).
 - **Pre-flight Check:** Validates mapped roles, missing standard cursors, unmapped extras, and hotspot bounds prior to packaging.
 - **Web Worker Pipeline:** Offloads batch decoding and `.zip` / XCursor encoding off the main thread with progress feedback and an automatic main-thread fallback.
-- **Built-in Demo Theme:** Loads the bundled `demo-theme.zip` archive containing the **Shima Rin** pixel-art theme (15 animated `32×32` `.ani` cursors + `install.inf`) through the same ZIP import pipeline.
+- **Built-in Demo Theme:** Loads the bundled `demo-theme.zip` archive containing the **Shima Rin** pixel-art theme by AikoAii (15 animated `32×32` `.ani` cursors + `install.inf`) through the same ZIP import pipeline.
 
 ## Input & Output Formats
 
 - **Inputs:** Windows `.ani`, `.cur`, `.ico` cursor files, optional `install.inf`, `.zip` cursor theme archives (with zip-bomb protection and macOS/OS junk filtering), and full theme folders (drag-and-drop or file picker).
 - **Outputs:** Downloadable `.zip` archive containing:
   - `cursors/` — XCursor 1.0 premultiplied ARGB32 binaries and compatibility symlinks
-  - `extras/` — unmapped cursor binaries preserved for manual use
+  - `extras/` *(optional)* — unmapped cursors and duplicate-role overflows preserved for manual use (only created when needed; not automatically assigned to standard Linux roles)
   - `index.theme` — freedesktop cursor theme metadata
   - `metadata.json` — export summary
-  - `install.sh` — idempotent POSIX installer targeting `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/`
+  - `install.sh` — safe Bash installer (`#!/usr/bin/env bash`) targeting `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/` with `[y/N]` overwrite prompt, `.nekocurx-backups/` backup, staging swap, `--force`, and `--help`
 
 ## Privacy
 
@@ -38,7 +38,7 @@ NekoCurX processes every file locally inside the user's browser using client-sid
 
 ## Compatibility
 
-Generated themes target Linux desktop environments and compositors supporting XCursor 1.0, including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **GNOME** (`gsettings`), **KDE Plasma**, and **nwg-look**.
+Generated themes export **XCursor 1.0** format (not native Hyprcursor) and target Linux desktop environments and compositors including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **GNOME** (`gsettings`), **KDE Plasma**, and **nwg-look**.
 
 ## Tech Stack
 

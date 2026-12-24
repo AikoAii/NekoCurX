@@ -59,7 +59,7 @@
   - Transition: `90ms ease-out` for transform/shadow, disabled drops shadow/transform (`opacity: 0.5`).
 - **Static cards & preview chips never translate on hover/active.**
 
-## Demo Theme (`NekoPaw Demo`)
-- Generates 8 genuine `32×32` pixel-art cat binary cursors (`.cur` & RIFF/ACON `.ani`) + `install.inf` entirely in memory:
-  `Normal.cur`, `Link.cur`, `Working.ani` (8f), `Busy.ani` (8f), `Text.cur`, `Precision.cur`, `Help.cur`, `Unavailable.ani` (6f).
+## Demo Theme (`Shima Rin`)
+- Loads the bundled `public/demo/demo-theme.zip` archive (author: `AikoAii`) through the standard ZIP import pipeline: **15** animated `32×32` `.ani` cursors + `install.inf` inside `ShimaRin/`.
+  `Alternate.ani`, `Busy.ani`, `Diagonal1.ani`, `Diagonal2.ani`, `Handwriting.ani`, `Help.ani`, `Horizontal.ani`, `Link.ani`, `Move.ani`, `Normal.ani`, `Precision.ani`, `Text.ani`, `Unavailable.ani`, `Vertical.ani`, `Working.ani`.
 - Defaults `scaleAlgorithm` to `nearest` on load for crisp pixel-art edges and preview (`image-rendering: pixelated`).

@@ -63,7 +63,7 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
     label: "GNOME / GTK",
     shortLabel: "GNOME",
     steps: [
-      "Extract the ZIP archive and run bash ./install.sh to preserve POSIX symlinks.",
+      "Extract the ZIP archive and run bash ./install.sh to preserve Unix symlinks.",
       "Set the active theme via gsettings, GNOME Tweaks, or nwg-look.",
       "Log out and back in if open apps keep the previous cursor cached.",
     ],
@@ -116,7 +116,7 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
       "Configure ~/.icons/default/index.theme and ~/.Xresources.",
       "Reload resources with xrdb -merge ~/.Xresources, then log out and back in.",
     ],
-    note: "Note: You can validate any exported archive on Linux with ./scripts/verify-xcursor-native.sh \"MyTheme-Linux.zip\".",
+    note: "Note: From a clone of the repository on Linux, you can validate any exported archive with ./scripts/verify-xcursor-native.sh \"MyTheme-Linux.zip\" (this script is not included inside the exported ZIP).",
     buildQuickCommands: (safeName) => [
       ...unzipAndEnterLines(safeName),
       `printf 'Xcursor.theme: %s\\nXcursor.size: 32\\n' ${quoteSingleShellArg(safeName)} >> ~/.Xresources && xrdb -merge ~/.Xresources`,

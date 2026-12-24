@@ -30,7 +30,7 @@
 | :---: | :---: |
 | ![NekoCurX landing page in light mode](docs/screenshots/hero-light.png) | ![NekoCurX landing page in dark mode](docs/screenshots/hero-dark.png) |
 
-| Inspect Workspace (`Normal.cur`) | Export Tab & Quick-Install Commands |
+| Inspect Workspace (`Busy.ani`) | Export Tab & Quick-Install Commands |
 | :---: | :---: |
 | ![NekoCurX Inspect workspace](docs/screenshots/workspace-inspect.png) | ![NekoCurX Export tab with Pre-flight Check and install banner](docs/screenshots/workspace-export.png) |
 
@@ -43,7 +43,7 @@
 - **Role & Alias Detection** — Parses `install.inf` mappings and creates **79** X11/Wayland compatibility symlinks from `assets/compat_aliases.json`.
 - **Multi-Size Scaling** — Builds `32`, `48`, and `64px` sizes with **Nearest**, **Bilinear**, or **Bicubic** filtering and proportional hotspots.
 - **Hotspot & CSS Preview** — Step through animation frames (`Space` to play/pause, `↑`/`↓` to switch cursors), switch stage backdrops (`Mist` / `Light` / `Dark` / `Grid`), click to adjust hotspots, and copy CSS cursor rules.
-- **Install-Ready Archive** — Outputs XCursor 1.0 binaries, `index.theme`, `metadata.json`, `extras/` (for unmapped cursors), and an idempotent POSIX `install.sh` script.
+- **Install-Ready Archive** — Outputs XCursor 1.0 binaries (not native Hyprcursor), `index.theme`, `metadata.json`, optional `extras/` (only created when there are unmapped cursors or duplicate-role overflows), and a safe **Bash** `install.sh` script (`#!/usr/bin/env bash`).
 
 ---
 
@@ -56,7 +56,7 @@ unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
 bash ./install.sh
 ```
 
-Themes install to `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/`.
+Themes install to `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/`. `install.sh` is a Bash script that validates the destination path, prompts `[y/N]` before overwriting, saves timestamped backups in `${ICONS_DIR}/.nekocurx-backups/`, swaps files safely via a staging directory with `trap` cleanup, and supports `-f`/`--force` and `-h`/`--help`.
 
 ### Hyprland / Wayland
 
@@ -103,7 +103,7 @@ npm run dev
 | `npm run build` | Build static export into `out/` |
 | `npm run test:e2e` | Run Playwright E2E tests against `out/` |
 
-Validate an exported archive on Linux:
+Validate an exported archive on Linux (from a clone of this repository — this helper script is not bundled inside the exported ZIP):
 
 ```bash
 ./scripts/verify-xcursor-native.sh "MyTheme-Linux.zip"
@@ -118,11 +118,17 @@ NekoCurX exports statically (`output: "export"`, `trailingSlash: true`, `images:
 - **Vercel:** Import the repository with the default **Next.js** preset (no `NEXT_PUBLIC_BASE_PATH` needed). Optionally set `NEXT_PUBLIC_SITE_URL` for a custom domain.
 - **GitHub Pages (optional):** Build with `NEXT_PUBLIC_BASE_PATH=/<repo-name> npm run build` and deploy `out/` (`public/.nojekyll` is already included).
 
-`.github/workflows/ci.yml` runs lint, typecheck, unit/integration tests, and the static production build.
+`.github/workflows/ci.yml` runs two jobs: `verify` (lint, typecheck, Vitest unit/integration tests, and the static production build) and `e2e` (Playwright tests against the built `out/` export).
 
 ## Privacy
 
 Conversion runs directly in your browser and files are not uploaded to a server.
+
+To verify locally:
+
+1. Open Browser DevTools → **Network** → filter by **Fetch/XHR** and enable **Preserve log**.
+2. Import your cursor files, inspect/edit hotspots, and export the theme ZIP — confirm **0** external requests contain your files.
+3. The only legitimate `fetch` request is `GET /demo/demo-theme.zip` when you click **Try Demo** / **Demo Theme**.
 
 ## License
 

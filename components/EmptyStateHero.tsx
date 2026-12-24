@@ -23,7 +23,7 @@ export default function EmptyStateHero({
       id="converter"
       className="scroll-mt-20 bg-[var(--bg-hero)]"
     >
-      <div className="page-container pb-12 pt-10 text-center sm:pb-16 sm:pt-14">
+      <div className="page-container pb-10 pt-7 text-center sm:pb-12 sm:pt-10">
         <div className="mx-auto max-w-3xl">
           {/* Centered large logo */}
           <div className="mx-auto inline-flex items-center justify-center rounded-[12px] border-2 border-[var(--border-color)] bg-[#ffffff] px-5 py-2.5 shadow-[4px_4px_0_var(--shadow-color)] dark:border-[#525b6b] dark:bg-[#f3f5f8]">
@@ -38,11 +38,11 @@ export default function EmptyStateHero({
           </div>
 
           {/* Single <h1> */}
-          <h1 className="mt-7 text-balance text-3xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-5xl sm:leading-[1.12]">
+          <h1 className="mt-5 text-balance text-3xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)] sm:mt-6 sm:text-5xl sm:leading-[1.12]">
             Windows to Linux cursor converter
           </h1>
 
-          <p className="mx-auto mt-4 max-w-xl text-[15.5px] leading-relaxed text-[var(--ink-secondary)] sm:text-base">
+          <p className="mx-auto mt-3 max-w-xl text-[15.5px] leading-relaxed text-[var(--ink-secondary)] sm:text-base">
             Convert Windows{" "}
             <code className="font-mono text-[0.92em] font-semibold text-[var(--ink-primary)]">
               .ani
@@ -65,7 +65,7 @@ export default function EmptyStateHero({
           {/* Static Neo-Brutalist Dropzone */}
           <div
             className={cn(
-              "neo-panel mt-8 px-5 py-8 transition-colors duration-150 sm:mt-10 sm:px-8 sm:py-10",
+              "neo-panel mt-6 px-5 py-6 transition-colors duration-150 sm:mt-7 sm:px-8 sm:py-7",
               isDragging && "!border-[var(--accent)] !bg-[var(--accent-soft)]"
             )}
           >
@@ -110,7 +110,7 @@ export default function EmptyStateHero({
               archives.
             </p>
 
-            <div className="mt-6 flex flex-col items-stretch justify-center gap-3.5 pb-1 pr-1 sm:flex-row sm:items-center">
+            <div className="mt-5 flex flex-col items-stretch justify-center gap-3 pb-1 pr-1 sm:flex-row sm:items-center sm:gap-3.5">
               <button
                 type="button"
                 onClick={onSelectFolder}
@@ -138,6 +138,10 @@ export default function EmptyStateHero({
                 Try Demo
               </button>
             </div>
+
+            <p className="mt-3 text-[12.5px] text-[var(--ink-muted)] sm:text-[13px]">
+              Runs in your browser — files are never uploaded.
+            </p>
           </div>
         </div>
       </div>

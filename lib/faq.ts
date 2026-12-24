@@ -40,9 +40,9 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     id: "hyprland-ignore-adwaita",
     question:
-      "Why does Hyprland ignore my new theme or show Adwaita on some shapes?",
+      "Does NekoCurX export native Hyprcursor themes, and why might Hyprland ignore my new theme?",
     answer:
-      "Hyprland checks hyprcursor themes before XCursor, so an active HYPRCURSOR_THEME can override XCURSOR_THEME. Unset it or match the theme when using XCursor packs. Missing cursor shapes fall back to whatever theme is set in the Inherits field on the Export tab.",
+      "No — NekoCurX exports XCursor 1.0 themes, not native Hyprcursor format. Hyprland checks hyprcursor themes before XCursor, so an active HYPRCURSOR_THEME can override XCURSOR_THEME. Unset HYPRCURSOR_THEME or match the theme name and size when using XCursor packs; missing cursor shapes fall back to the Inherits field on the Export tab.",
   },
   {
     id: "hotspot-offset",
@@ -54,6 +54,36 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "extras-install-variants",
     question: "Why does the ZIP include extras/ and install.sh?",
     answer:
-      "Unmapped cursor files are converted and kept in extras/ instead of being dropped. install.sh is included because browsers cannot write directly to ~/.local/share/icons/ and unzip tools can lose POSIX symlinks. For multi-variant .zip packs containing several .inf files, NekoCurX loads the shallowest variant — extract a subfolder manually to convert a different one.",
+      "Unmapped cursor files are converted and kept in extras/ instead of being dropped, and extras/ is only created when unmapped cursors or duplicate-role overflows exist — those files are not automatically assigned to standard Linux roles. install.sh is a Bash script (#!/usr/bin/env bash) included because browsers cannot write to ~/.local/share/icons/ and unzip tools can lose Unix symlinks; it prompts before overwriting, backs up old themes to .nekocurx-backups/, uses a staging swap, and supports --force and --help. For multi-variant .zip packs with several .inf files, NekoCurX loads the shallowest variant — extract a subfolder manually to convert another.",
+  },
+  {
+    id: "ani-animation-preserved",
+    question: "Are .ani animations and frame timings preserved?",
+    answer:
+      "Yes. NekoCurX decodes RIFF/ACON animation chunks, honors optional seq frame ordering and per-step rate delays (falling back to the header jifRate or 10 jiffies if unset), converts Windows jiffies (1/60s) to rounded milliseconds with a minimum delay of 16 ms per frame, and writes each delay directly into the XCursor 1.0 binary.",
+  },
+  {
+    id: "duplicate-roles",
+    question: "What happens when two files share the same Linux cursor role?",
+    answer:
+      "Neither file is silently overwritten. The first valid cursor is written to cursors/<role>, while duplicates are saved in extras/ with a unique numeric suffix (such as _2, _3) and flagged in Pre-flight Check so you can reassign or remove them before exporting.",
+  },
+  {
+    id: "offline-usage",
+    question: "Can I use NekoCurX offline?",
+    answer:
+      "Yes, once the page finishes loading, conversion runs entirely inside your browser without contacting a server. To reopen it without an internet connection, rely on your browser cache or save the page locally — NekoCurX is a static web app without a Service Worker or PWA offline mode.",
+  },
+  {
+    id: "folder-import-browsers",
+    question: "Which browsers support folder import?",
+    answer:
+      "Folder picking and drag-and-drop rely on webkitdirectory and webkitGetAsEntry, which are supported in recent desktop versions of Chromium (Chrome, Edge, Brave), Firefox, and Safari. If folder selection is unavailable in your browser, pack the theme as a .zip archive as a universal fallback.",
+  },
+  {
+    id: "mobile-compatibility",
+    question: "Does NekoCurX work on mobile browsers?",
+    answer:
+      "Importing .zip archives or individual cursor files, previewing animations, editing hotspots, and exporting ZIPs all work in modern mobile browsers. Folder import and installing the exported XCursor theme with install.sh still need to be done on a Linux desktop.",
   },
 ];

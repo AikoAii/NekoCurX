@@ -11,53 +11,53 @@ import { COMPAT_SYMLINK_COUNT } from "@/lib/site";
 const FEATURES = [
   {
     tag: "ANI / CUR",
-    title: "Binary Parsing",
+    title: "Open Windows Cursors",
     description:
-      "Reads RIFF/ACON sequences, jiffy frame delays, BMP (32/24/8/4/1-bit), and PNG frames.",
+      "Convert animated .ani, static .cur, and .ico files with BMP and PNG frames.",
     icon: FileCode2,
     iconBg:
       "bg-[#dbeafe] text-[#1e46db] dark:bg-[#1e3a5f] dark:text-[#93c5fd]",
   },
   {
     tag: "ZIP / DIR",
-    title: "Direct Pack Import",
+    title: "Drop Packs Directly",
     description:
-      "Drop loose files, folders, or downloaded .zip packs while skipping macOS junk files.",
+      "Import folders, loose files, or .zip archives while skipping OS junk automatically.",
     icon: FileArchive,
     iconBg:
       "bg-[#fff3c4] text-[#854d0e] dark:bg-[#3b3112] dark:text-[#ffd23f]",
   },
   {
     tag: "MAPPING",
-    title: "Role & Alias Detection",
-    description: `Reads install.inf mappings and creates ${COMPAT_SYMLINK_COUNT} X11/Wayland compatibility symlinks.`,
+    title: "Auto-Map Linux Roles",
+    description: `Match install.inf names and generate ${COMPAT_SYMLINK_COUNT} compatibility symlinks.`,
     icon: GitBranch,
     iconBg:
       "bg-[#dcfce7] text-[#166534] dark:bg-[#143525] dark:text-[#86efac]",
   },
   {
     tag: "SCALING",
-    title: "Multi-Size Scaling",
+    title: "Sharp HiDPI Sizes",
     description:
-      "Builds 32, 48, and 64px sizes with Nearest, Bilinear, or Bicubic filtering.",
+      "Generate 32, 48, and 64px sizes with Nearest, Bilinear, or Bicubic scaling.",
     icon: Layers,
     iconBg:
       "bg-[#ffedd5] text-[#9a3412] dark:bg-[#3b2412] dark:text-[#fdba74]",
   },
   {
     tag: "INSPECT",
-    title: "Hotspot & CSS Preview",
+    title: "Fix Click Hotspots",
     description:
-      "Step through animation frames, click to move hotspots, and copy CSS cursor rules.",
+      "Step through frames, move hotspot pixels visually, and preview CSS cursor output.",
     icon: Crosshair,
     iconBg:
       "bg-[#e0f2fe] text-[#075985] dark:bg-[#123347] dark:text-[#7dd3fc]",
   },
   {
     tag: "EXPORT",
-    title: "Install-Ready Archive",
+    title: "Ready-to-Install ZIP",
     description:
-      "Outputs XCursor 1.0 binaries, index.theme, extras/, and an install.sh script.",
+      "Export XCursor 1.0 themes with index.theme, optional extras/, and a safe Bash install.sh.",
     icon: Package,
     iconBg:
       "bg-[#e2e8f0] text-[#2e3745] dark:bg-[#2a313e] dark:text-[#cbd5e1]",
