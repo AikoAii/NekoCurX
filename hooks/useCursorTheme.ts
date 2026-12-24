@@ -393,8 +393,8 @@ export function useCursorTheme() {
       setOptions((prev) => ({
         ...prev,
         themeName: "Shima Rin",
-        comment: "Handcrafted Pixel Art demo converted with NekoCurX",
-        author: "Handcrafted Pixel Art",
+        comment: "Shima Rin cursor theme by AikoAii",
+        author: "AikoAii",
         linuxFriendly: true,
         scaleAlgorithm: "nearest",
       }));
