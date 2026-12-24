@@ -24,6 +24,13 @@ import {
   isUnsupportedArchiveName,
   isZipFile,
 } from "@/lib/nkx/zip-extractor";
+import {
+  applyProjectSettings,
+  checkProjectSettingsFileSize,
+  parseProjectSettingsJson,
+  serializeProjectSettings,
+} from "@/lib/nkx/project-settings";
+import { safeFolderName } from "@/lib/nkx/theme-builder";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import {
   cancelActiveWorkerOperations,
@@ -66,6 +73,16 @@ export interface ImportBatchOutcome {
   loadedCount: number;
   skippedCount: number;
 }
+
+export type ImportSettingsOutcome =
+  | {
+      ok: true;
+      appliedCount: number;
+      unmatchedCount: number;
+      clampedCount: number;
+      ignoredAmbiguousCount: number;
+    }
+  | { ok: false; error: string };
 
 const DEFAULT_OPTIONS: ThemeBuildOptions = {
   themeName: "ConvertedTheme",
@@ -871,6 +888,78 @@ export function useCursorTheme() {
     setOptions((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  /**
+   * Exports theme options and cursor overrides as a versioned JSON file.
+   * Deliberately does NOT reset isDirty or builtSummary because the XCursor ZIP
+   * itself may still be unexported.
+   */
+  const handleExportSettings = useCallback((): {
+    ok: true;
+    fileName: string;
+  } => {
+    const payload = serializeProjectSettings(items, options);
+    const json = JSON.stringify(payload, null, 2) + "\n";
+    const fileName = `${safeFolderName(options.themeName)}-settings.json`;
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+    return { ok: true, fileName };
+  }, [items, options]);
+
+  /**
+   * Validates file size (<= 1 MB) before reading, parses strictly, and applies
+   * overrides atomically without discarding the current workspace on error.
+   */
+  const handleImportSettings = useCallback(
+    async (file: File): Promise<ImportSettingsOutcome> => {
+      const sizeCheck = checkProjectSettingsFileSize(file.size);
+      if (!sizeCheck.ok) {
+        return { ok: false, error: sizeCheck.error };
+      }
+
+      let rawText: string;
+      try {
+        rawText = await file.text();
+      } catch {
+        return {
+          ok: false,
+          error: "Could not read the selected settings file.",
+        };
+      }
+
+      const parsed = parseProjectSettingsJson(rawText);
+      if (!parsed.ok) {
+        return { ok: false, error: parsed.error };
+      }
+
+      const result = applyProjectSettings(items, parsed.settings);
+      setItems(result.items);
+      setOptions({
+        themeName: parsed.settings.options.themeName,
+        author: parsed.settings.options.author,
+        comment: parsed.settings.options.comment,
+        inherits: parsed.settings.options.inherits,
+        linuxFriendly: parsed.settings.options.linuxFriendly,
+        scaleAlgorithm: parsed.settings.options.scaleAlgorithm,
+      });
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+
+      return {
+        ok: true,
+        appliedCount: result.appliedCount,
+        unmatchedCount: result.unmatchedCount,
+        clampedCount: result.clampedCount,
+        ignoredAmbiguousCount: result.ignoredAmbiguousCount,
+      };
+    },
+    [items]
+  );
+
   return {
     items,
     infFileName,
@@ -904,5 +993,7 @@ export function useCursorTheme() {
     handleHotspotChange,
     handleRemoveItem,
     handleClearAll,
+    handleExportSettings,
+    handleImportSettings,
   };
 }

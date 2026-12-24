@@ -1,0 +1,371 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAX_PROJECT_SETTINGS_BYTES,
+  applyProjectSettings,
+  checkProjectSettingsFileSize,
+  parseProjectSettingsJson,
+  serializeProjectSettings,
+  type ProjectSettingsOptions,
+} from "@/lib/nkx/project-settings";
+import type { LoadedCursorItem } from "@/lib/nkx/types";
+
+function makeCursorItem(
+  overrides: Partial<LoadedCursorItem> & {
+    id: string;
+    fileName: string;
+    relativePath: string;
+    size?: number;
+    hotspotX?: number;
+    hotspotY?: number;
+  }
+): LoadedCursorItem {
+  const size = overrides.size ?? 32;
+  const hotspotX = overrides.hotspotX ?? 1;
+  const hotspotY = overrides.hotspotY ?? 2;
+  return {
+    id: overrides.id,
+    fileName: overrides.fileName,
+    relativePath: overrides.relativePath,
+    fileSize: 1024,
+    status: overrides.status ?? "parsed",
+    detectedRole: overrides.detectedRole,
+    assignedRole: overrides.assignedRole ?? "left_ptr",
+    matchSource: overrides.matchSource ?? "inf",
+    isExtra: overrides.isExtra ?? false,
+    animation: {
+      sourceFormat: "CUR",
+      numSteps: 1,
+      sizes: [
+        {
+          nominalSize: size,
+          frames: [
+            {
+              width: size,
+              height: size,
+              hotspotX,
+              hotspotY,
+              delayMs: 0,
+              rgbaPixels: new Uint8ClampedArray(size * size * 4),
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+const baseOptions: ProjectSettingsOptions = {
+  themeName: "Shima Rin",
+  author: "AikoAii",
+  comment: "Pixel art pack",
+  inherits: "Adwaita",
+  linuxFriendly: true,
+  scaleAlgorithm: "nearest",
+};
+
+describe("project-settings schema, validation, and pure apply helper", () => {
+  it("round-trips valid settings cleanly and marks changed roles as manual", () => {
+    const items = [
+      makeCursorItem({
+        id: "1",
+        fileName: "Normal.cur",
+        relativePath: "Pack/Normal.cur",
+        assignedRole: "hand2",
+        matchSource: "manual",
+        hotspotX: 7,
+        hotspotY: 9,
+      }),
+      makeCursorItem({
+        id: "2",
+        fileName: "Custom.cur",
+        relativePath: "Pack/Custom.cur",
+        assignedRole: "extras",
+        isExtra: true,
+        matchSource: "unmapped",
+        hotspotX: 3,
+        hotspotY: 4,
+      }),
+    ];
+
+    const serialized = serializeProjectSettings(items, baseOptions);
+    const json = JSON.stringify(serialized);
+    const parsed = parseProjectSettingsJson(json);
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.settings.version).toBe(1);
+    expect(parsed.settings.options).toEqual(baseOptions);
+
+    // Apply onto fresh defaults
+    const freshItems = [
+      makeCursorItem({
+        id: "1",
+        fileName: "Normal.cur",
+        relativePath: "Pack/Normal.cur",
+        assignedRole: "left_ptr",
+        matchSource: "filename",
+        hotspotX: 0,
+        hotspotY: 0,
+      }),
+      makeCursorItem({
+        id: "2",
+        fileName: "Custom.cur",
+        relativePath: "Pack/Custom.cur",
+        assignedRole: "crosshair",
+        matchSource: "filename",
+        hotspotX: 0,
+        hotspotY: 0,
+      }),
+    ];
+
+    const applied = applyProjectSettings(freshItems, parsed.settings);
+    expect(applied.appliedCount).toBe(2);
+    expect(applied.unmatchedCount).toBe(0);
+    expect(applied.clampedCount).toBe(0);
+    expect(applied.ignoredAmbiguousCount).toBe(0);
+
+    expect(applied.items[0].assignedRole).toBe("hand2");
+    expect(applied.items[0].matchSource).toBe("manual");
+    expect(applied.items[0].animation!.sizes[0].frames[0].hotspotX).toBe(7);
+    expect(applied.items[0].animation!.sizes[0].frames[0].hotspotY).toBe(9);
+
+    expect(applied.items[1].assignedRole).toBe("extras");
+    expect(applied.items[1].isExtra).toBe(true);
+    expect(applied.items[1].matchSource).toBe("manual");
+
+    // Ensure input items were not mutated
+    expect(freshItems[0].assignedRole).toBe("left_ptr");
+    expect(freshItems[0].animation!.sizes[0].frames[0].hotspotX).toBe(0);
+  });
+
+  it("rejects oversized files (> 1 MB) before parsing", () => {
+    expect(checkProjectSettingsFileSize(MAX_PROJECT_SETTINGS_BYTES).ok).toBe(
+      true
+    );
+    const tooBig = checkProjectSettingsFileSize(MAX_PROJECT_SETTINGS_BYTES + 1);
+    expect(tooBig.ok).toBe(false);
+    if (!tooBig.ok) {
+      expect(tooBig.error).toMatch(/1 MB/i);
+    }
+
+    const hugeRaw = " ".repeat(MAX_PROJECT_SETTINGS_BYTES + 10);
+    expect(parseProjectSettingsJson(hugeRaw).ok).toBe(false);
+  });
+
+  it("rejects malformed JSON, non-object roots, and wrong versions", () => {
+    expect(parseProjectSettingsJson("{not valid").ok).toBe(false);
+    expect(parseProjectSettingsJson("[]").ok).toBe(false);
+    expect(parseProjectSettingsJson("null").ok).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({ version: 2, options: baseOptions, overrides: {} })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({ version: "1", options: baseOptions, overrides: {} })
+      ).ok
+    ).toBe(false);
+  });
+
+  it("rejects unknown fields and prototype-pollution keys at every level", () => {
+    // Unknown root field
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: baseOptions,
+          overrides: {},
+          extra: true,
+        })
+      ).ok
+    ).toBe(false);
+
+    // Unknown options field
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: { ...baseOptions, hack: 1 },
+          overrides: {},
+        })
+      ).ok
+    ).toBe(false);
+
+    // Unknown override field
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: baseOptions,
+          overrides: {
+            "Normal.cur": { assignedRole: "left_ptr", badField: 1 },
+          },
+        })
+      ).ok
+    ).toBe(false);
+
+    // Dangerous keys (__proto__, constructor, prototype)
+    expect(
+      parseProjectSettingsJson(
+        `{"version":1,"options":${JSON.stringify(baseOptions)},"overrides":{"__proto__":{"isExtra":true}}}`
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: baseOptions,
+          overrides: { constructor: { isExtra: true } },
+        })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: baseOptions,
+          overrides: {
+            "Normal.cur": { hotspotOverrides: { prototype: { x: 1, y: 1 } } },
+          },
+        })
+      ).ok
+    ).toBe(false);
+  });
+
+  it("rejects invalid roles, invalid scaleAlgorithm, inconsistent role/isExtra, and invalid coordinates", () => {
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: { ...baseOptions, scaleAlgorithm: "lanczos" },
+          overrides: {},
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: baseOptions,
+          overrides: { "Normal.cur": { assignedRole: "not_a_role" } },
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 1,
+          options: baseOptions,
+          overrides: {
+            "Normal.cur": { assignedRole: "left_ptr", isExtra: true },
+          },
+        })
+      ).ok
+    ).toBe(false);
+
+    // Negative / out-of-range coordinates
+    for (const badHotspot of [
+      { x: -1, y: 0 },
+      { x: 0, y: -5 },
+      { x: 99999, y: 0 },
+      { x: "3", y: 4 },
+      { x: null, y: 0 },
+    ]) {
+      expect(
+        parseProjectSettingsJson(
+          JSON.stringify({
+            version: 1,
+            options: baseOptions,
+            overrides: {
+              "Normal.cur": {
+                hotspotOverrides: { "32": badHotspot },
+              },
+            },
+          })
+        ).ok
+      ).toBe(false);
+    }
+
+    // Raw text with NaN / Infinity is rejected by JSON.parse
+    expect(
+      parseProjectSettingsJson(
+        `{"version":1,"options":${JSON.stringify(baseOptions)},"overrides":{"Normal.cur":{"hotspotOverrides":{"32":{"x":NaN,"y":0}}}}}`
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        `{"version":1,"options":${JSON.stringify(baseOptions)},"overrides":{"Normal.cur":{"hotspotOverrides":{"32":{"x":Infinity,"y":0}}}}}`
+      ).ok
+    ).toBe(false);
+  });
+
+  it("clamps oversized hotspots, prefers exact relativePath, handles unique vs ambiguous filename fallbacks, and reports unmatched entries", () => {
+    const items = [
+      makeCursorItem({
+        id: "1",
+        fileName: "Unique.cur",
+        relativePath: "NewFolder/Unique.cur",
+        size: 32,
+      }),
+      makeCursorItem({
+        id: "2",
+        fileName: "Dup.cur",
+        relativePath: "A/Dup.cur",
+        size: 32,
+        assignedRole: "left_ptr",
+      }),
+      makeCursorItem({
+        id: "3",
+        fileName: "Dup.cur",
+        relativePath: "B/Dup.cur",
+        size: 32,
+        assignedRole: "watch",
+      }),
+    ];
+
+    const settings = {
+      version: 1 as const,
+      options: baseOptions,
+      overrides: {
+        // Should fall back to unique basename even though folder changed
+        "OldFolder/Unique.cur": {
+          assignedRole: "hand2",
+          isExtra: false,
+          hotspotOverrides: { "32": { x: 99, y: 12 } },
+        },
+        // Exact relativePath on A/Dup.cur should apply even though Dup.cur appears twice
+        "A/Dup.cur": {
+          assignedRole: "crosshair",
+          isExtra: false,
+        },
+        // Ambiguous basename fallback should be skipped safely
+        "OtherFolder/Dup.cur": {
+          assignedRole: "xterm",
+          isExtra: false,
+        },
+        // Unmatched entry
+        "Ghost.cur": {
+          assignedRole: "pencil",
+          isExtra: false,
+        },
+      },
+    };
+
+    const result = applyProjectSettings(items, settings);
+    expect(result.appliedCount).toBe(2);
+    expect(result.clampedCount).toBe(1);
+    expect(result.ignoredAmbiguousCount).toBe(1);
+    expect(result.unmatchedCount).toBe(1);
+
+    expect(result.items[0].assignedRole).toBe("hand2");
+    expect(result.items[0].animation!.sizes[0].frames[0].hotspotX).toBe(31);
+    expect(result.items[0].animation!.sizes[0].frames[0].hotspotY).toBe(12);
+
+    expect(result.items[1].assignedRole).toBe("crosshair");
+    expect(result.items[2].assignedRole).toBe("watch");
+  });
+});

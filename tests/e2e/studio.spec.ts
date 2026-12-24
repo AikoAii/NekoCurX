@@ -813,4 +813,92 @@ test("Phase C performance & contrast: list thumbnails stay static on frame 0 whi
   await expect(inspectorCanvas).toHaveAttribute("data-playing", "false");
 });
 
+test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Settings restores role/hotspot/metadata, and invalid JSON is rejected without wiping workspace", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // 1. Load Shima Rin demo and customize role, hotspot, and metadata
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+
+  await page.getByText("Normal.ani").first().click();
+  await page
+    .getByLabel("Linux XCursor role for Normal.ani")
+    .selectOption("hand2");
+  await page.getByRole("button", { name: /^Edit$/i }).click();
+  await page.getByLabel("Hotspot X").fill("14");
+  await page.getByLabel("Hotspot Y").fill("19");
+
+  await page.locator("#tab-export").click();
+  await page.locator("#nkx-theme-name").fill("SavedRin");
+  await page.locator("#nkx-author").fill("AikoTester");
+  await page.locator("#nkx-inherits").fill("Breeze");
+  await page.getByRole("button", { name: /^Bicubic$/i }).click();
+
+  // 2. Save Settings JSON
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^Save Settings$/i }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("SavedRin-settings.json");
+
+  const savedPath = await download.path();
+  expect(savedPath).toBeTruthy();
+  const savedJson = fs.readFileSync(savedPath!, "utf8");
+  const parsedJson = JSON.parse(savedJson);
+  expect(parsedJson.version).toBe(1);
+  expect(parsedJson.options.themeName).toBe("SavedRin");
+  expect(parsedJson.options.scaleAlgorithm).toBe("bicubic");
+
+  // 3. Reset by clearing (confirm dialog) and reloading fresh Demo Theme
+  await page.getByRole("button", { name: /^Back$/i }).click();
+  await page.getByRole("button", { name: /Clear workspace/i }).click();
+  await expect(page.locator("#converter")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.locator("#tab-export").click();
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("Shima Rin");
+
+  // 4. Load Settings JSON and verify metadata, role, and hotspot restored
+  const settingsInput = page.getByLabel("Import project settings JSON");
+  await settingsInput.setInputFiles({
+    name: "SavedRin-settings.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(savedJson, "utf8"),
+  });
+  await expect(
+    page.locator("#panel-export").getByText(/Settings loaded \(15 applied\)\./i)
+  ).toBeVisible();
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("SavedRin");
+  await expect(page.locator("#nkx-author")).toHaveValue("AikoTester");
+  await expect(page.locator("#nkx-inherits")).toHaveValue("Breeze");
+  await expect(
+    page.getByRole("button", { name: /^Bicubic$/i })
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByLabel("Linux XCursor role for Normal.ani")
+  ).toHaveValue("hand2");
+
+  await page.locator("#tab-inspect").click();
+  await page.getByText("Normal.ani").first().click();
+  await expect(page.getByTestId("inspector-coords")).toContainText(
+    "hot (14, 19)"
+  );
+
+  // 5. Uploading invalid settings JSON must show error and preserve workspace
+  await page.locator("#tab-export").click();
+  await settingsInput.setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"version":99,"unknown":true}', "utf8"),
+  });
+  await expect(
+    page.locator("#panel-export").getByRole("alert")
+  ).toContainText(/unknown field|version/i);
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("SavedRin");
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+});
+
 

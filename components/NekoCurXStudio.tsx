@@ -691,6 +691,8 @@ export default function NekoCurXStudio() {
                             onOptionsChange={theme.updateOptions}
                             builtSummary={theme.builtSummary}
                             onBuilt={theme.setBuiltSummary}
+                            onExportSettings={theme.handleExportSettings}
+                            onImportSettings={theme.handleImportSettings}
                             onNotify={showToast}
                           />
                         </motion.div>

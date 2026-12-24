@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
   Download,
   FileCode2,
   Loader2,
+  Save,
   Terminal,
+  Upload,
 } from "lucide-react";
 import type {
   BuiltThemeSummary,
@@ -15,6 +17,7 @@ import type {
   ScaleAlgorithm,
   ThemeBuildOptions,
 } from "@/lib/nkx/types";
+import type { ImportSettingsOutcome } from "@/hooks/useCursorTheme";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
 import { safeFolderName } from "@/lib/nkx/theme-builder";
 import { XCURSOR_FORMAT_NOTE } from "@/lib/install-guides";
@@ -30,6 +33,8 @@ interface ExportPanelProps {
   onOptionsChange: (patch: Partial<ThemeBuildOptions>) => void;
   builtSummary: BuiltThemeSummary | null;
   onBuilt: (summary: BuiltThemeSummary | null) => void;
+  onExportSettings?: () => { ok: true; fileName: string };
+  onImportSettings?: (file: File) => Promise<ImportSettingsOutcome>;
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
@@ -51,6 +56,8 @@ export default function ExportPanel({
   onOptionsChange,
   builtSummary,
   onBuilt,
+  onExportSettings,
+  onImportSettings,
   onNotify,
 }: ExportPanelProps) {
   const [isBuilding, setIsBuilding] = useState(false);
@@ -58,8 +65,13 @@ export default function ExportPanel({
     null
   );
   const [buildError, setBuildError] = useState<string | null>(null);
+  const [settingsFeedback, setSettingsFeedback] = useState<{
+    tone: "ok" | "error";
+    message: string;
+  } | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>("index");
   const [copied, setCopied] = useState(false);
+  const settingsInputRef = useRef<HTMLInputElement | null>(null);
 
   const validItems = items.filter((i) => i.status === "parsed" && i.animation);
   const activeAlgorithm: ScaleAlgorithm = options.scaleAlgorithm ?? "bilinear";
@@ -129,6 +141,42 @@ export default function ExportPanel({
     } catch {
       // Clipboard may be blocked
     }
+  };
+
+  const handleSaveSettingsClick = () => {
+    if (!onExportSettings) return;
+    const res = onExportSettings();
+    const msg = `Saved ${res.fileName}`;
+    setSettingsFeedback({ tone: "ok", message: msg });
+    onNotify?.(msg, "success");
+  };
+
+  const handleSettingsFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onImportSettings) return;
+
+    const result = await onImportSettings(file);
+    if (!result.ok) {
+      setSettingsFeedback({ tone: "error", message: result.error });
+      return;
+    }
+
+    const details: string[] = [`${result.appliedCount} applied`];
+    if (result.unmatchedCount > 0) {
+      details.push(`${result.unmatchedCount} unmatched`);
+    }
+    if (result.clampedCount > 0) {
+      details.push(`${result.clampedCount} clamped`);
+    }
+    if (result.ignoredAmbiguousCount > 0) {
+      details.push(`${result.ignoredAmbiguousCount} ambiguous skipped`);
+    }
+    const msg = `Settings loaded (${details.join(", ")}).`;
+    setSettingsFeedback({ tone: "ok", message: msg });
+    onNotify?.(msg, "info");
   };
 
   return (
@@ -357,6 +405,61 @@ export default function ExportPanel({
         <p className="text-center text-[11.5px] text-[var(--ink-secondary)]">
           {XCURSOR_FORMAT_NOTE}
         </p>
+
+        {(onExportSettings || onImportSettings) && (
+          <div
+            className="space-y-2 border-t-[1.5px] pt-3"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <input
+              ref={settingsInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              aria-label="Import project settings JSON"
+              onChange={handleSettingsFileChange}
+            />
+            <div className="grid grid-cols-2 gap-2.5 pb-1 pr-1">
+              <button
+                type="button"
+                onClick={handleSaveSettingsClick}
+                disabled={!onExportSettings}
+                className="neo-btn-sm inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => settingsInputRef.current?.click()}
+                disabled={!onImportSettings}
+                className="neo-btn-sm inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Load Settings
+              </button>
+            </div>
+            {settingsFeedback && (
+              <p
+                role={settingsFeedback.tone === "error" ? "alert" : "status"}
+                className={cn(
+                  "rounded-md border-[1.5px] px-3 py-2 text-xs leading-snug font-medium",
+                  settingsFeedback.tone === "error"
+                    ? "bg-[var(--accent-warn)] text-[var(--accent-danger)]"
+                    : "bg-[var(--bg-subtle)] text-[var(--ink-primary)]"
+                )}
+                style={{
+                  borderColor:
+                    settingsFeedback.tone === "error"
+                      ? "var(--accent-danger)"
+                      : "var(--border-hairline)",
+                }}
+              >
+                {settingsFeedback.message}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Post-Export Success Banner + File Preview */}
