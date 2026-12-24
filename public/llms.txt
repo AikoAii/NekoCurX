@@ -1,0 +1,49 @@
+# NekoCurX
+
+> Convert Windows cursor themes (`.ani`, `.cur`, `.ico`) into Linux **XCursor 1.0** themes directly in the browser — 100% client-side with zero uploads.
+
+- **Live App:** https://nekocurx.vercel.app
+- **Source Code:** https://github.com/aikoaii/nekocurx
+- **License:** MIT
+- **Author:** AikoAii (https://github.com/aikoaii)
+
+## Purpose
+
+NekoCurX is a browser-based converter and inspector migrated from the original C++20 `libXcursor` CLI utility. It turns Windows animated and static cursor packs into ready-to-install Linux cursor themes compatible with **X11**, **Wayland**, and **Hyprland**.
+
+## Key Features
+
+- **Binary Parsing:** Decodes Windows `.ani` (RIFF/ACON) animation sequences, jiffy frame delays, `.cur`/`.ico` containers, 32/24/8/4/1-bit BMP frames (including top-down/bottom-up and legacy AND-mask fallback), and embedded PNG frames.
+- **Automatic Role Detection:** Parses `install.inf` (`[Strings]` / `[Strings.*]`, UTF-8, UTF-16LE/BE, or Windows-1252 with `%key%` substitution) and applies Windows filename alias heuristics from `compat_aliases.json`.
+- **High-DPI Normalization:** Generates missing `32px`, `48px`, and `64px` sizes using premultiplied-alpha **Bilinear**, **Nearest**, or **Bicubic** scaling with clamped outputs and zeroed RGB at `alpha === 0`.
+- **Click-to-Set Hotspot Editor:** Live animated inspector with backdrop toggle, pixel grid, crosshair reticle, click-to-place hotspot editing, and proportional coordinate updates.
+- **Live CSS Cursor Playground:** Tests the active cursor frame directly inside the page using a safe PNG `data:` URL (`<= 128px`).
+- **Pre-flight Check:** Validates mapped roles, missing standard cursors, unmapped extras, and hotspot bounds prior to packaging.
+- **Web Worker Pipeline:** Offloads batch decoding and `.zip` / XCursor encoding off the main thread with progress feedback and an automatic main-thread fallback.
+- **Built-in Demo Theme:** Loads synthetic binary `.cur`/`.ani` cursors and `install.inf` so users can try the entire workflow without local files.
+
+## Input & Output Formats
+
+- **Inputs:** Windows `.ani`, `.cur`, `.ico` cursor files, optional `install.inf`, and full theme folders (drag-and-drop or file picker).
+- **Outputs:** Downloadable `.zip` archive containing:
+  - `cursors/` — XCursor 1.0 premultiplied ARGB32 binaries and compatibility symlinks
+  - `extras/` — unmapped cursor binaries preserved for manual use
+  - `index.theme` — freedesktop cursor theme metadata
+  - `metadata.json` — export summary
+  - `install.sh` — idempotent POSIX installer targeting `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/`
+
+## Privacy
+
+NekoCurX processes every file locally inside the user's browser using client-side TypeScript and Web Workers. No cursor files, folders, or theme metadata are uploaded to any server.
+
+## Compatibility
+
+Generated themes target Linux desktop environments and compositors supporting XCursor 1.0, including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **GNOME** (`gsettings`), **KDE Plasma**, and **nwg-look**.
+
+## Tech Stack
+
+- Next.js 15 (App Router, static export `output: "export"`)
+- TypeScript & Tailwind CSS v4
+- Web Workers (`workers/nkx.worker.ts`)
+- Pure TypeScript binary parsers, premultiplied-alpha scaler, XCursor 1.0 encoder, and ZIP writer
+- Vitest (unit & integration) and Playwright (end-to-end)
