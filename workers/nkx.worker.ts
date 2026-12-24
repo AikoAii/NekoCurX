@@ -8,6 +8,7 @@ import type { LoadedCursorItem } from "@/lib/nkx/types";
 import type { WorkerRequest, WorkerResponse } from "@/lib/nkx/protocol";
 
 const ctx: DedicatedWorkerGlobalScope = self as unknown as DedicatedWorkerGlobalScope;
+const cancelledIds = new Set<number>();
 
 function post(message: WorkerResponse): void {
   ctx.postMessage(message);
@@ -16,6 +17,11 @@ function post(message: WorkerResponse): void {
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const req = event.data;
 
+  if (req.type === "cancel") {
+    cancelledIds.add(req.targetId);
+    return;
+  }
+
   try {
     if (req.type === "decodeBatch") {
       const infMap = req.infEntries ? new Map(req.infEntries) : null;
@@ -23,6 +29,16 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       const parsedItems: LoadedCursorItem[] = [];
 
       for (let i = 0; i < total; i++) {
+        if (cancelledIds.has(req.id)) {
+          cancelledIds.delete(req.id);
+          post({
+            id: req.id,
+            type: "error",
+            code: "ABORTED",
+            message: "Import cancelled",
+          });
+          return;
+        }
         const entry = req.entries[i];
         post({
           id: req.id,

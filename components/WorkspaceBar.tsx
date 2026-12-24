@@ -5,6 +5,7 @@ import {
   Files,
   FolderArchive,
   FolderOpen,
+  RotateCcw,
   Sparkles,
 } from "lucide-react";
 
@@ -19,6 +20,8 @@ interface WorkspaceBarProps {
     extras: number;
     errors: number;
   };
+  hasSavedWorkspace?: boolean;
+  onRestoreWorkspace?: () => void;
   onBackHome: () => void;
 }
 
@@ -26,6 +29,8 @@ export default function WorkspaceBar({
   themeName,
   inputSource,
   counts,
+  hasSavedWorkspace = false,
+  onRestoreWorkspace,
   onBackHome,
 }: WorkspaceBarProps) {
   const SourceIcon =
@@ -39,7 +44,7 @@ export default function WorkspaceBar({
 
   return (
     <div className="neo-panel mb-4 flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4">
-      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onBackHome}
@@ -48,6 +53,17 @@ export default function WorkspaceBar({
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
         </button>
+
+        {hasSavedWorkspace && onRestoreWorkspace && (
+          <button
+            type="button"
+            onClick={onRestoreWorkspace}
+            className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[var(--accent-note)] px-2.5 text-xs font-semibold text-[#111318] hover:bg-[var(--accent-note-hover)]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Return to your workspace
+          </button>
+        )}
 
         <span
           className="hidden h-4 w-[1.5px] shrink-0 sm:block"
@@ -94,8 +110,8 @@ export default function WorkspaceBar({
         {counts.errors > 0 && (
           <>
             <span aria-hidden="true">·</span>
-            <span className="font-semibold text-[var(--accent-danger)]">
-              {counts.errors} err
+            <span className="font-semibold text-[var(--accent-warn-ink)]">
+              {counts.errors} skip
             </span>
           </>
         )}

@@ -11,6 +11,8 @@ interface PreflightReportPanelProps {
 export default function PreflightReportPanel({
   report,
 }: PreflightReportPanelProps) {
+  const isPartial = report.failedCount > 0 && report.validCount > 0;
+
   return (
     <div
       className="border-t-[1.5px] pt-4"
@@ -25,11 +27,28 @@ export default function PreflightReportPanel({
           ) : (
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
           )}
-          Pre-flight Check
+          <span>Pre-flight Check</span>
+          {isPartial && (
+            <span
+              className="rounded border-[1.5px] bg-[var(--accent-warn)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent-warn-ink)]"
+              style={{ borderColor: "var(--border-color)" }}
+            >
+              Partial export
+            </span>
+          )}
         </div>
         <div className="font-mono text-[12px] font-medium text-[var(--ink-secondary)] tabular-nums">
-          {report.mappedCount} mapped · {report.extraCount} extras · ~
-          {report.estimatedSymlinks} links
+          {isPartial ? (
+            <>
+              {report.validCount} valid · {report.failedCount} skipped · ~
+              {report.estimatedSymlinks} links
+            </>
+          ) : (
+            <>
+              {report.mappedCount} mapped · {report.extraCount} extras · ~
+              {report.estimatedSymlinks} links
+            </>
+          )}
         </div>
       </div>
 

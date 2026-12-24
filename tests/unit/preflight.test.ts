@@ -48,7 +48,70 @@ describe("runPreflightCheck", () => {
     const report = runPreflightCheck([], baseOptions);
     expect(report.ready).toBe(false);
     expect(report.errorCount).toBe(1);
+    expect(report.validCount).toBe(0);
+    expect(report.failedCount).toBe(0);
     expect(report.issues[0].code).toBe("NO_VALID_CURSORS");
+  });
+
+  it("treats all-failed files as fatal NO_VALID_CURSORS error", () => {
+    const report = runPreflightCheck(
+      [
+        {
+          id: "err-1",
+          fileName: "broken.ani",
+          relativePath: "broken.ani",
+          fileSize: 12,
+          status: "error",
+          errorMessage: "Corrupt RIFF header",
+          assignedRole: "extras",
+          matchSource: "unmapped",
+          isExtra: true,
+        },
+      ],
+      baseOptions
+    );
+
+    expect(report.ready).toBe(false);
+    expect(report.errorCount).toBe(1);
+    expect(report.warningCount).toBe(0);
+    expect(report.validCount).toBe(0);
+    expect(report.failedCount).toBe(1);
+    expect(report.issues[0].code).toBe("NO_VALID_CURSORS");
+    expect(report.issues[0].severity).toBe("error");
+    expect(report.issues[0].files).toEqual(["broken.ani"]);
+  });
+
+  it("classifies mixed valid + failed files as PARTIAL_PARSE_ERRORS warning", () => {
+    const report = runPreflightCheck(
+      [
+        makeItem({ id: "ok-1", fileName: "normal.cur", assignedRole: "left_ptr" }),
+        {
+          id: "err-1",
+          fileName: "broken.cur",
+          relativePath: "broken.cur",
+          fileSize: 8,
+          status: "error",
+          errorMessage: "Invalid CUR header",
+          assignedRole: "extras",
+          matchSource: "unmapped",
+          isExtra: true,
+        },
+      ],
+      baseOptions
+    );
+
+    expect(report.ready).toBe(true);
+    expect(report.errorCount).toBe(0);
+    expect(report.validCount).toBe(1);
+    expect(report.failedCount).toBe(1);
+    expect(report.warningCount).toBeGreaterThanOrEqual(1);
+
+    const partialIssue = report.issues.find((i) => i.code === "PARTIAL_PARSE_ERRORS");
+    expect(partialIssue).toBeDefined();
+    expect(partialIssue?.severity).toBe("warning");
+    expect(partialIssue?.message).toContain("1 file failed to decode");
+    expect(partialIssue?.message).toContain("1 valid cursor");
+    expect(partialIssue?.files).toEqual(["broken.cur"]);
   });
 
   it("reports duplicate roles, oversized frames, out-of-bounds hotspots, and missing core roles", () => {
@@ -83,6 +146,8 @@ describe("runPreflightCheck", () => {
 
     const report = runPreflightCheck(items, baseOptions);
     expect(report.ready).toBe(true);
+    expect(report.validCount).toBe(3);
+    expect(report.failedCount).toBe(0);
     expect(report.duplicateRoles).toEqual(["hand2"]);
     expect(report.missingCoreRoles).toContain("left_ptr");
     expect(report.extraCount).toBe(1);

@@ -318,24 +318,39 @@ export default function ExportPanel({
       )}
 
       {/* Primary Export CTA */}
-      <button
-        type="button"
-        onClick={handleBuildAndDownload}
-        disabled={validItems.length === 0 || isBuilding}
-        className="neo-btn inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
-      >
-        {isBuilding ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {buildProgress?.label ?? "Encoding XCursor Theme..."}
-          </>
-        ) : (
-          <>
-            <Download className="h-4 w-4" />
-            Build &amp; Download Theme (.zip)
-          </>
+      <div className="space-y-2">
+        {preflight.failedCount > 0 && preflight.validCount > 0 && (
+          <p className="text-center text-xs font-medium text-[var(--accent-warn-ink)]">
+            {preflight.failedCount} unreadable file
+            {preflight.failedCount === 1 ? "" : "s"} will be skipped. Export
+            includes {preflight.validCount} valid cursor
+            {preflight.validCount === 1 ? "" : "s"}.
+          </p>
         )}
-      </button>
+        <button
+          type="button"
+          onClick={handleBuildAndDownload}
+          disabled={validItems.length === 0 || isBuilding}
+          className="neo-btn inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
+        >
+          {isBuilding ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {buildProgress?.label ?? "Encoding XCursor Theme..."}
+            </>
+          ) : preflight.failedCount > 0 && preflight.validCount > 0 ? (
+            <>
+              <Download className="h-4 w-4" />
+              Build &amp; Download Valid ({validItems.length})
+            </>
+          ) : (
+            <>
+              <Download className="h-4 w-4" />
+              Build &amp; Download Theme (.zip)
+            </>
+          )}
+        </button>
+      </div>
 
       {/* Post-Export Success Banner + File Preview */}
       {builtSummary && (

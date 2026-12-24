@@ -375,3 +375,205 @@ work="Busy.ani"
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+test("ConfirmDialog & Demo snapshot: unedited Demo skips dialog, edited Demo & unexported workspace prompt, Return to your workspace restores snapshot without dialog", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curBytes = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 22, 119, 255, 255), 32, 32, {
+      hotspotX: 3,
+      hotspotY: 3,
+    })
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // 1. Unedited Demo Theme should NOT trigger ConfirmDialog when leaving
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.getByText("Shima Rin").first()).toBeVisible();
+  await page.getByRole("button", { name: /^Back$/i }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#converter")).toBeVisible();
+
+  // 2. Edited Demo Theme MUST trigger ConfirmDialog on Clear/Back
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.getByText("Normal.ani").first()).toBeVisible();
+  await page
+    .getByLabel("Linux XCursor role for Normal.ani")
+    .selectOption("hand2");
+  await page.locator("header").getByRole("button", { name: /Clear/i }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/Discard unexported workspace/i);
+
+  // Escape dismisses safely and keeps workspace intact
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Normal.ani").first()).toBeVisible();
+
+  // Confirm clears workspace
+  await page.getByRole("button", { name: /^Back$/i }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: /Clear workspace/i }).click();
+  await expect(page.locator("#converter")).toBeVisible();
+
+  // 3. User workspace -> Demo Theme snapshot -> Return to your workspace (no confirm dialog)
+  const fileInput = page.locator('input[type="file"][accept*=".zip"]');
+  await fileInput.setInputFiles({
+    name: "MyPointer.cur",
+    mimeType: "application/octet-stream",
+    buffer: curBytes,
+  });
+  await expect(page.getByText("MyPointer.cur").first()).toBeVisible();
+
+  // Open Demo Theme while user workspace is active
+  await page.locator("header").getByRole("button", { name: /Demo Theme/i }).click();
+  await expect(page.getByText("Shima Rin").first()).toBeVisible();
+  const returnBtn = page.getByRole("button", {
+    name: /Return to your workspace/i,
+  });
+  await expect(returnBtn).toBeVisible();
+
+  // Leaving while saved user workspace is unexported MUST warn
+  await page.getByRole("button", { name: /^Back$/i }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText(/saved workspace/i);
+  await page.getByRole("button", { name: /Keep editing/i }).click();
+
+  // Clicking "Return to your workspace" restores immediately WITHOUT confirmation dialog
+  await returnBtn.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("MyPointer.cur").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Return to your workspace/i })
+  ).toHaveCount(0);
+});
+
+test("CursorListPane keyboard navigation: sibling interactive DOM, ArrowDown/Home/End/Enter move selection cleanly without hijacking select", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+
+  // Verify no nested interactive elements inside select buttons
+  const nestedCount = await page.evaluate(() => {
+    const btns = Array.from(
+      document.querySelectorAll('button[data-cursor-select="true"]')
+    );
+    return btns.filter(
+      (b) => b.querySelector("select, button, a, input") !== null
+    ).length;
+  });
+  expect(nestedCount).toBe(0);
+
+  // Tab to first select button and navigate with ArrowDown, End, Home
+  const selectButtons = page.locator('button[data-cursor-select="true"]');
+  await selectButtons.first().focus();
+  await expect(selectButtons.first()).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(selectButtons.nth(1)).toBeFocused();
+  await expect(selectButtons.nth(1)).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("End");
+  await expect(selectButtons.nth(14)).toBeFocused();
+  await expect(selectButtons.nth(14)).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("Home");
+  await expect(selectButtons.nth(0)).toBeFocused();
+  await expect(selectButtons.nth(0)).toHaveAttribute("aria-current", "true");
+
+  // Pressing Enter on the focused button activates it without crashing
+  await page.keyboard.press("Enter");
+  await expect(selectButtons.nth(0)).toHaveAttribute("aria-current", "true");
+
+  // Focusing the role <select> and pressing ArrowDown must NOT change selected row
+  const firstRowSelect = page
+    .locator('[data-cursor-row="true"]')
+    .first()
+    .locator("select");
+  await firstRowSelect.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(selectButtons.nth(0)).toHaveAttribute("aria-current", "true");
+});
+
+test("Cancel Import aborts an in-flight demo fetch cleanly without loading stale cursors", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  let requestFailed = false;
+  page.on("requestfailed", (req) => {
+    if (req.url().includes("/demo/demo-theme.zip")) {
+      requestFailed = true;
+    }
+  });
+
+  await page.route("**/demo/demo-theme.zip", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      await route.abort("aborted");
+    } catch {
+      // Request may already be cancelled/closed by the browser
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+
+  const cancelBtn = page.getByRole("button", { name: /^Cancel$/i });
+  await expect(cancelBtn).toBeVisible();
+  await cancelBtn.click();
+
+  await expect(page.getByText(/Import cancelled/i)).toBeVisible();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(0);
+  await expect(page.locator("#converter")).toBeVisible();
+  await expect.poll(() => requestFailed, { timeout: 3000 }).toBe(true);
+});
+
+test("Partial parse errors display warning 'partial' badge, valid/skipped counts, and enable valid export", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const validCur = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32)
+  );
+  const corruptCur = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x00, 0x01]);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  const fileInput = page.locator('input[type="file"][accept*=".zip"]');
+  await fileInput.setInputFiles([
+    {
+      name: "Normal.cur",
+      mimeType: "application/octet-stream",
+      buffer: validCur,
+    },
+    {
+      name: "Broken.cur",
+      mimeType: "application/octet-stream",
+      buffer: corruptCur,
+    },
+  ]);
+
+  await expect(page.getByText("Normal.cur").first()).toBeVisible();
+  await expect(page.getByText("Broken.cur").first()).toBeVisible();
+
+  // Export tab badge should read "partial" (warning, not fatal error)
+  const exportTab = page.locator("#tab-export");
+  await expect(exportTab).toContainText("partial");
+  await exportTab.click();
+
+  await expect(page.getByText("Partial export")).toBeVisible();
+  await expect(page.getByText(/1 valid · 1 skipped/i)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Build & Download Valid \(1\)/i })
+  ).toBeEnabled();
+});
+

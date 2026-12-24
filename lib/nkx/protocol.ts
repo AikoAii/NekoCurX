@@ -11,7 +11,7 @@ export interface RawCursorEntry {
 }
 
 export interface PipelineProgress {
-  phase: "decode" | "encode" | "zip";
+  phase: "read" | "decode" | "encode" | "zip";
   current: number;
   total: number;
   label: string;
@@ -29,6 +29,11 @@ export type WorkerRequest =
       type: "buildArchive";
       items: LoadedCursorItem[];
       options: ThemeBuildOptions;
+    }
+  | {
+      id: number;
+      type: "cancel";
+      targetId: number;
     };
 
 export type WorkerResponse =

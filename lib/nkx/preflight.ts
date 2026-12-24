@@ -27,6 +27,8 @@ export interface PreflightReport {
   ready: boolean;
   errorCount: number;
   warningCount: number;
+  validCount: number;
+  failedCount: number;
   mappedCount: number;
   extraCount: number;
   estimatedSymlinks: number;
@@ -46,11 +48,11 @@ export function runPreflightCheck(
   const validItems = items.filter((i) => i.status === "parsed" && i.animation);
   const failedItems = items.filter((i) => i.status === "error");
 
-  if (failedItems.length > 0) {
+  if (failedItems.length > 0 && validItems.length > 0) {
     issues.push({
-      severity: "error",
-      code: "PARSE_ERRORS",
-      message: `${failedItems.length} file${failedItems.length === 1 ? "" : "s"} failed to decode and will be skipped.`,
+      severity: "warning",
+      code: "PARTIAL_PARSE_ERRORS",
+      message: `${failedItems.length} file${failedItems.length === 1 ? "" : "s"} failed to decode and will be skipped. Export will include the ${validItems.length} valid cursor${validItems.length === 1 ? "" : "s"}.`,
       files: failedItems.map((i) => i.fileName),
     });
   }
@@ -59,7 +61,14 @@ export function runPreflightCheck(
     issues.push({
       severity: "error",
       code: "NO_VALID_CURSORS",
-      message: "No valid cursor files are loaded for export.",
+      message:
+        failedItems.length > 0
+          ? `No valid cursor files are loaded for export (${failedItems.length} file${failedItems.length === 1 ? "" : "s"} failed to decode).`
+          : "No valid cursor files are loaded for export.",
+      files:
+        failedItems.length > 0
+          ? failedItems.map((i) => i.fileName)
+          : undefined,
     });
   }
 
@@ -185,6 +194,8 @@ export function runPreflightCheck(
     ready: validItems.length > 0 && !issues.some((i) => i.code === "NO_VALID_CURSORS"),
     errorCount,
     warningCount,
+    validCount: validItems.length,
+    failedCount: failedItems.length,
     mappedCount: roleToFiles.size,
     extraCount,
     estimatedSymlinks,

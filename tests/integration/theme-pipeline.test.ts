@@ -1,3 +1,7 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,6 +14,46 @@ import { buildThemeArchive, safeFolderName } from "@/lib/nkx/theme-builder";
 import { inspectXcursorHeader } from "@/lib/nkx/xcursor-writer";
 import type { LoadedCursorItem } from "@/lib/nkx/types";
 import { buildAni, buildBmp32Cur, createSolidRgba } from "../helpers/fixtures";
+
+const hasBash = (() => {
+  try {
+    execFileSync("bash", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+async function extractSummaryToDir(
+  zipBlob: Blob,
+  destDir: string
+): Promise<string> {
+  const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
+  let rootName = "";
+  for (const [entryPath, entry] of Object.entries(zip.files)) {
+    const slash = entryPath.indexOf("/");
+    if (!rootName && slash > 0) rootName = entryPath.slice(0, slash);
+    const fullPath = path.join(destDir, entryPath);
+    if (entry.dir) {
+      fs.mkdirSync(fullPath, { recursive: true });
+      continue;
+    }
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    const mode = Number(entry.unixPermissions ?? 0);
+    if ((mode & 0o170000) === 0o120000) {
+      const target = await entry.async("string");
+      if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+      fs.symlinkSync(target, fullPath);
+    } else {
+      const data = await entry.async("nodebuffer");
+      fs.writeFileSync(fullPath, data);
+      if (mode) {
+        fs.chmodSync(fullPath, mode & 0o777);
+      }
+    }
+  }
+  return path.join(destDir, rootName);
+}
 
 describe("full theme conversion pipeline", () => {
   it("converts binary .cur/.ani + install.inf into a verified XCursor theme ZIP", async () => {
@@ -109,16 +153,22 @@ describe("full theme conversion pipeline", () => {
     expect(meta.linux_friendly).toBe(true);
     expect(meta.cursors).toEqual(["left_ptr", "watch"]);
 
-    // Check install.sh hardening and executable permission
+    // Check hardened install.sh and executable permission
     const installEntry = zip.file(`${root}/install.sh`);
     expect(installEntry).toBeDefined();
-    expect((Number(installEntry?.unixPermissions) & 0o777)).toBe(0o755);
+    expect(Number(installEntry?.unixPermissions) & 0o777).toBe(0o755);
 
     const installSh = await installEntry!.async("string");
     expect(installSh).toContain('ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"');
-    expect(installSh).toContain('rm -rf -- "${DEST}"');
+    expect(installSh).toContain('BACKUP_ROOT="${ICONS_DIR}/.nekocurx-backups"');
+    expect(installSh).toContain("-f|--force)");
+    expect(installSh).toContain("-h|--help)");
+    expect(installSh).toContain('STAGING_DIR="$(mktemp -d "${ICONS_DIR}/.nekocurx-stage.XXXXXX")"');
+    expect(installSh).toContain("trap cleanup EXIT INT TERM");
+    expect(installSh).toContain('Overwrite existing theme at ${DEST}?');
     expect(installSh).toContain('"${DEST}" == "${ICONS_DIR}"');
     expect(installSh).toContain("ln -sfn -- 'left_ptr' 'default'");
+    expect(installSh).not.toContain('rm -rf -- "${DEST}"');
 
     // Check symlink entry mode
     const defaultLink = zip.file(`${root}/cursors/default`);
@@ -185,4 +235,121 @@ describe("full theme conversion pipeline", () => {
     expect(summary.extras).toEqual(["spark", "spark_2"]);
     expect(summary.installScriptContent).toContain("THEME_NAME='It'\\''s -(Safe)'");
   });
+
+  it.skipIf(!hasBash)(
+    "executes hardened install.sh with bash across fresh, non-interactive, --force backup, flags, and quoted names",
+    async () => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nkx-install-test-"));
+      try {
+        const cur = await readCursorBytes(
+          buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32)
+        );
+        const items: LoadedCursorItem[] = [
+          {
+            id: "1",
+            fileName: "Normal.cur",
+            relativePath: "Normal.cur",
+            fileSize: 120,
+            status: "parsed",
+            animation: cur,
+            rawSizes: [32],
+            assignedRole: "left_ptr",
+            matchSource: "filename",
+            isExtra: false,
+          },
+        ];
+
+        const themeName = "It's A Theme";
+        const summary = await buildThemeArchive(items, {
+          themeName,
+          comment: "Bash install test",
+          author: "Tester",
+          linuxFriendly: false,
+        });
+
+        const srcDir = path.join(tmpRoot, "src");
+        const xdgDataHome = path.join(tmpRoot, "xdg");
+        const iconsDir = path.join(xdgDataHome, "icons");
+        const backupRoot = path.join(iconsDir, ".nekocurx-backups");
+        const destDir = path.join(iconsDir, themeName);
+        fs.mkdirSync(srcDir, { recursive: true });
+        fs.mkdirSync(xdgDataHome, { recursive: true });
+
+        const extractedDir = await extractSummaryToDir(summary.zipBlob, srcDir);
+        const scriptPath = path.join(extractedDir, "install.sh");
+        const env = { ...process.env, XDG_DATA_HOME: xdgDataHome };
+
+        // 1. Syntax check
+        const syntax = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
+        expect(syntax.status, syntax.stderr).toBe(0);
+
+        // 2. --help exits 0
+        const help = spawnSync("bash", [scriptPath, "--help"], {
+          env,
+          encoding: "utf8",
+        });
+        expect(help.status).toBe(0);
+        expect(help.stdout).toContain("--force");
+
+        // 3. Unknown flag exits 1
+        const badFlag = spawnSync("bash", [scriptPath, "--wat"], {
+          env,
+          encoding: "utf8",
+        });
+        expect(badFlag.status).toBe(1);
+        expect(badFlag.stderr).toContain("Unknown option");
+
+        // 4. Fresh install creates theme + symlinks and NO .nekocurx-backups dir
+        const fresh = spawnSync("bash", [scriptPath], { env, encoding: "utf8" });
+        expect(fresh.status, fresh.stderr).toBe(0);
+        expect(fs.existsSync(path.join(destDir, "index.theme"))).toBe(true);
+        expect(fs.readlinkSync(path.join(destDir, "cursors", "default"))).toBe(
+          "left_ptr"
+        );
+        expect(fs.existsSync(backupRoot)).toBe(false);
+
+        // Leave a marker inside the installed dir to verify non-destructive refusal & backup
+        const markerPath = path.join(destDir, "OLD_MARKER");
+        fs.writeFileSync(markerPath, "keep-me");
+
+        // 5. Re-install non-interactively without --force exits 1 and preserves existing theme
+        const nonInteractive = spawnSync("bash", [scriptPath], {
+          env,
+          input: "",
+          encoding: "utf8",
+        });
+        expect(nonInteractive.status).toBe(1);
+        expect(nonInteractive.stderr).toContain("--force");
+        expect(fs.readFileSync(markerPath, "utf8")).toBe("keep-me");
+        expect(fs.existsSync(backupRoot)).toBe(false);
+
+        // 6. Re-install with --force backs up into hidden .nekocurx-backups/ and swaps cleanly
+        const forced = spawnSync("bash", [scriptPath, "--force"], {
+          env,
+          encoding: "utf8",
+        });
+        expect(forced.status, forced.stderr).toBe(0);
+        expect(fs.existsSync(markerPath)).toBe(false);
+        expect(fs.readlinkSync(path.join(destDir, "cursors", "default"))).toBe(
+          "left_ptr"
+        );
+        expect(fs.existsSync(backupRoot)).toBe(true);
+
+        const backups = fs.readdirSync(backupRoot);
+        expect(backups).toHaveLength(1);
+        expect(backups[0]).toMatch(/^It's A Theme-\d{8}-\d{6}$/);
+        expect(
+          fs.readFileSync(path.join(backupRoot, backups[0], "OLD_MARKER"), "utf8")
+        ).toBe("keep-me");
+
+        // Ensure no staging directories remain in iconsDir
+        const leftoverStaging = fs
+          .readdirSync(iconsDir)
+          .filter((name) => name.startsWith(".nekocurx-stage."));
+        expect(leftoverStaging).toEqual([]);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    }
+  );
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -30,13 +30,16 @@ interface CursorListPaneProps {
   };
   infFileName: string | null;
   isLoading: boolean;
+  statusMessage?: string | null;
   decodeProgress: PipelineProgress | null;
   scaleAlgorithm?: ScaleAlgorithm;
   onFilterChange: (mode: FilterMode) => void;
   onSelectItem: (id: string) => void;
+  onFocusItem?: (id: string) => void;
   onRoleChange: (id: string, role: string) => void;
   onRemoveItem: (id: string) => void;
   onSelectFolder: () => void;
+  onCancelImport?: () => void;
 }
 
 export default function CursorListPane({
@@ -46,16 +49,20 @@ export default function CursorListPane({
   counts,
   infFileName,
   isLoading,
+  statusMessage,
   decodeProgress,
   scaleAlgorithm = "bilinear",
   onFilterChange,
   onSelectItem,
+  onFocusItem,
   onRoleChange,
   onRemoveItem,
   onSelectFolder,
+  onCancelImport,
 }: CursorListPaneProps) {
   const [query, setQuery] = useState("");
   const showSearch = counts.total > 12;
+  const selectBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const visibleItems = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -71,6 +78,45 @@ export default function CursorListPane({
     decodeProgress && decodeProgress.total > 0
       ? Math.max(0, Math.min(1, decodeProgress.current / decodeProgress.total))
       : 0;
+
+  const moveSelection = (targetIndex: number) => {
+    const target = visibleItems[targetIndex];
+    if (!target) return;
+    if (onFocusItem) {
+      onFocusItem(target.id);
+    } else {
+      onSelectItem(target.id);
+    }
+    const btn = selectBtnRefs.current.get(target.id);
+    btn?.focus();
+  };
+
+  const handleListKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === "select" || tag === "input" || tag === "textarea") {
+      return;
+    }
+
+    if (visibleItems.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      moveSelection((index + 1) % visibleItems.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      moveSelection((index - 1 + visibleItems.length) % visibleItems.length);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      moveSelection(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      moveSelection(visibleItems.length - 1);
+    }
+  };
 
   return (
     <section
@@ -173,21 +219,34 @@ export default function CursorListPane({
         </div>
       )}
 
-      {/* Decode Progress */}
+      {/* Read / Decode Progress + Cancel */}
       {isLoading && (
         <div
+          role="status"
+          aria-live="polite"
           className="border-b-[1.5px] bg-[var(--accent-soft)] px-4 py-2.5 text-xs text-[var(--ink-primary)]"
           style={{ borderColor: "var(--border-hairline)" }}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-semibold">
-              {decodeProgress?.label ?? "Decoding cursor files..."}
+            <span className="min-w-0 truncate font-semibold">
+              {decodeProgress?.label ?? statusMessage ?? "Decoding cursor files..."}
             </span>
-            {decodeProgress && decodeProgress.total > 0 && (
-              <span className="font-mono text-[11px] font-semibold tabular-nums">
-                {Math.round(progressRatio * 100)}%
-              </span>
-            )}
+            <div className="flex shrink-0 items-center gap-2">
+              {decodeProgress && decodeProgress.total > 0 && (
+                <span className="font-mono text-[11px] font-semibold tabular-nums">
+                  {Math.round(progressRatio * 100)}%
+                </span>
+              )}
+              {onCancelImport && (
+                <button
+                  type="button"
+                  onClick={onCancelImport}
+                  className="neo-btn-sm inline-flex h-7 items-center gap-1 bg-[var(--bg-btn-secondary)] px-2 text-[11px] font-semibold text-[var(--ink-primary)] hover:bg-[#ffe4e6] hover:text-[#be123c] dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </div>
           {decodeProgress && decodeProgress.total > 0 && (
             <div
@@ -203,142 +262,155 @@ export default function CursorListPane({
         </div>
       )}
 
-      {/* Flat hairline-divided rows (anti box-in-box) */}
+      {/* Flat semantic list with sibling select button & controls (no nested interactive elements) */}
       <div className="nb-scroll lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto">
-        {visibleItems.map((item) => {
-          const isSelected = selectedId === item.id;
-          const primarySize = item.animation?.sizes
-            ? item.animation.sizes[item.animation.sizes.length - 1]
-            : null;
-          const frameCount = primarySize?.frames.length ?? 0;
-          const isAnimated = frameCount > 1;
+        {visibleItems.length > 0 ? (
+          <ul role="list" aria-label="Loaded cursor files" className="divide-y">
+            {visibleItems.map((item, idx) => {
+              const isSelected = selectedId === item.id;
+              const primarySize = item.animation?.sizes
+                ? item.animation.sizes[item.animation.sizes.length - 1]
+                : null;
+              const frameCount = primarySize?.frames.length ?? 0;
+              const isAnimated = frameCount > 1;
 
-          return (
-            <div
-              key={item.id}
-              data-cursor-row="true"
-              aria-current={isSelected ? "true" : undefined}
-              onClick={() => onSelectItem(item.id)}
-              className={cn(
-                "group relative flex cursor-pointer items-center gap-3 border-b px-4 py-2.5 transition-colors duration-100 last:border-b-0",
-                isSelected
-                  ? "bg-[var(--accent-soft)]"
-                  : "hover:bg-[var(--bg-subtle)]/70"
-              )}
-              style={{ borderColor: "var(--border-hairline)" }}
-            >
-              {isSelected && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-y-0 left-0 w-1 bg-[var(--accent)]"
-                />
-              )}
+              return (
+                <li
+                  key={item.id}
+                  data-cursor-row="true"
+                  className={cn(
+                    "group relative flex flex-col gap-2 px-4 py-2.5 transition-colors duration-100 sm:flex-row sm:items-center sm:justify-between sm:gap-3",
+                    isSelected
+                      ? "bg-[var(--accent-soft)]"
+                      : "hover:bg-[var(--bg-subtle)]/70"
+                  )}
+                  style={{ borderColor: "var(--border-hairline)" }}
+                >
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 w-1 bg-[var(--accent)]"
+                    />
+                  )}
 
-              {/* Thumbnail */}
-              <div
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border-[1.5px]",
-                  isSelected
-                    ? "border-[var(--border-color)] bg-[var(--bg-surface)]"
-                    : "border-transparent bg-[var(--bg-subtle)]"
-                )}
-              >
-                {item.status === "parsed" && primarySize ? (
-                  <CursorCanvas
-                    frames={primarySize.frames}
-                    isPlaying={isAnimated}
-                    displaySize={34}
-                    pixelated={scaleAlgorithm === "nearest"}
-                  />
-                ) : (
-                  <AlertCircle className="h-5 w-5 text-[var(--accent-danger)]" />
-                )}
-              </div>
-
-              {/* Metadata + Role Control */}
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-bold text-[var(--ink-primary)]">
-                      {item.fileName}
-                    </span>
-                    {item.matchSource === "inf" && (
-                      <span
-                        title="Matched via install.inf"
-                        className="inline-flex shrink-0 items-center text-[var(--accent-link)]"
-                        aria-label="Matched via install.inf"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                  </div>
-
-                  {item.status === "parsed" && item.rawSizes ? (
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
-                      <span className="truncate">
-                        {item.rawSizes.map((s) => `${s}px`).join(", ")}
-                      </span>
-                      {isAnimated && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="shrink-0 font-semibold text-[var(--accent-link)]">
-                            {frameCount}f
-                          </span>
-                        </>
+                  {/* Select cursor button (sibling to <select> and remove button) */}
+                  <button
+                    ref={(el) => {
+                      if (el) {
+                        selectBtnRefs.current.set(item.id, el);
+                      } else {
+                        selectBtnRefs.current.delete(item.id);
+                      }
+                    }}
+                    type="button"
+                    data-cursor-select="true"
+                    aria-current={isSelected ? "true" : undefined}
+                    onClick={() => onSelectItem(item.id)}
+                    onKeyDown={(e) => handleListKeyDown(e, idx)}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+                  >
+                    {/* Thumbnail */}
+                    <span
+                      className={cn(
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border-[1.5px]",
+                        isSelected
+                          ? "border-[var(--border-color)] bg-[var(--bg-surface)]"
+                          : "border-transparent bg-[var(--bg-subtle)]"
                       )}
-                    </div>
-                  ) : (
-                    <div className="mt-0.5 truncate text-[12.5px] font-medium text-[var(--accent-danger)]">
-                      {item.errorMessage}
+                    >
+                      {item.status === "parsed" && primarySize ? (
+                        <CursorCanvas
+                          frames={primarySize.frames}
+                          isPlaying={isAnimated}
+                          displaySize={34}
+                          pixelated={scaleAlgorithm === "nearest"}
+                        />
+                      ) : (
+                        <AlertCircle className="h-5 w-5 text-[var(--accent-danger)]" />
+                      )}
+                    </span>
+
+                    {/* Metadata */}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-bold text-[var(--ink-primary)]">
+                          {item.fileName}
+                        </span>
+                        {item.matchSource === "inf" && (
+                          <span
+                            title="Matched via install.inf"
+                            className="inline-flex shrink-0 items-center text-[var(--accent-link)]"
+                            aria-label="Matched via install.inf"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                      </span>
+
+                      {item.status === "parsed" && item.rawSizes ? (
+                        <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+                          <span className="truncate">
+                            {item.rawSizes.map((s) => `${s}px`).join(", ")}
+                          </span>
+                          {isAnimated && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="shrink-0 font-semibold text-[var(--accent-link)]">
+                                {frameCount}f
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 block truncate text-[12.5px] font-medium text-[var(--accent-danger)]">
+                          {item.errorMessage}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+
+                  {/* Controls (outside the select button in the DOM) */}
+                  {item.status === "parsed" && (
+                    <div className="flex shrink-0 items-center justify-between gap-1.5 pl-14 sm:justify-end sm:pl-0">
+                      <select
+                        aria-label={`Linux XCursor role for ${item.fileName}`}
+                        value={item.isExtra ? "extras" : item.assignedRole}
+                        onChange={(e) => onRoleChange(item.id, e.target.value)}
+                        className={cn(
+                          "w-full max-w-[180px] truncate rounded-[7px] border-[1.5px] px-2 py-1 font-mono text-xs font-semibold outline-none transition-colors duration-100 sm:w-[168px] sm:py-1.5",
+                          item.isExtra
+                            ? "border-[var(--border-color)] bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]"
+                            : isSelected
+                            ? "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                            : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] focus:border-[var(--border-color)] focus:bg-[var(--bg-surface)] focus:text-[var(--ink-primary)]"
+                        )}
+                      >
+                        {linuxCursorRoles.map((role) => (
+                          <option key={role} value={role}>
+                            {role}
+                          </option>
+                        ))}
+                        <option value="extras">
+                          extras/{sanitizeExtraName(item.fileName)}
+                        </option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => onRemoveItem(item.id)}
+                        aria-label={`Remove ${item.fileName}`}
+                        className="rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
+                        title="Remove cursor"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
-                </div>
-
-                {item.status === "parsed" && (
-                  <div
-                    className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <select
-                      aria-label={`Linux XCursor role for ${item.fileName}`}
-                      value={item.isExtra ? "extras" : item.assignedRole}
-                      onChange={(e) => onRoleChange(item.id, e.target.value)}
-                      className={cn(
-                        "w-full max-w-[180px] truncate rounded-[7px] border-[1.5px] px-2 py-1 font-mono text-xs font-semibold outline-none transition-colors duration-100 sm:w-[168px] sm:py-1.5",
-                        item.isExtra
-                          ? "border-[var(--border-color)] bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]"
-                          : isSelected
-                          ? "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
-                          : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] focus:border-[var(--border-color)] focus:bg-[var(--bg-surface)] focus:text-[var(--ink-primary)]"
-                      )}
-                    >
-                      {linuxCursorRoles.map((role) => (
-                        <option key={role} value={role}>
-                          {role}
-                        </option>
-                      ))}
-                      <option value="extras">
-                        extras/{sanitizeExtraName(item.fileName)}
-                      </option>
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={() => onRemoveItem(item.id)}
-                      aria-label={`Remove ${item.fileName}`}
-                      className="rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
-                      title="Remove cursor"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
-        {visibleItems.length === 0 && (
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
           <div className="px-4 py-12 text-center text-xs text-[var(--ink-secondary)]">
             {query.trim()
               ? `No cursors match "${query.trim()}".`

@@ -20,10 +20,18 @@ import CursorListPane from "./CursorListPane";
 import CursorInspector from "./CursorInspector";
 import ExportPanel from "./ExportPanel";
 import ToastNotification, { type ToastItem } from "./ToastNotification";
+import ConfirmDialog from "./ConfirmDialog";
 import { cn } from "@/lib/utils";
 
 type RightTab = "inspect" | "export";
 type MobileTab = "list" | "inspect" | "export";
+
+interface PendingConfirmAction {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
 
 export default function NekoCurXStudio() {
   const theme = useCursorTheme();
@@ -33,6 +41,9 @@ export default function NekoCurXStudio() {
   const [guideTab, setGuideTab] = useState<InstallGuideTabId>("hyprland");
   const [togglePlaySignal, setTogglePlaySignal] = useState(0);
   const [toast, setToast] = useState<ToastItem | null>(null);
+  const [confirmState, setConfirmState] = useState<PendingConfirmAction | null>(
+    null
+  );
 
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -56,9 +67,16 @@ export default function NekoCurXStudio() {
     };
   }, []);
 
+  const {
+    items: themeItems,
+    filteredItems: themeFilteredItems,
+    selectedItem: themeSelectedItem,
+    setSelectedId: setThemeSelectedId,
+  } = theme;
+
   // Keyboard shortcuts when workspace is active: ArrowUp/ArrowDown switch cursors, Space toggles Play/Pause
   useEffect(() => {
-    if (theme.items.length === 0) return;
+    if (themeItems.length === 0 || confirmState) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -74,17 +92,17 @@ export default function NekoCurXStudio() {
       }
 
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const list = theme.filteredItems;
-        if (list.length === 0) return;
+        if (themeFilteredItems.length === 0) return;
         e.preventDefault();
-        const currentIdx = list.findIndex(
-          (item) => item.id === (theme.selectedItem?.id ?? null)
+        const currentIdx = themeFilteredItems.findIndex(
+          (item) => item.id === (themeSelectedItem?.id ?? null)
         );
         const nextIdx =
           e.key === "ArrowDown"
-            ? (currentIdx + 1) % list.length
-            : (currentIdx - 1 + list.length) % list.length;
-        theme.setSelectedId(list[nextIdx].id);
+            ? (currentIdx + 1) % themeFilteredItems.length
+            : (currentIdx - 1 + themeFilteredItems.length) %
+              themeFilteredItems.length;
+        setThemeSelectedId(themeFilteredItems[nextIdx].id);
       } else if (e.key === " ") {
         e.preventDefault();
         setTogglePlaySignal((s) => s + 1);
@@ -93,50 +111,120 @@ export default function NekoCurXStudio() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [theme.items.length, theme.filteredItems, theme.selectedItem?.id, theme.setSelectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [
+    confirmState,
+    themeItems.length,
+    themeFilteredItems,
+    themeSelectedItem?.id,
+    setThemeSelectedId,
+  ]);
 
   const preflight = useMemo(
     () => runPreflightCheck(theme.items, theme.options),
     [theme.items, theme.options]
   );
 
+  const performClearAll = useCallback(
+    (scrollTargetId?: string) => {
+      theme.handleClearAll();
+      setRightTab("inspect");
+      setMobileTab("list");
+      if (scrollTargetId) {
+        setTimeout(() => {
+          document
+            .getElementById(scrollTargetId)
+            ?.scrollIntoView({ behavior: "smooth" });
+        }, 80);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [theme]
+  );
+
+  const requestLeaveWorkspace = useCallback(
+    (options?: { scrollTargetId?: string; actionLabel?: string }) => {
+      const actionLabel = options?.actionLabel ?? "Clear workspace";
+      const scrollTargetId = options?.scrollTargetId;
+
+      if (!theme.isDirty) {
+        performClearAll(scrollTargetId);
+        return;
+      }
+
+      const description =
+        theme.inputSource === "Demo" && theme.hasSavedWorkspace
+          ? theme.isActiveDirty
+            ? "You have unsaved edits in the Demo Theme and an unexported workspace saved in memory. Leaving will discard both."
+            : "Your saved workspace has unexported changes. Leaving the Demo Theme now will discard your saved workspace too — use \"Return to your workspace\" first if you want to keep it."
+          : theme.inputSource === "Demo"
+          ? "You have unsaved edits in the Demo Theme. Leaving now will discard those changes."
+          : "You have loaded cursors or edits that have not been exported yet. Leaving now will discard your current workspace.";
+
+      setConfirmState({
+        title: "Discard unexported workspace?",
+        description,
+        confirmLabel: actionLabel,
+        onConfirm: () => {
+          setConfirmState(null);
+          performClearAll(scrollTargetId);
+        },
+      });
+    },
+    [performClearAll, theme.hasSavedWorkspace, theme.inputSource, theme.isActiveDirty, theme.isDirty]
+  );
+
   const handleLoadDemo = useCallback(async () => {
+    const hadUserWorkspace =
+      theme.items.length > 0 && theme.inputSource !== "Demo";
     const ok = await theme.handleLoadDemo();
     if (!ok) {
-      showToast("Could not load demo theme", "info");
+      if (theme.warnings.length === 0) {
+        showToast("Could not load demo theme", "info");
+      }
       return;
     }
     setRightTab("inspect");
     setMobileTab("list");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    showToast("Shima Rin demo loaded (15 cursors)");
+    showToast(
+      hadUserWorkspace
+        ? "Demo loaded — your workspace is saved"
+        : "Shima Rin demo loaded (15 cursors)"
+    );
   }, [theme, showToast]);
 
-  const handleClearAll = useCallback(() => {
-    theme.handleClearAll();
+  const handleRestoreWorkspace = useCallback(() => {
+    theme.handleRestoreWorkspace();
     setRightTab("inspect");
     setMobileTab("list");
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [theme]);
+    showToast("Returned to your workspace", "info");
+  }, [theme, showToast]);
+
+  const handleCancelImport = useCallback(() => {
+    theme.handleCancelImport();
+    showToast("Import cancelled", "info");
+  }, [theme, showToast]);
+
+  const handleClearAll = useCallback(() => {
+    requestLeaveWorkspace({ actionLabel: "Clear workspace" });
+  }, [requestLeaveWorkspace]);
 
   const handleScrollToSection = useCallback(
     (sectionId: string) => {
       if (theme.items.length > 0) {
-        theme.handleClearAll();
-        setRightTab("inspect");
-        setMobileTab("list");
-        setTimeout(() => {
-          document
-            .getElementById(sectionId)
-            ?.scrollIntoView({ behavior: "smooth" });
-        }, 80);
+        requestLeaveWorkspace({
+          scrollTargetId: sectionId,
+          actionLabel: "Leave workspace",
+        });
       } else {
         document
           .getElementById(sectionId)
           ?.scrollIntoView({ behavior: "smooth" });
       }
     },
-    [theme]
+    [requestLeaveWorkspace, theme.items.length]
   );
 
   const handleSelectGuideTab = useCallback(
@@ -166,13 +254,25 @@ export default function NekoCurXStudio() {
     }
   };
 
+  const isPartialExport = preflight.failedCount > 0 && preflight.validCount > 0;
   const hasIssues = preflight.warningCount > 0 || preflight.errorCount > 0;
   const exportBadgeLabel =
     preflight.errorCount > 0
-      ? `${preflight.errorCount} err`
+      ? preflight.validCount === 0
+        ? "0 valid"
+        : `${preflight.errorCount} err`
+      : isPartialExport
+      ? "partial"
       : preflight.warningCount > 0
       ? `${preflight.warningCount} warn`
       : `${preflight.mappedCount} ready`;
+
+  const exportBadgeTitle =
+    preflight.errorCount > 0
+      ? "No valid cursors ready for export"
+      : isPartialExport
+      ? `${preflight.failedCount} file(s) failed to decode and will be skipped; ${preflight.validCount} valid cursor(s) can be exported.`
+      : undefined;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -198,10 +298,17 @@ export default function NekoCurXStudio() {
           e.preventDefault();
           dragDepthRef.current = 0;
           setIsDragging(false);
-          const count = e.dataTransfer.files?.length ?? 0;
-          await theme.handleDropDataTransfer(e.dataTransfer);
-          if (count > 0)
-            showToast(`Processed ${count} dropped item${count === 1 ? "" : "s"}`);
+          const outcome = await theme.handleDropDataTransfer(e.dataTransfer);
+          if (outcome.cancelled) return;
+          if (outcome.loadedCount > 0) {
+            showToast(
+              `Processed ${outcome.loadedCount} cursor file${
+                outcome.loadedCount === 1 ? "" : "s"
+              }`
+            );
+          } else if (outcome.skippedCount > 0) {
+            showToast("No supported cursor files found", "info");
+          }
         }}
       >
         {/* Hidden File Inputs */}
@@ -212,11 +319,18 @@ export default function NekoCurXStudio() {
           accept={ACCEPT_FILES}
           className="hidden"
           onChange={async (e) => {
-            const count = e.target.files?.length ?? 0;
-            await theme.handleBrowserFiles(e.target.files);
-            if (count > 0)
-              showToast(`Loaded ${count} selected item${count === 1 ? "" : "s"}`);
+            const outcome = await theme.handleBrowserFiles(e.target.files);
             e.target.value = "";
+            if (outcome.cancelled) return;
+            if (outcome.loadedCount > 0) {
+              showToast(
+                `Loaded ${outcome.loadedCount} cursor file${
+                  outcome.loadedCount === 1 ? "" : "s"
+                }`
+              );
+            } else if (outcome.skippedCount > 0) {
+              showToast("No supported cursor files found", "info");
+            }
           }}
         />
         <input
@@ -228,11 +342,18 @@ export default function NekoCurXStudio() {
           } as React.InputHTMLAttributes<HTMLInputElement>)}
           className="hidden"
           onChange={async (e) => {
-            const count = e.target.files?.length ?? 0;
-            await theme.handleBrowserFiles(e.target.files);
-            if (count > 0)
-              showToast(`Imported folder (${count} file${count === 1 ? "" : "s"})`);
+            const outcome = await theme.handleBrowserFiles(e.target.files);
             e.target.value = "";
+            if (outcome.cancelled) return;
+            if (outcome.loadedCount > 0) {
+              showToast(
+                `Imported ${outcome.loadedCount} cursor file${
+                  outcome.loadedCount === 1 ? "" : "s"
+                }`
+              );
+            } else if (outcome.skippedCount > 0) {
+              showToast("No supported cursor files found", "info");
+            }
           }}
         />
 
@@ -273,16 +394,32 @@ export default function NekoCurXStudio() {
         {/* Main Content */}
         <main id="main-content" className="flex-1">
           {/* Status / Archive Warnings Banner */}
-          {(theme.statusMessage || theme.warnings.length > 0) && (
+          {(theme.statusMessage || theme.isLoading || theme.warnings.length > 0) && (
             <div className="page-container pt-4">
-              {theme.statusMessage && (
+              {(theme.statusMessage || theme.isLoading) && (
                 <div
                   role="status"
                   aria-live="polite"
-                  className="neo-card mb-3 flex items-center gap-2 px-3.5 py-2.5 text-[13px] font-semibold text-[var(--ink-primary)]"
+                  className={cn(
+                    "neo-card mb-3 flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13px] font-semibold text-[var(--ink-primary)]",
+                    theme.items.length > 0 && "lg:hidden"
+                  )}
                 >
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-link)]" />
-                  <span className="truncate">{theme.statusMessage}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-link)]" />
+                    <span className="truncate">
+                      {theme.statusMessage ?? "Processing files…"}
+                    </span>
+                  </div>
+                  {theme.isLoading && (
+                    <button
+                      type="button"
+                      onClick={handleCancelImport}
+                      className="neo-btn-sm inline-flex h-7 shrink-0 items-center bg-[var(--bg-btn-secondary)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[#ffe4e6] hover:text-[#be123c] dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -338,6 +475,8 @@ export default function NekoCurXStudio() {
                 themeName={theme.options.themeName}
                 inputSource={theme.inputSource}
                 counts={theme.counts}
+                hasSavedWorkspace={theme.hasSavedWorkspace}
+                onRestoreWorkspace={handleRestoreWorkspace}
                 onBackHome={handleClearAll}
               />
 
@@ -417,9 +556,11 @@ export default function NekoCurXStudio() {
                     counts={theme.counts}
                     infFileName={theme.infFileName}
                     isLoading={theme.isLoading}
+                    statusMessage={theme.statusMessage}
                     decodeProgress={theme.decodeProgress}
                     scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
                     onFilterChange={theme.setFilterMode}
+                    onFocusItem={theme.setSelectedId}
                     onSelectItem={(id) => {
                       theme.setSelectedId(id);
                       setRightTab("inspect");
@@ -428,6 +569,7 @@ export default function NekoCurXStudio() {
                     onRoleChange={theme.handleRoleChange}
                     onRemoveItem={theme.handleRemoveItem}
                     onSelectFolder={() => folderInputRef.current?.click()}
+                    onCancelImport={handleCancelImport}
                   />
                 </div>
 
@@ -484,6 +626,7 @@ export default function NekoCurXStudio() {
                         >
                           <span>Export</span>
                           <span
+                            title={exportBadgeTitle}
                             className={cn(
                               "font-mono text-[11px] font-semibold tabular-nums",
                               preflight.errorCount > 0
@@ -558,6 +701,17 @@ export default function NekoCurXStudio() {
           onLoadDemo={handleLoadDemo}
           onSelectGuideTab={handleSelectGuideTab}
           onScrollToSection={handleScrollToSection}
+        />
+
+        <ConfirmDialog
+          open={confirmState !== null}
+          title={confirmState?.title ?? ""}
+          description={confirmState?.description ?? ""}
+          confirmLabel={confirmState?.confirmLabel ?? "Confirm"}
+          cancelLabel="Keep editing"
+          tone="danger"
+          onConfirm={() => confirmState?.onConfirm()}
+          onCancel={() => setConfirmState(null)}
         />
 
         <ToastNotification toast={toast} onDismiss={() => setToast(null)} />

@@ -1,10 +1,22 @@
 import JSZip from "jszip";
 import { NkxError } from "./errors";
+import {
+  CURSOR_EXTENSIONS,
+  IGNORED_OS_BASENAMES,
+  MAX_IMPORT_FILES,
+  MAX_SINGLE_FILE_BYTES,
+  MAX_SINGLE_ZIP_BYTES,
+  MAX_TOTAL_IMPORT_BYTES,
+  formatBytesMb,
+  getFileExtension,
+  isUnsupportedArchiveExtension,
+  isZipCandidate,
+} from "./import-limits";
 
-export const MAX_ZIP_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
-export const MAX_ZIP_ENTRIES = 512;
-export const MAX_SINGLE_ENTRY_BYTES = 16 * 1024 * 1024; // 16 MB
-export const MAX_TOTAL_UNCOMPRESSED_BYTES = 128 * 1024 * 1024; // 128 MB
+export const MAX_ZIP_FILE_BYTES = MAX_SINGLE_ZIP_BYTES;
+export const MAX_ZIP_ENTRIES = MAX_IMPORT_FILES;
+export const MAX_SINGLE_ENTRY_BYTES = MAX_SINGLE_FILE_BYTES;
+export const MAX_TOTAL_UNCOMPRESSED_BYTES = MAX_TOTAL_IMPORT_BYTES;
 
 export interface ZipExtractionLimits {
   maxZipFileBytes: number;
@@ -33,13 +45,11 @@ export interface ZipExtractionResult {
   warnings: string[];
 }
 
-const IGNORED_BASENAMES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
-const CURSOR_EXTENSIONS = new Set([".ani", ".cur", ".ico"]);
+const IGNORED_BASENAMES = IGNORED_OS_BASENAMES;
 const NESTED_ARCHIVE_EXTENSIONS = new Set([".zip", ".rar", ".7z"]);
 
 function getExtension(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot >= 0 ? name.slice(dot).toLowerCase() : "";
+  return getFileExtension(name);
 }
 
 function getBasename(relPath: string): string {
@@ -73,7 +83,7 @@ function isMacOsJunk(relPath: string): boolean {
 }
 
 function formatMb(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(bytes % (1024 * 1024) === 0 ? 0 : 1)} MB`;
+  return formatBytesMb(bytes);
 }
 
 function stripZipExtension(fileName: string): string | null {
@@ -114,17 +124,11 @@ function getMetadataUncompressedSize(entry: JSZip.JSZipObject): number | null {
 }
 
 export function isZipFile(file: { name: string; type?: string }): boolean {
-  const mime = (file.type || "").toLowerCase();
-  return (
-    file.name.toLowerCase().endsWith(".zip") ||
-    mime === "application/zip" ||
-    mime === "application/x-zip-compressed"
-  );
+  return isZipCandidate(file);
 }
 
 export function isUnsupportedArchiveName(name: string): boolean {
-  const ext = getExtension(name);
-  return ext === ".rar" || ext === ".7z";
+  return isUnsupportedArchiveExtension(name);
 }
 
 export async function extractCursorEntriesFromZip(
