@@ -26,14 +26,14 @@ export default function EmptyStateHero({
       <div className="page-container pb-10 pt-7 text-center sm:pb-12 sm:pt-10">
         <div className="mx-auto max-w-3xl">
           {/* Centered large logo */}
-          <div className="mx-auto inline-flex items-center justify-center rounded-[12px] border-2 border-[var(--border-color)] bg-[#ffffff] px-5 py-2.5 shadow-[4px_4px_0_var(--shadow-color)] dark:border-[#525b6b] dark:bg-[#f3f5f8]">
+          <div className="mx-auto flex justify-center">
             <Image
               src={logoImg}
               alt="NekoCurX"
-              width={280}
-              height={96}
+              width={320}
+              height={120}
               priority
-              className="h-14 w-auto object-contain sm:h-20"
+              className="h-auto w-[224px] object-contain drop-shadow-[0_2px_4px_rgba(17,19,24,0.14)] sm:w-[296px]"
             />
           </div>
 

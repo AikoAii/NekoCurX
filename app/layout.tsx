@@ -96,6 +96,7 @@ const webAppJsonLd = {
   "@type": "WebApplication",
   name: SITE_NAME,
   url: SITE_URL,
+  image: `${SITE_URL}/og-image.png`,
   description: SITE_DESCRIPTION,
   applicationCategory: "UtilitiesApplication",
   operatingSystem: "Any (Web Browser); output for Linux (X11, Wayland, Hyprland)",
