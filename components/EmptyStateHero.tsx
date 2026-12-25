@@ -23,26 +23,26 @@ export default function EmptyStateHero({
       id="converter"
       className="scroll-mt-20 bg-[var(--bg-hero)]"
     >
-      <div className="page-container pb-10 pt-7 text-center sm:pb-12 sm:pt-10">
+      <div className="page-container pb-9 pt-5 text-center sm:pb-11 sm:pt-7">
         <div className="mx-auto max-w-3xl">
-          {/* Centered large logo */}
+          {/* Centered large sticker logo */}
           <div className="mx-auto flex justify-center">
             <Image
               src={logoImg}
               alt="NekoCurX"
-              width={320}
-              height={120}
+              width={384}
+              height={144}
               priority
-              className="h-auto w-[224px] object-contain drop-shadow-[0_2px_4px_rgba(17,19,24,0.14)] sm:w-[296px]"
+              className="h-auto w-[260px] object-contain drop-shadow-[0_0_1px_#111318] drop-shadow-[4px_4px_0_#111318] dark:drop-shadow-[0_0_1px_#05070b] dark:drop-shadow-[4px_4px_0_#000000] sm:w-[320px] lg:w-[380px]"
             />
           </div>
 
           {/* Single <h1> */}
-          <h1 className="mt-5 text-balance text-3xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)] sm:mt-6 sm:text-5xl sm:leading-[1.12]">
+          <h1 className="mt-3.5 text-balance text-2xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)] sm:mt-4 sm:text-3xl lg:text-[2rem] lg:leading-[1.15]">
             Windows to Linux cursor converter
           </h1>
 
-          <p className="mx-auto mt-3 max-w-xl text-[15.5px] leading-relaxed text-[var(--ink-secondary)] sm:text-base">
+          <p className="mx-auto mt-2.5 max-w-xl text-[15px] leading-relaxed text-[var(--ink-secondary)] sm:text-base">
             Convert Windows{" "}
             <code className="font-mono text-[0.92em] font-semibold text-[var(--ink-primary)]">
               .ani
@@ -65,7 +65,7 @@ export default function EmptyStateHero({
           {/* Static Neo-Brutalist Dropzone */}
           <div
             className={cn(
-              "neo-panel mt-6 px-5 py-6 transition-colors duration-150 sm:mt-7 sm:px-8 sm:py-7",
+              "neo-panel mt-5 px-5 py-5 transition-colors duration-150 sm:mt-6 sm:px-8 sm:py-6",
               isDragging && "!border-[var(--accent)] !bg-[var(--accent-soft)]"
             )}
           >
