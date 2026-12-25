@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { FolderOpen, Plus, Sparkles, Upload } from "lucide-react";
-import logoImg from "@/public/logo.webp";
+import logoImg from "@/public/nekocurx-logo.svg";
 import { cn } from "@/lib/utils";
 
 interface EmptyStateHeroProps {
@@ -30,8 +30,8 @@ export default function EmptyStateHero({
             <Image
               src={logoImg}
               alt="NekoCurX"
-              width={384}
-              height={144}
+              width={380}
+              height={154}
               priority
               className="h-auto w-[260px] object-contain drop-shadow-[0_0_1px_#111318] drop-shadow-[4px_4px_0_#111318] dark:drop-shadow-[0_0_1px_#05070b] dark:drop-shadow-[4px_4px_0_#000000] sm:w-[320px] lg:w-[380px]"
             />

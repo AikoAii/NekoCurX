@@ -3,17 +3,50 @@ node_modules/
 /.pnp
 .pnp.*
 
-# Next.js
+# Next.js & Build
 /.next/
 /out/
 /build/
 next-env.d.ts
+tsconfig.tsbuildinfo
 
-# Misc
+# Test & Coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/coverage/
+
+# Lockfiles (project uses package-lock.json)
+bun.lock
+
+# Misc & Temp
 .DS_Store
 *.pem
+*.key
 *.log
 *.tmp
+.tmp*
 
 # Local env
-.env*.local
+.env
+.env.*
+!.env.example
+
+# Internal planning & AI agent files
+docs/PLAN-*.md
+PLAN*.md
+AUDIT*.md
+ROADMAP*.md
+REVIEW*.md
+TODO*.md
+NOTES*.md
+HANDOFF*.md
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+MEMORY.md
+.claude/
+.cursor/
+.gemini/
+.ai/
+.aider*

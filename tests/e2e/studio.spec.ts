@@ -115,7 +115,7 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
     featuresSection.getByRole("heading", { name: "Ready-to-Install ZIP" })
   ).toBeVisible();
 
-  // Exercise FAQ accordion expand / collapse (including a Phase D entry)
+  // Exercise FAQ accordion expand / collapse
   const faqSection = page.locator("#faq");
   await faqSection.scrollIntoViewIfNeeded();
   await expect(faqSection.locator("button[aria-expanded]")).toHaveCount(13);
