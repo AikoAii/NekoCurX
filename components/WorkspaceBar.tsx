@@ -5,8 +5,10 @@ import {
   Files,
   FolderArchive,
   FolderOpen,
+  Redo2,
   RotateCcw,
   Sparkles,
+  Undo2,
 } from "lucide-react";
 
 export type InputSourceKind = "ZIP Archive" | "Folder" | "Files" | "Demo" | null;
@@ -20,6 +22,10 @@ interface WorkspaceBarProps {
     extras: number;
     errors: number;
   };
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   hasSavedWorkspace?: boolean;
   onRestoreWorkspace?: () => void;
   onBackHome: () => void;
@@ -29,6 +35,10 @@ export default function WorkspaceBar({
   themeName,
   inputSource,
   counts,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   hasSavedWorkspace = false,
   onRestoreWorkspace,
   onBackHome,
@@ -53,6 +63,37 @@ export default function WorkspaceBar({
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
         </button>
+
+        {onUndo && onRedo && (
+          <div
+            className="inline-flex shrink-0 items-center gap-1.5"
+            role="group"
+            aria-label="Edit history"
+          >
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="Undo last edit"
+              title="Undo (Ctrl/Cmd+Z)"
+              className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1 bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Undo</span>
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              aria-label="Redo edit"
+              title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)"
+              className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1 bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Redo</span>
+            </button>
+          </div>
+        )}
 
         {hasSavedWorkspace && onRestoreWorkspace && (
           <button

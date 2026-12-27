@@ -966,4 +966,179 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 });
 
+test("PR v1.1-C: Live CSS Playground animates on hover, stops on leave/pause, and respects prefers-reduced-motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.getByText("Busy.ani").first().click();
+
+  const playground = page.getByTestId("css-cursor-playground");
+  await expect(playground).toBeVisible();
+  const baseCss = await playground.getAttribute("data-cursor-css");
+  expect(baseCss).toMatch(/^url\("data:image\/png;base64,/);
+  await expect(playground).toHaveAttribute("data-css-animating", "false");
+  await expect(playground).toHaveAttribute("data-css-anim-frame", "0");
+
+  // Hover activates live cursor animation and advances frame index + inline cursor URL
+  await playground.hover();
+  await expect(playground).toHaveAttribute("data-css-animating", "true");
+  await expect
+    .poll(
+      async () =>
+        Number((await playground.getAttribute("data-css-anim-frame")) ?? "0"),
+      { timeout: 2500 }
+    )
+    .toBeGreaterThan(0);
+
+  // Moving pointer away stops animation and resets frame to 0
+  await page.mouse.move(10, 10);
+  await expect(playground).toHaveAttribute("data-css-animating", "false");
+  await expect(playground).toHaveAttribute("data-css-anim-frame", "0");
+
+  // Pause disables animation even while hovered
+  await page.getByRole("button", { name: /Pause animation/i }).click();
+  await playground.hover();
+  await expect(playground).toHaveAttribute("data-css-animating", "false");
+
+  // Resume + prefers-reduced-motion: reduce keeps animation off while hovered
+  await page.getByRole("button", { name: /Play animation/i }).click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await playground.hover();
+  await expect(playground).toHaveAttribute("data-css-animating", "false");
+  await expect(playground).toHaveAttribute("data-css-anim-frame", "0");
+});
+
+test("PR v1.1-C: Undo/Redo restores role, hotspot, and deleted cursor without hijacking editable inputs", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32, {
+      hotspotX: 2,
+      hotspotY: 2,
+    })
+  );
+  const curB = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 255, 196, 61, 255), 32, 32, {
+      hotspotX: 4,
+      hotspotY: 4,
+    })
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+    { name: "CustomExtra.cur", mimeType: "application/octet-stream", buffer: curB },
+  ]);
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
+
+  const undoBtn = page.getByRole("button", { name: /Undo last edit/i });
+  const redoBtn = page.getByRole("button", { name: /Redo edit/i });
+  await expect(undoBtn).toBeDisabled();
+  await expect(redoBtn).toBeDisabled();
+
+  // 1. Change role on CustomExtra.cur
+  const roleSelect = page.getByLabel("Linux XCursor role for CustomExtra.cur");
+  await roleSelect.selectOption("hand2");
+  await expect(roleSelect).toHaveValue("hand2");
+
+  // 2. Edit hotspot on CustomExtra.cur
+  await page.getByText("CustomExtra.cur").first().click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await page.getByRole("button", { name: /^Edit$/i }).click();
+  await page.getByLabel("Hotspot X").fill("11");
+  await expect(page.getByTestId("inspector-coords")).toContainText("hot (11, 4)");
+
+  // 3. Delete CustomExtra.cur
+  await page.getByLabel("Remove CustomExtra.cur").click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+
+  // Ctrl+Z while focused inside search <input> must NOT undo studio history
+  const searchInput = page.getByLabel("Filter cursor list");
+  await searchInput.focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+
+  // Focus non-editable button and undo 3 steps via keyboard + button
+  await page.locator('[data-cursor-select="true"]').first().focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
+
+  // Undo hotspot change
+  await undoBtn.click();
+  await page.getByText("CustomExtra.cur").first().click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await expect(page.getByTestId("inspector-coords")).toContainText("hot (4, 4)");
+
+  // Undo role change
+  await undoBtn.click();
+  await expect(
+    page.getByLabel("Linux XCursor role for CustomExtra.cur")
+  ).toHaveValue("extras");
+  await expect(undoBtn).toBeDisabled();
+
+  // Redo via Ctrl+Shift+Z restores role change
+  await page.locator('[data-cursor-select="true"]').first().focus();
+  await page.keyboard.press("Control+Shift+Z");
+  await expect(
+    page.getByLabel("Linux XCursor role for CustomExtra.cur")
+  ).toHaveValue("hand2");
+});
+
+test("PR v1.1-C: Immediate single XCursor download after hotspot edit uses fresh hotspot before 200ms debounce settles", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32, {
+      hotspotX: 1,
+      hotspotY: 1,
+    })
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+  ]);
+  await page.getByText("Normal.cur").first().click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await page.getByRole("button", { name: /^Edit$/i }).click();
+
+  // Change hotspot and immediately trigger Download XCursor without waiting 200ms
+  await page.getByLabel("Hotspot X").fill("15");
+  await page.getByLabel("Hotspot Y").fill("19");
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^XCursor$/i }).click();
+  const download = await downloadPromise;
+  const dlPath = await download.path();
+  expect(dlPath).toBeTruthy();
+
+  const bytes = fs.readFileSync(dlPath!);
+  expect(bytes.subarray(0, 4).toString("ascii")).toBe("Xcur");
+  const ntoc = bytes.readUInt32LE(12);
+  let found32Hotspot: [number, number] | null = null;
+  for (let i = 0; i < ntoc; i++) {
+    const tocOffset = 16 + i * 12;
+    const type = bytes.readUInt32LE(tocOffset);
+    const subtype = bytes.readUInt32LE(tocOffset + 4);
+    const pos = bytes.readUInt32LE(tocOffset + 8);
+    if (type === 0xfffd0002 && subtype === 32) {
+      found32Hotspot = [
+        bytes.readUInt32LE(pos + 24),
+        bytes.readUInt32LE(pos + 28),
+      ];
+      break;
+    }
+  }
+  expect(found32Hotspot).toEqual([15, 19]);
+});
+
 

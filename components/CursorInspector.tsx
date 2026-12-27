@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -154,14 +154,50 @@ export default function CursorInspector({
     );
   }, [normalized, selectedSize]);
 
-  const xcursorMeta = useMemo(() => {
-    if (!normalized) return null;
-    try {
-      const bytes = writeXcursor(normalized);
-      return { bytes, header: inspectXcursorHeader(bytes) };
-    } catch {
-      return null;
+  const [xcursorMeta, setXcursorMeta] = useState<{
+    source: typeof normalized;
+    bytes: Uint8Array;
+    header: ReturnType<typeof inspectXcursorHeader>;
+  } | null>(null);
+  const [isMetaPending, setIsMetaPending] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!normalized) {
+      setXcursorMeta(null);
+      setIsMetaPending(false);
+      return;
     }
+
+    setIsMetaPending(true);
+    const timerId = setTimeout(() => {
+      if (!mountedRef.current) return;
+      try {
+        const bytes = writeXcursor(normalized);
+        setXcursorMeta({
+          source: normalized,
+          bytes,
+          header: inspectXcursorHeader(bytes),
+        });
+      } catch {
+        setXcursorMeta(null);
+      } finally {
+        if (mountedRef.current) {
+          setIsMetaPending(false);
+        }
+      }
+    }, 200);
+
+    return () => {
+      clearTimeout(timerId);
+    };
   }, [normalized]);
 
   if (!item || !normalized || !activeSizeObj) {
@@ -187,8 +223,6 @@ export default function CursorInspector({
   const frames = activeSizeObj.frames;
   const safeFrameIdx = frames.length > 0 ? frameIndex % frames.length : 0;
   const activeFrame = frames[safeFrameIdx];
-  const playgroundFrame =
-    isPlaying && frames.length > 1 ? frames[0] : activeFrame;
   const isAnimated = frames.length > 1;
   const timingSummary = summarizeFrameTiming(frames, safeFrameIdx);
   const mappedRole = item.isExtra
@@ -214,11 +248,21 @@ export default function CursorInspector({
     (activeOrigin === "upscaled" && effectiveUpscaleAlgo === "scale2x");
 
   const handleDownloadSingle = () => {
-    if (!xcursorMeta) return;
+    if (!normalized) return;
+    let bytes: Uint8Array;
+    try {
+      // Always export fresh bytes if the 200ms preview debounce hasn't settled yet
+      bytes =
+        xcursorMeta && xcursorMeta.source === normalized
+          ? xcursorMeta.bytes
+          : writeXcursor(normalized);
+    } catch {
+      return;
+    }
     const downloadName = item.isExtra
       ? sanitizeExtraName(item.fileName)
       : mappedRole || sanitizeExtraName(item.fileName);
-    const buffer = xcursorMeta.bytes.slice().buffer as ArrayBuffer;
+    const buffer = bytes.slice().buffer as ArrayBuffer;
     const blob = new Blob([buffer], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -273,7 +317,7 @@ export default function CursorInspector({
         <button
           type="button"
           onClick={handleDownloadSingle}
-          disabled={!xcursorMeta}
+          disabled={!normalized}
           className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
           title="Download standalone Linux XCursor binary"
         >
@@ -623,7 +667,9 @@ export default function CursorInspector({
 
       {/* Live CSS Cursor Playground */}
       <CssCursorPlayground
-        frame={playgroundFrame}
+        frames={frames}
+        activeFrameIndex={safeFrameIdx}
+        isPlaying={isPlaying}
         scaleAlgorithm={
           activeOrigin === "upscaled"
             ? effectiveUpscaleAlgo
@@ -633,33 +679,55 @@ export default function CursorInspector({
         onCopied={(msg) => onNotify?.(msg, "success")}
       />
 
-      {/* XCursor Binary Spec */}
-      {xcursorMeta && (
-        <div
-          className="grid grid-cols-2 gap-4 border-t-[1.5px] pt-4 text-xs"
-          style={{ borderColor: "var(--border-hairline)" }}
-        >
-          <div>
-            <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
-              XCursor Binary
-            </div>
-            <div className="mt-0.5 font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
-              {xcursorMeta.header.magic} v{xcursorMeta.header.version} ·{" "}
-              {formatBytes(xcursorMeta.header.byteLength)}
-            </div>
+      {/* XCursor Binary Spec (debounced 200ms with fixed-height row to prevent layout shift) */}
+      <div
+        className="grid grid-cols-2 gap-4 border-t-[1.5px] pt-4 text-xs"
+        style={{ borderColor: "var(--border-hairline)" }}
+        data-testid="inspector-xcursor-spec"
+        data-pending={isMetaPending ? "true" : "false"}
+      >
+        <div>
+          <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+            <span className="whitespace-nowrap">XCursor Binary</span>
+            <span
+              aria-live="polite"
+              className={cn(
+                "sr-only font-mono text-[10.5px] font-medium text-[var(--ink-secondary)] transition-opacity duration-100 sm:not-sr-only sm:inline-block sm:w-[66px]",
+                isMetaPending ? "sm:opacity-100" : "sm:opacity-0"
+              )}
+            >
+              {isMetaPending ? "Updating…" : ""}
+            </span>
           </div>
-          <div>
-            <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
-              Embedded Chunks
-            </div>
-            <div className="mt-0.5 font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
-              {xcursorMeta.header.imageCount} image
-              {xcursorMeta.header.imageCount === 1 ? "" : "s"}
-              {normalized.jifRate ? ` · ${normalized.jifRate} jif` : ""}
-            </div>
+          <div
+            className={cn(
+              "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
+              isMetaPending && "opacity-65"
+            )}
+          >
+            {xcursorMeta
+              ? `${xcursorMeta.header.magic} v${xcursorMeta.header.version} · ${formatBytes(xcursorMeta.header.byteLength)}`
+              : "—"}
           </div>
         </div>
-      )}
+        <div>
+          <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+            Embedded Chunks
+          </div>
+          <div
+            className={cn(
+              "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
+              isMetaPending && "opacity-65"
+            )}
+          >
+            {xcursorMeta
+              ? `${xcursorMeta.header.imageCount} image${
+                  xcursorMeta.header.imageCount === 1 ? "" : "s"
+                }${normalized.jifRate ? ` · ${normalized.jifRate} jif` : ""}`
+              : "—"}
+          </div>
+        </div>
+      </div>
 
       {/* Compatibility Aliases */}
       {symlinks.length > 0 && (

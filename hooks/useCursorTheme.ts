@@ -37,6 +37,24 @@ import {
   decodeCursorBatch,
   isAbortError,
 } from "@/lib/nkx/worker-client";
+import {
+  canRedo as canRedoStack,
+  canUndo as canUndoStack,
+  clearUndoStack,
+  createUndoStack,
+  pushUndoState,
+  redo as redoStack,
+  shouldCoalesceEdit,
+  undo as undoStackStep,
+  type UndoStack,
+} from "@/lib/nkx/undo-stack";
+import {
+  applyHistoryState,
+  captureHistoryState,
+  hasTrackedOptionChange,
+  historyFingerprint,
+  type WorkspaceHistoryState,
+} from "@/lib/nkx/workspace-history";
 
 export type FilterMode = "all" | "mapped" | "extras";
 export type InputSourceKind = "ZIP Archive" | "Folder" | "Files" | "Demo" | null;
@@ -67,6 +85,10 @@ export interface WorkspaceSnapshot {
   builtSummary: BuiltThemeSummary | null;
   hasManualEdits: boolean;
   primaryByRole: Record<string, string>;
+  undoStack: UndoStack<WorkspaceHistoryState>;
+  itemPool: Map<string, LoadedCursorItem>;
+  cleanHistoryKey: string;
+  hasTextEdits: boolean;
 }
 
 export interface ImportBatchOutcome {
@@ -265,9 +287,84 @@ export function useCursorTheme() {
   );
   const [savedWorkspace, setSavedWorkspace] =
     useState<WorkspaceSnapshot | null>(null);
+  const [undoStackState, setUndoStackState] = useState<
+    UndoStack<WorkspaceHistoryState>
+  >(() => createUndoStack(captureHistoryState([], {}, DEFAULT_OPTIONS)));
 
   const importRunIdRef = useRef(0);
   const importAbortRef = useRef<AbortController | null>(null);
+  // Holds item object references (including deleted items) so Undo restores them without cloning pixel buffers
+  const itemPoolRef = useRef<Map<string, LoadedCursorItem>>(new Map());
+  const itemsRef = useRef<LoadedCursorItem[]>([]);
+  const primaryByRoleRef = useRef<Record<string, string>>({});
+  const optionsRef = useRef<ThemeBuildOptions>(DEFAULT_OPTIONS);
+  const undoStackRef = useRef<UndoStack<WorkspaceHistoryState>>(undoStackState);
+  const cleanHistoryKeyRef = useRef<string>(
+    historyFingerprint(undoStackState.present)
+  );
+  const hasTextEditsRef = useRef(false);
+  const lastCoalesceRef = useRef<{ key: string | null; at: number }>({
+    key: null,
+    at: 0,
+  });
+
+  itemsRef.current = items;
+  primaryByRoleRef.current = primaryByRole;
+  optionsRef.current = options;
+  undoStackRef.current = undoStackState;
+
+  const commitHistoryState = useCallback(
+    (
+      nextItems: LoadedCursorItem[],
+      nextPrimaryByRole: Record<string, string>,
+      nextOptions: ThemeBuildOptions,
+      coalesceKey: string | null = null
+    ) => {
+      const nextSnapshot = captureHistoryState(
+        nextItems,
+        nextPrimaryByRole,
+        nextOptions
+      );
+      const now = Date.now();
+      const replacePresent = shouldCoalesceEdit(
+        lastCoalesceRef.current.key,
+        lastCoalesceRef.current.at,
+        coalesceKey,
+        now
+      );
+      lastCoalesceRef.current = { key: coalesceKey, at: now };
+      const nextStack = pushUndoState(undoStackRef.current, nextSnapshot, {
+        replacePresent,
+      });
+      undoStackRef.current = nextStack;
+      setUndoStackState(nextStack);
+    },
+    []
+  );
+
+  const resetHistoryState = useCallback(
+    (
+      nextItems: LoadedCursorItem[],
+      nextPrimaryByRole: Record<string, string>,
+      nextOptions: ThemeBuildOptions,
+      markAsClean = false
+    ) => {
+      const baseline = captureHistoryState(
+        nextItems,
+        nextPrimaryByRole,
+        nextOptions
+      );
+      const freshStack = clearUndoStack(baseline);
+      undoStackRef.current = freshStack;
+      setUndoStackState(freshStack);
+      lastCoalesceRef.current = { key: null, at: 0 };
+      if (markAsClean) {
+        cleanHistoryKeyRef.current = historyFingerprint(baseline);
+        hasTextEditsRef.current = false;
+      }
+    },
+    []
+  );
 
   const beginImportRun = useCallback(() => {
     importRunIdRef.current += 1;
@@ -517,17 +614,23 @@ export function useCursorTheme() {
         setInfFileName(null);
       }
 
+      const nextOptions = demoMeta
+        ? demoMeta.options
+        : inferredThemeName &&
+          (replaceExisting || optionsRef.current.themeName === "ConvertedTheme")
+        ? { ...optionsRef.current, themeName: inferredThemeName }
+        : optionsRef.current;
+
       if (demoMeta) {
+        optionsRef.current = demoMeta.options;
         setOptions(demoMeta.options);
         setInputSource(demoMeta.inputSource);
         setHasManualEdits(false);
         setFilterMode("all");
       } else {
-        if (
-          inferredThemeName &&
-          (replaceExisting || options.themeName === "ConvertedTheme")
-        ) {
-          setOptions((prev) => ({ ...prev, themeName: inferredThemeName! }));
+        if (nextOptions !== optionsRef.current) {
+          optionsRef.current = nextOptions;
+          setOptions(nextOptions);
         }
         if (parsedItems.length > 0) {
           setInputSource((prev) =>
@@ -539,46 +642,65 @@ export function useCursorTheme() {
                 : "Files"
               : prev
           );
-          if (!replaceExisting && items.length > 0) {
+          if (!replaceExisting && itemsRef.current.length > 0) {
             setHasManualEdits(true);
           }
         }
       }
 
+      const baseItems = replaceExisting ? [] : itemsRef.current;
+      const updatedBase =
+        infEntry && activeInfMap
+          ? baseItems.map((item) => {
+              if (item.matchSource === "manual" || item.status !== "parsed") {
+                return item;
+              }
+              const det = detectCursorRole(item.fileName, activeInfMap);
+              return {
+                ...item,
+                detectedRole: det.linuxName,
+                assignedRole: det.linuxName ?? "extras",
+                matchSource: det.matchSource,
+                matchReason: det.matchReason,
+                isExtra: !det.linuxName,
+              };
+            })
+          : baseItems;
+
+      const combined = [...updatedBase, ...parsedItems];
+      const nextPrimary = replaceExisting ? {} : primaryByRoleRef.current;
+
+      // Populate item pool by reference (zero pixel duplication)
+      if (replaceExisting) {
+        itemPoolRef.current = new Map();
+      }
+      for (const item of combined) {
+        itemPoolRef.current.set(item.id, item);
+      }
+
+      itemsRef.current = combined;
+      primaryByRoleRef.current = nextPrimary;
+      if (replaceExisting) {
+        setPrimaryByRole(nextPrimary);
+      }
       setBuiltSummary(null);
       setWarnings(collectedWarnings);
+      setItems(combined);
+      if (!selectedId || replaceExisting) {
+        const firstValid = combined.find((i) => i.status === "parsed");
+        setSelectedId(firstValid?.id ?? combined[0]?.id ?? null);
+      }
 
-      setItems((prev) => {
-        const base = replaceExisting ? [] : prev;
-        const updatedBase =
-          infEntry && activeInfMap
-            ? base.map((item) => {
-                if (item.matchSource === "manual" || item.status !== "parsed") {
-                  return item;
-                }
-                const det = detectCursorRole(item.fileName, activeInfMap);
-                return {
-                  ...item,
-                  detectedRole: det.linuxName,
-                  assignedRole: det.linuxName ?? "extras",
-                  matchSource: det.matchSource,
-                  matchReason: det.matchReason,
-                  isExtra: !det.linuxName,
-                };
-              })
-            : base;
-
-        const combined = [...updatedBase, ...parsedItems];
-        if (!selectedId || replaceExisting) {
-          const firstValid = combined.find((i) => i.status === "parsed");
-          setSelectedId(firstValid?.id ?? combined[0]?.id ?? null);
-        }
-        return combined;
-      });
+      resetHistoryState(
+        combined,
+        nextPrimary,
+        nextOptions,
+        Boolean(replaceExisting)
+      );
 
       return parsedItems.length;
     },
-    [infFileName, infMapping, items.length, options.themeName, selectedId]
+    [infFileName, infMapping, resetHistoryState, selectedId]
   );
 
   const processPendingBrowserFiles = useCallback(
@@ -690,7 +812,7 @@ export function useCursorTheme() {
   );
 
   const handleLoadDemo = useCallback(async (): Promise<boolean> => {
-    // Snapshot non-demo user workspace before switching to Demo Theme
+    // Snapshot non-demo user workspace (including history stack & pool references) before switching to Demo Theme
     if (items.length > 0 && inputSource !== "Demo") {
       setSavedWorkspace({
         items,
@@ -703,6 +825,10 @@ export function useCursorTheme() {
         builtSummary,
         hasManualEdits,
         primaryByRole,
+        undoStack: undoStackRef.current,
+        itemPool: new Map(itemPoolRef.current),
+        cleanHistoryKey: cleanHistoryKeyRef.current,
+        hasTextEdits: hasTextEditsRef.current,
       });
     }
 
@@ -790,6 +916,15 @@ export function useCursorTheme() {
   const handleRestoreWorkspace = useCallback(() => {
     if (!savedWorkspace) return;
     handleCancelImport();
+    itemPoolRef.current = new Map(savedWorkspace.itemPool);
+    itemsRef.current = savedWorkspace.items;
+    primaryByRoleRef.current = savedWorkspace.primaryByRole;
+    optionsRef.current = savedWorkspace.options;
+    undoStackRef.current = savedWorkspace.undoStack;
+    cleanHistoryKeyRef.current = savedWorkspace.cleanHistoryKey;
+    hasTextEditsRef.current = savedWorkspace.hasTextEdits;
+    lastCoalesceRef.current = { key: null, at: 0 };
+
     setItems(savedWorkspace.items);
     setInfFileName(savedWorkspace.infFileName);
     setInfMapping(savedWorkspace.infMapping);
@@ -800,46 +935,110 @@ export function useCursorTheme() {
     setBuiltSummary(savedWorkspace.builtSummary);
     setHasManualEdits(savedWorkspace.hasManualEdits);
     setPrimaryByRole(savedWorkspace.primaryByRole);
+    setUndoStackState(savedWorkspace.undoStack);
     setWarnings([]);
     setSavedWorkspace(null);
   }, [handleCancelImport, savedWorkspace]);
 
-  const handleSetPrimary = useCallback((role: string, itemId: string) => {
-    if (!role || role === "extras") return;
-    setBuiltSummary(null);
-    setHasManualEdits(true);
-    setPrimaryByRole((prev) => ({ ...prev, [role]: itemId }));
-  }, []);
+  const applyRestoredHistory = useCallback(
+    (nextStack: UndoStack<WorkspaceHistoryState>) => {
+      const restored = applyHistoryState(
+        nextStack.present,
+        itemPoolRef.current,
+        optionsRef.current
+      );
+      undoStackRef.current = nextStack;
+      itemsRef.current = restored.items;
+      primaryByRoleRef.current = restored.primaryByRole;
+      optionsRef.current = restored.options;
+      lastCoalesceRef.current = { key: null, at: 0 };
 
-  const handleRoleChange = useCallback((id: string, newRole: string) => {
-    setBuiltSummary(null);
-    setHasManualEdits(true);
-    setItems((prev) =>
-      prev.map((item) => {
+      setUndoStackState(nextStack);
+      setItems(restored.items);
+      setPrimaryByRole(restored.primaryByRole);
+      setOptions(restored.options);
+      setBuiltSummary(null);
+      setSelectedId((prevSelected) => {
+        if (prevSelected && restored.items.some((i) => i.id === prevSelected)) {
+          return prevSelected;
+        }
+        return restored.items[0]?.id ?? null;
+      });
+      if (inputSource === "Demo") {
+        const isCleanNow =
+          !hasTextEditsRef.current &&
+          historyFingerprint(nextStack.present) === cleanHistoryKeyRef.current;
+        setHasManualEdits(!isCleanNow);
+      } else {
+        setHasManualEdits(true);
+      }
+    },
+    [inputSource]
+  );
+
+  const handleUndo = useCallback(() => {
+    const current = undoStackRef.current;
+    if (!canUndoStack(current)) return;
+    applyRestoredHistory(undoStackStep(current));
+  }, [applyRestoredHistory]);
+
+  const handleRedo = useCallback(() => {
+    const current = undoStackRef.current;
+    if (!canRedoStack(current)) return;
+    applyRestoredHistory(redoStack(current));
+  }, [applyRestoredHistory]);
+
+  const handleSetPrimary = useCallback(
+    (role: string, itemId: string) => {
+      if (!role || role === "extras") return;
+      const nextPrimary = { ...primaryByRoleRef.current, [role]: itemId };
+      primaryByRoleRef.current = nextPrimary;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setPrimaryByRole(nextPrimary);
+      commitHistoryState(itemsRef.current, nextPrimary, optionsRef.current);
+    },
+    [commitHistoryState]
+  );
+
+  const handleRoleChange = useCallback(
+    (id: string, newRole: string) => {
+      const nextItems = itemsRef.current.map((item) => {
         if (item.id !== id) return item;
         const isExtra = newRole === "extras";
         return {
           ...item,
           assignedRole: newRole,
           isExtra,
-          matchSource: "manual",
+          matchSource: "manual" as const,
           matchReason: undefined,
         };
-      })
-    );
-    setPrimaryByRole((prev) => {
-      let changed = false;
-      const next: Record<string, string> = {};
-      for (const [role, winnerId] of Object.entries(prev)) {
+      });
+      let changedPrimary = false;
+      const nextPrimary: Record<string, string> = {};
+      for (const [role, winnerId] of Object.entries(primaryByRoleRef.current)) {
         if (winnerId === id && role !== newRole) {
-          changed = true;
+          changedPrimary = true;
           continue;
         }
-        next[role] = winnerId;
+        nextPrimary[role] = winnerId;
       }
-      return changed ? next : prev;
-    });
-  }, []);
+      const resolvedPrimary = changedPrimary
+        ? nextPrimary
+        : primaryByRoleRef.current;
+
+      itemsRef.current = nextItems;
+      primaryByRoleRef.current = resolvedPrimary;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(nextItems);
+      if (changedPrimary) {
+        setPrimaryByRole(resolvedPrimary);
+      }
+      commitHistoryState(nextItems, resolvedPrimary, optionsRef.current);
+    },
+    [commitHistoryState]
+  );
 
   const handleHotspotChange = useCallback(
     (
@@ -849,74 +1048,93 @@ export function useCursorTheme() {
       hotspotY: number
     ) => {
       if (sourceNominalSize <= 0) return;
+      const nextItems = itemsRef.current.map((item) => {
+        if (item.id !== id || !item.animation) return item;
+        const updatedSizes = item.animation.sizes.map((cs) => ({
+          ...cs,
+          frames: cs.frames.map((frame) => {
+            const scaleX = frame.width / sourceNominalSize;
+            const scaleY = frame.height / sourceNominalSize;
+            return {
+              ...frame,
+              hotspotX: Math.max(
+                0,
+                Math.min(
+                  Math.round(hotspotX * scaleX),
+                  Math.max(0, frame.width - 1)
+                )
+              ),
+              hotspotY: Math.max(
+                0,
+                Math.min(
+                  Math.round(hotspotY * scaleY),
+                  Math.max(0, frame.height - 1)
+                )
+              ),
+            };
+          }),
+        }));
+        return {
+          ...item,
+          animation: { ...item.animation, sizes: updatedSizes },
+        };
+      });
+
+      itemsRef.current = nextItems;
       setBuiltSummary(null);
       setHasManualEdits(true);
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== id || !item.animation) return item;
-          const updatedSizes = item.animation.sizes.map((cs) => ({
-            ...cs,
-            frames: cs.frames.map((frame) => {
-              const scaleX = frame.width / sourceNominalSize;
-              const scaleY = frame.height / sourceNominalSize;
-              return {
-                ...frame,
-                hotspotX: Math.max(
-                  0,
-                  Math.min(
-                    Math.round(hotspotX * scaleX),
-                    Math.max(0, frame.width - 1)
-                  )
-                ),
-                hotspotY: Math.max(
-                  0,
-                  Math.min(
-                    Math.round(hotspotY * scaleY),
-                    Math.max(0, frame.height - 1)
-                  )
-                ),
-              };
-            }),
-          }));
-          return {
-            ...item,
-            animation: { ...item.animation, sizes: updatedSizes },
-          };
-        })
+      setItems(nextItems);
+      commitHistoryState(
+        nextItems,
+        primaryByRoleRef.current,
+        optionsRef.current,
+        `hotspot:${id}:${sourceNominalSize}`
       );
     },
-    []
+    [commitHistoryState]
   );
 
   const handleRemoveItem = useCallback(
     (id: string) => {
+      const nextItems = itemsRef.current.filter((item) => item.id !== id);
+      let changedPrimary = false;
+      const nextPrimary: Record<string, string> = {};
+      for (const [role, winnerId] of Object.entries(primaryByRoleRef.current)) {
+        if (winnerId === id) {
+          changedPrimary = true;
+          continue;
+        }
+        nextPrimary[role] = winnerId;
+      }
+      const resolvedPrimary = changedPrimary
+        ? nextPrimary
+        : primaryByRoleRef.current;
+
+      // Intentionally keep the removed item reference in itemPoolRef so Undo restores it with zero pixel cloning
+      itemsRef.current = nextItems;
+      primaryByRoleRef.current = resolvedPrimary;
       setBuiltSummary(null);
       setHasManualEdits(true);
-      setItems((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        if (selectedId === id) {
-          setSelectedId(next[0]?.id ?? null);
-        }
-        return next;
-      });
-      setPrimaryByRole((prev) => {
-        let changed = false;
-        const next: Record<string, string> = {};
-        for (const [role, winnerId] of Object.entries(prev)) {
-          if (winnerId === id) {
-            changed = true;
-            continue;
-          }
-          next[role] = winnerId;
-        }
-        return changed ? next : prev;
-      });
+      setItems(nextItems);
+      if (selectedId === id) {
+        setSelectedId(nextItems[0]?.id ?? null);
+      }
+      if (changedPrimary) {
+        setPrimaryByRole(resolvedPrimary);
+      }
+      commitHistoryState(nextItems, resolvedPrimary, optionsRef.current);
     },
-    [selectedId]
+    [commitHistoryState, selectedId]
   );
 
   const handleClearAll = useCallback(() => {
     handleCancelImport();
+    itemPoolRef.current = new Map();
+    itemsRef.current = [];
+    primaryByRoleRef.current = {};
+    optionsRef.current = DEFAULT_OPTIONS;
+    resetHistoryState([], {}, DEFAULT_OPTIONS, true);
+
     setItems([]);
     setInfFileName(null);
     setInfMapping(null);
@@ -931,16 +1149,31 @@ export function useCursorTheme() {
     setHasManualEdits(false);
     setPrimaryByRole({});
     setSavedWorkspace(null);
-  }, [handleCancelImport]);
+  }, [handleCancelImport, resetHistoryState]);
 
   const dismissWarnings = useCallback(() => {
     setWarnings([]);
   }, []);
 
-  const updateOptions = useCallback((patch: Partial<ThemeBuildOptions>) => {
-    setHasManualEdits(true);
-    setOptions((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const updateOptions = useCallback(
+    (patch: Partial<ThemeBuildOptions>) => {
+      const nextOptions = { ...optionsRef.current, ...patch };
+      optionsRef.current = nextOptions;
+      setHasManualEdits(true);
+      setOptions(nextOptions);
+      if (hasTrackedOptionChange(patch)) {
+        commitHistoryState(
+          itemsRef.current,
+          primaryByRoleRef.current,
+          nextOptions
+        );
+      } else {
+        // Free-text metadata fields are intentionally excluded from the Undo stack
+        hasTextEditsRef.current = true;
+      }
+    },
+    [commitHistoryState]
+  );
 
   /**
    * Exports theme options and cursor overrides as a versioned JSON file.
@@ -990,10 +1223,8 @@ export function useCursorTheme() {
         return { ok: false, error: parsed.error };
       }
 
-      const result = applyProjectSettings(items, parsed.settings);
-      setItems(result.items);
-      setPrimaryByRole(result.primaryByRole);
-      setOptions({
+      const result = applyProjectSettings(itemsRef.current, parsed.settings);
+      const nextOptions: ThemeBuildOptions = {
         themeName: parsed.settings.options.themeName,
         author: parsed.settings.options.author,
         comment: parsed.settings.options.comment,
@@ -1006,9 +1237,18 @@ export function useCursorTheme() {
         upscaleAlgorithm: parsed.settings.options.upscaleAlgorithm,
         downscaleAlgorithm: parsed.settings.options.downscaleAlgorithm,
         mirrorLeftHanded: parsed.settings.options.mirrorLeftHanded,
-      });
+      };
+      itemsRef.current = result.items;
+      primaryByRoleRef.current = result.primaryByRole;
+      optionsRef.current = nextOptions;
+      hasTextEditsRef.current = true;
+
+      setItems(result.items);
+      setPrimaryByRole(result.primaryByRole);
+      setOptions(nextOptions);
       setBuiltSummary(null);
       setHasManualEdits(true);
+      commitHistoryState(result.items, result.primaryByRole, nextOptions);
 
       return {
         ok: true,
@@ -1019,7 +1259,7 @@ export function useCursorTheme() {
         migratedFromVersion: parsed.migratedFromVersion,
       };
     },
-    [items]
+    [commitHistoryState]
   );
 
   return {
@@ -1059,5 +1299,9 @@ export function useCursorTheme() {
     handleClearAll,
     handleExportSettings,
     handleImportSettings,
+    canUndo: canUndoStack(undoStackState),
+    canRedo: canRedoStack(undoStackState),
+    handleUndo,
+    handleRedo,
   };
 }

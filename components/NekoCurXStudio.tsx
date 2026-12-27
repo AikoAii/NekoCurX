@@ -74,20 +74,47 @@ export default function NekoCurXStudio() {
     setSelectedId: setThemeSelectedId,
   } = theme;
 
-  // Keyboard shortcuts when workspace is active: ArrowUp/ArrowDown switch cursors, Space toggles Play/Pause
+  const {
+    handleUndo: runUndo,
+    handleRedo: runRedo,
+  } = theme;
+
+  // Keyboard shortcuts when workspace is active:
+  // Ctrl/Cmd+Z (Undo), Ctrl/Cmd+Shift+Z or Ctrl+Y (Redo), ArrowUp/ArrowDown switch cursors, Space toggles Play/Pause
   useEffect(() => {
     if (themeItems.length === 0 || confirmState) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
-      if (
+      const isEditable =
         tag === "input" ||
         tag === "select" ||
         tag === "textarea" ||
-        tag === "button" ||
-        target?.isContentEditable
-      ) {
+        target?.isContentEditable;
+
+      if (isEditable) {
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const lowerKey = e.key.toLowerCase();
+        if (lowerKey === "z" && !e.shiftKey) {
+          e.preventDefault();
+          runUndo();
+          return;
+        }
+        if (
+          (lowerKey === "z" && e.shiftKey) ||
+          (lowerKey === "y" && !e.shiftKey)
+        ) {
+          e.preventDefault();
+          runRedo();
+          return;
+        }
+      }
+
+      if (tag === "button") {
         return;
       }
 
@@ -113,6 +140,8 @@ export default function NekoCurXStudio() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     confirmState,
+    runRedo,
+    runUndo,
     themeItems.length,
     themeFilteredItems,
     themeSelectedItem?.id,
@@ -488,6 +517,10 @@ export default function NekoCurXStudio() {
                 themeName={theme.options.themeName}
                 inputSource={theme.inputSource}
                 counts={theme.counts}
+                canUndo={theme.canUndo}
+                canRedo={theme.canRedo}
+                onUndo={theme.handleUndo}
+                onRedo={theme.handleRedo}
                 hasSavedWorkspace={theme.hasSavedWorkspace}
                 onRestoreWorkspace={handleRestoreWorkspace}
                 onBackHome={handleClearAll}
