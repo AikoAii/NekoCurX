@@ -1,6 +1,6 @@
 # NekoCurX
 
-> Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, Hyprland, Flatpak, and NixOS / Immutable systems.
+> Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, Hyprland, Niri, Flatpak, and NixOS / Immutable systems.
 
 - **Version:** 1.3.0
 - **Live App:** https://nekocurx.vercel.app
@@ -10,7 +10,7 @@
 
 ## Purpose
 
-NekoCurX is a browser-based converter and inspector migrated from the original C++20 `libXcursor` CLI utility. It turns Windows animated and static cursor packs into ready-to-install Linux cursor themes compatible with **X11**, **Wayland**, **Hyprland**, **GNOME**, **KDE Plasma**, **Flatpak**, and **NixOS / Immutable** desktops.
+NekoCurX is a browser-based converter and inspector migrated from the original C++20 `libXcursor` CLI utility. It turns Windows animated and static cursor packs into ready-to-install Linux cursor themes compatible with **X11**, **Wayland**, **Hyprland**, **Niri**, **GNOME**, **KDE Plasma**, **Flatpak**, and **NixOS / Immutable** desktops.
 
 ## Key Features
 
@@ -39,7 +39,7 @@ NekoCurX processes every file locally inside the user's browser using client-sid
 
 ## Compatibility
 
-Generated themes export **XCursor 1.0** format (not native Hyprcursor) and target Linux desktop environments and compositors including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **GNOME** (`gsettings`), **KDE Plasma**, **Flatpak** (`flatpak override`), **NixOS / Immutable** (`home.pointerCursor`, Silverblue/Kinoite/Bazzite), and **nwg-look**.
+Generated themes export **XCursor 1.0** format (not native Hyprcursor) and target Linux desktop environments and compositors including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **Niri** (`config.kdl` `cursor {}`), **GNOME** (`gsettings`), **KDE Plasma**, **Flatpak** (`flatpak override`), **NixOS / Immutable** (`home.pointerCursor`, Silverblue/Kinoite/Bazzite), and **nwg-look**.
 
 ## Tech Stack
 

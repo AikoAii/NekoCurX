@@ -173,6 +173,22 @@ env = XCURSOR_THEME,Shima-Rin
 env = XCURSOR_SIZE,32
 ```
 
+### Niri / Wayland
+
+```bash
+unzip Shima-Rin-Linux.zip && cd Shima-Rin-Linux
+bash ./install.sh
+```
+
+Add or update the top-level `cursor` block in `~/.config/niri/config.kdl` (live-reloaded automatically on save; run `niri validate` to verify syntax):
+
+```kdl
+cursor {
+    xcursor-theme "Shima-Rin"
+    xcursor-size 32
+}
+```
+
 ### GNOME / GTK
 
 ```bash

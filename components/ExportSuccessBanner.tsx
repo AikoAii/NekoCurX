@@ -83,12 +83,12 @@ export default function ExportSuccessBanner({
         extras · {summary.symlinkCount} links
       </p>
 
-      {/* 6-target switcher (3x2 grid fits 375px mobile & narrow desktop sidebar) */}
+      {/* Target switcher (wraps cleanly at 375px mobile & narrow desktop sidebar) */}
       <div
         role="tablist"
         aria-label="Quick install target"
         onKeyDown={handleTabKeyDown}
-        className="mt-3 grid grid-cols-3 gap-1.5 pb-1 pr-1"
+        className="mt-3 flex flex-wrap gap-1.5 pb-1 pr-1"
       >
         {INSTALL_TARGETS.map((target) => {
           const active = target.id === targetId;
@@ -106,7 +106,7 @@ export default function ExportSuccessBanner({
                 setTargetId(target.id);
               }}
               className={cn(
-                "h-8 whitespace-nowrap rounded-[7px] px-1.5 text-[11.5px] font-semibold transition-colors duration-100",
+                "h-8 flex-auto whitespace-nowrap rounded-[7px] px-2.5 text-[11.5px] font-semibold transition-colors duration-100",
                 active
                   ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
                   : "border-2 border-transparent text-[var(--ink-primary)]/80 hover:bg-black/5 hover:text-[var(--ink-primary)] dark:hover:bg-white/10"

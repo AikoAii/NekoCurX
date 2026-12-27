@@ -96,8 +96,14 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   // Exercise Install Guide tabs (click + keyboard ArrowRight)
   const installSection = page.locator("#install");
   await installSection.scrollIntoViewIfNeeded();
+  const niriTab = installSection.getByRole("tab", { name: /Niri \/ Wayland/i });
+  await niriTab.click();
+  await expect(niriTab).toHaveAttribute("aria-selected", "true");
+  await expect(installSection).toContainText("~/.config/niri/config.kdl");
+  await expect(installSection).toContainText('xcursor-theme "MyTheme"');
+  await niriTab.focus();
+  await page.keyboard.press("ArrowRight");
   const gnomeTab = installSection.getByRole("tab", { name: /GNOME \/ GTK/i });
-  await gnomeTab.click();
   await expect(gnomeTab).toHaveAttribute("aria-selected", "true");
   await gnomeTab.focus();
   await page.keyboard.press("ArrowRight");
@@ -118,7 +124,7 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   // Exercise FAQ accordion expand / collapse
   const faqSection = page.locator("#faq");
   await faqSection.scrollIntoViewIfNeeded();
-  await expect(faqSection.locator("button[aria-expanded]")).toHaveCount(13);
+  await expect(faqSection.locator("button[aria-expanded]")).toHaveCount(14);
   const secondFaq = faqSection.getByRole("button", {
     name: /Can I drop a \.zip pack directly/i,
   });
@@ -280,6 +286,10 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   ).toBeVisible();
   await expect(
     page.getByText(/hyprctl setcursor "NekoPlaywright" 32/i)
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Niri", exact: true }).click();
+  await expect(
+    page.getByText(/xcursor-theme "NekoPlaywright"; xcursor-size 32;/i)
   ).toBeVisible();
   await page.getByRole("tab", { name: "GNOME", exact: true }).click();
   await expect(

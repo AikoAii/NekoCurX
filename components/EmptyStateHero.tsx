@@ -59,7 +59,7 @@ export default function EmptyStateHero({
             <code className="font-mono text-[0.92em] font-semibold text-[var(--ink-primary)]">
               .zip
             </code>{" "}
-            cursor packs into XCursor 1.0 themes for X11, Wayland, and Hyprland.
+            cursor packs into XCursor 1.0 themes for X11, Wayland, Hyprland, and Niri.
           </p>
 
           {/* Static Neo-Brutalist Dropzone */}
