@@ -16,12 +16,12 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/workspace-light.png" alt="NekoCurX Light Mode workspace showing cursor list, Inspect panel, and Effects controls" />
+  <img src="docs/screenshots/hero-light.png" alt="NekoCurX Light Mode landing hero showing header, logo, headline, and dropzone" />
 </p>
 
-| Slot Board & Floating PiP Preview | Desktop Simulator (`24–64px` + Mirror) |
+| Demo theme workspace | Interactive Desktop Simulator |
 | :---: | :---: |
-| <img src="docs/screenshots/slotboard-pip.png" alt="NekoCurX 15-role Slot Board in Light Mode with active Floating Picture-in-Picture cursor preview" /> | <img src="docs/screenshots/desktop-sim.png" alt="NekoCurX Desktop Simulator in Light Mode testing all 15 XCursor roles live over light wallpaper" /> |
+| <img src="docs/screenshots/workspace-light.png" alt="NekoCurX Light Mode workspace with Shima Rin demo theme, cursor list, and Inspect panel" /> | <img src="docs/screenshots/desktop-sim.png" alt="NekoCurX Interactive Desktop Simulator in Light Mode with 24–64px size and Mirror controls" /> |
 
 ## Key Features
 
