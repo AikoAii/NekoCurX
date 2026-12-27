@@ -2,6 +2,7 @@ import { safeFolderName } from "@/lib/nkx/shell-utils";
 
 export type InstallTargetId =
   | "hyprland"
+  | "niri"
   | "gnome"
   | "kde"
   | "x11"
@@ -26,6 +27,11 @@ export function quoteShellArg(value: string): string {
 /** Single-quote escaping for gsettings literal strings shown in UI copy blocks. */
 function quoteSingleShellArg(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+/** Double-quote escaping for KDL string literals shown in UI copy blocks. */
+function quoteKdlString(value: string): string {
+  return `"${value.replace(/(["\\])/g, "\\$1")}"`;
 }
 
 function unzipAndEnterLines(safeName: string): string[] {
@@ -62,6 +68,34 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
         "# Persist in ~/.config/hypr/hyprland.conf",
         `env = XCURSOR_THEME,${safeName}`,
         "env = XCURSOR_SIZE,32",
+      ].join("\n"),
+  },
+  {
+    id: "niri",
+    label: "Niri / Wayland",
+    shortLabel: "Niri",
+    steps: [
+      "Extract the ZIP archive and run bash ./install.sh to copy files into ~/.local/share/icons/ with symlinks intact.",
+      "Add xcursor-theme and xcursor-size to the cursor block in ~/.config/niri/config.kdl — niri live-reloads on save.",
+      "Run niri validate to check syntax, and restart open apps if they keep the previous cursor.",
+    ],
+    note: "Note: Niri sets XCURSOR_THEME and XCURSOR_SIZE from cursor {}. Use the folder/CLI ID (no spaces) for xcursor-theme; for GTK, XWayland, or Flatpak fallbacks, see the matching tabs.",
+    buildQuickCommands: (safeName) => [
+      ...unzipAndEnterLines(safeName),
+      "# ~/.config/niri/config.kdl",
+      `cursor { xcursor-theme ${quoteKdlString(safeName)}; xcursor-size 32; }`,
+    ],
+    buildGuideCode: (safeName) =>
+      [
+        ...unzipAndEnterLines(safeName),
+        "",
+        "# ~/.config/niri/config.kdl (live-reloads on save)",
+        "cursor {",
+        `    xcursor-theme ${quoteKdlString(safeName)}`,
+        "    xcursor-size 32",
+        "}",
+        "",
+        "niri validate",
       ].join("\n"),
   },
   {

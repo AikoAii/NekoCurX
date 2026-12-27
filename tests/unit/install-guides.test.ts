@@ -8,9 +8,10 @@ import {
 import { safeFolderName } from "@/lib/nkx/theme-builder";
 
 describe("install-guides", () => {
-  it("exposes all 6 targets including flatpak and nixos with non-empty definitions", () => {
+  it("exposes all 7 targets including niri, flatpak, and nixos with non-empty definitions", () => {
     expect(INSTALL_TARGETS.map((t) => t.id)).toEqual([
       "hyprland",
+      "niri",
       "gnome",
       "kde",
       "x11",
@@ -49,7 +50,25 @@ describe("install-guides", () => {
     expect(nixosCode).toContain("Silverblue");
   });
 
-  it("emits cd '<sanitized>-Linux' matching safeFolderName for all 6 targets", () => {
+  it("provides Niri KDL cursor config snippet and validation command", () => {
+    const niriTarget = getInstallTarget("niri");
+    expect(niriTarget.label).toBe("Niri / Wayland");
+    expect(niriTarget.shortLabel).toBe("Niri");
+
+    const niriCode = niriTarget.buildGuideCode("MyTheme");
+    expect(niriCode).toContain("~/.config/niri/config.kdl");
+    expect(niriCode).toContain('xcursor-theme "MyTheme"');
+    expect(niriCode).toContain("xcursor-size 32");
+    expect(niriCode).toContain("niri validate");
+    expect(niriCode).not.toContain("gsettings");
+
+    const quickCmd = buildQuickInstallCommand("niri", "Shima Rin");
+    expect(quickCmd).toContain('unzip "Shima-Rin-Linux.zip" && cd "Shima-Rin-Linux"');
+    expect(quickCmd).toContain("bash ./install.sh");
+    expect(quickCmd).toContain('xcursor-theme "Shima-Rin"; xcursor-size 32;');
+  });
+
+  it("emits cd '<sanitized>-Linux' matching safeFolderName for all 7 targets", () => {
     const names = [
       "NekoPlaywright",
       "Shima Rin Pack",
@@ -83,5 +102,9 @@ describe("install-guides", () => {
     const cmd = buildQuickInstallCommand("hyprland", "Foo$(touch /tmp/pwn)");
     expect(cmd).not.toContain("$(");
     expect(cmd).toContain('cd "Foo-(touch-tmp-pwn)-Linux"');
+
+    const niriCmd = buildQuickInstallCommand("niri", "Foo$(touch /tmp/pwn)");
+    expect(niriCmd).not.toContain("$(");
+    expect(niriCmd).toContain('xcursor-theme "Foo-(touch-tmp-pwn)"');
   });
 });

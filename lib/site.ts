@@ -12,7 +12,7 @@ export const SITE_TITLE =
   "NekoCurX — Windows to Linux Cursor Converter";
 
 export const SITE_DESCRIPTION =
-  "Convert Windows .ani, .cur, .ico, and .zip cursor packs into Linux XCursor 1.0 themes for X11, Wayland, and Hyprland.";
+  "Convert Windows .ani, .cur, .ico, and .zip cursor packs into Linux XCursor 1.0 themes for X11, Wayland, Hyprland, and Niri.";
 
 export const ACCEPT_FILES =
   ".ani,.cur,.ico,.inf,.zip,application/zip,application/x-zip-compressed";

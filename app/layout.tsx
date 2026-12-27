@@ -45,6 +45,7 @@ export const metadata: Metadata = {
     "cur to xcursor",
     "windows cursor linux",
     "hyprland cursor",
+    "niri cursor",
     "wayland cursor theme",
     "x11 cursor converter",
     "xcursor 1.0",
@@ -100,7 +101,7 @@ const webAppJsonLd = {
   image: `${SITE_URL}/og-image.png`,
   description: SITE_DESCRIPTION,
   applicationCategory: "UtilitiesApplication",
-  operatingSystem: "Any (Web Browser); output for Linux (X11, Wayland, Hyprland, Flatpak, NixOS)",
+  operatingSystem: "Any (Web Browser); output for Linux (X11, Wayland, Hyprland, Niri, Flatpak, NixOS)",
   offers: {
     "@type": "Offer",
     price: "0",

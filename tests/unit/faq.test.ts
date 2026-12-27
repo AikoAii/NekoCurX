@@ -23,7 +23,7 @@ describe("FAQ_ITEMS integrity and technical coverage", () => {
     }
   });
 
-  it("covers all 7 core technical topics with accurate details", () => {
+  it("covers all 8 core technical topics with accurate details", () => {
     const byId = new Map(FAQ_ITEMS.map((item) => [item.id, item]));
 
     // 1. Native Hyprcursor support
@@ -73,5 +73,14 @@ describe("FAQ_ITEMS integrity and technical coverage", () => {
     expect(mobile).toBeDefined();
     expect(mobile!.answer).toMatch(/\.zip/);
     expect(mobile!.answer).toMatch(/Linux desktop/i);
+
+    // 8. Niri Wayland compositor setup
+    const niri = byId.get("niri-cursor-setup");
+    expect(niri).toBeDefined();
+    expect(niri!.answer).toMatch(/config\.kdl/);
+    expect(niri!.answer).toMatch(/xcursor-theme/);
+    expect(niri!.answer).toMatch(/xcursor-size/);
+    expect(niri!.answer).toMatch(/niri validate/);
+    expect(niri!.answer).toMatch(/xwayland-satellite/i);
   });
 });

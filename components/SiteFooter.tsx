@@ -132,6 +132,15 @@ export default function SiteFooter({
               <li>
                 <button
                   type="button"
+                  onClick={() => onSelectGuideTab("niri")}
+                  className="block text-left font-medium transition-colors hover:text-[var(--ink-primary)] hover:underline hover:underline-offset-4"
+                >
+                  Niri / Wayland
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={() => onSelectGuideTab("gnome")}
                   className="block text-left font-medium transition-colors hover:text-[var(--ink-primary)] hover:underline hover:underline-offset-4"
                 >

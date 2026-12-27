@@ -29,7 +29,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     question:
       "Why is my cursor blurry, too small, or oversized on Wayland / HiDPI?",
     answer:
-      "Many Windows packs only contain a single 32px bitmap, which compositors scale unevenly under fractional or HiDPI scaling. Enabling Linux-Friendly Scaling in Export generates 24, 32, 48, 64, and optional 96px sizes (with opt-in upscaling and Pad/Stretch fit); match XCURSOR_SIZE across Hyprland, GTK, and Qt so apps render the same size.",
+      "Many Windows packs only contain a single 32px bitmap, which compositors scale unevenly under fractional or HiDPI scaling. Enabling Linux-Friendly Scaling in Export generates 24, 32, 48, 64, and optional 96px sizes (with opt-in upscaling and Pad/Stretch fit); match XCURSOR_SIZE across Hyprland, Niri, GTK, and Qt so apps render the same size.",
   },
   {
     id: "scaling-filter-choice",
@@ -44,6 +44,13 @@ export const FAQ_ITEMS: FaqItem[] = [
       "Does NekoCurX export native Hyprcursor themes, and why might Hyprland ignore my new theme?",
     answer:
       "No — NekoCurX exports XCursor 1.0 themes, not native Hyprcursor format. Hyprland checks hyprcursor themes before XCursor, so an active HYPRCURSOR_THEME can override XCURSOR_THEME. Unset HYPRCURSOR_THEME or match the theme name and size when using XCursor packs; missing cursor shapes fall back to the Inherits field on the Export tab.",
+  },
+  {
+    id: "niri-cursor-setup",
+    question:
+      "How do I apply a converted theme in Niri / Wayland, and why might some apps still show the old cursor?",
+    answer:
+      "Run bash ./install.sh to install the theme into ~/.local/share/icons/, then set xcursor-theme and xcursor-size inside the top-level cursor { } block in ~/.config/niri/config.kdl using the folder/CLI ID (no spaces). Niri live-reloads config.kdl on save (check syntax with niri validate) and exports XCURSOR_THEME and XCURSOR_SIZE for newly launched apps. Restart already-open apps, match GTK via gsettings or nwg-look, and configure ~/.icons/default/index.theme or the Flatpak override if xwayland-satellite or sandboxed apps fall back to the default cursor.",
   },
   {
     id: "hotspot-offset",
