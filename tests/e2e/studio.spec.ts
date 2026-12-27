@@ -1820,6 +1820,11 @@ test("Opt-in IndexedDB session recovery persists non-demo workspace, resets Undo
     "aria-checked",
     "false"
   );
+  // Wait for UI confirmation emitted strictly after IndexedDB delete tx.oncomplete
+  await expect(page.getByTestId("session-usage-text")).toHaveText(
+    "0.00 MB / 50 MB"
+  );
+  await expect(page.getByTestId("session-clear-btn")).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("session-restore-banner")).toHaveCount(0);
 });

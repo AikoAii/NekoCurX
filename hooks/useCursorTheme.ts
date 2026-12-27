@@ -328,6 +328,8 @@ export function useCursorTheme() {
   const [isRestoringSession, setIsRestoringSession] = useState(false);
 
   const sessionSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rememberSessionRef = useRef(false);
+  const sessionOpGenRef = useRef(0);
   const importRunIdRef = useRef(0);
   const importAbortRef = useRef<AbortController | null>(null);
   // Holds item object references (including deleted items) so Undo restores them without cloning pixel buffers
@@ -1513,10 +1515,12 @@ export function useCursorTheme() {
   useEffect(() => {
     let active = true;
     const pref = readRememberSessionPref();
+    rememberSessionRef.current = pref;
     setRememberSession(pref);
+    const opGen = sessionOpGenRef.current;
 
     void loadPersistedSession().then((res) => {
-      if (!active) return;
+      if (!active || opGen !== sessionOpGenRef.current) return;
       if (res.ok) {
         setSavedSessionMeta(extractSessionMeta(res.record));
         setHasPersistedSession(true);
@@ -1536,6 +1540,7 @@ export function useCursorTheme() {
   }, []);
 
   const persistCurrentWorkspaceNow = useCallback(async () => {
+    if (!rememberSessionRef.current) return;
     const currentItems = itemsRef.current;
     if (currentItems.length === 0) return;
     if (inputSource === "Demo") return;
@@ -1547,6 +1552,7 @@ export function useCursorTheme() {
         ? inputSource
         : null;
 
+    const opGen = sessionOpGenRef.current;
     const result = await savePersistedSession({
       items: currentItems,
       options: optionsRef.current,
@@ -1556,12 +1562,16 @@ export function useCursorTheme() {
       selectedId,
     });
 
+    if (opGen !== sessionOpGenRef.current || !rememberSessionRef.current) {
+      return;
+    }
+
     if (result.ok) {
       setHasPersistedSession(true);
       setSessionByteSize(result.byteSize);
       setSessionWarning(null);
       setSavedSessionMeta(null);
-    } else {
+    } else if (result.reason !== "cancelled") {
       setSessionWarning(result.error);
     }
   }, [infFileName, inputSource, selectedId]);
@@ -1596,6 +1606,9 @@ export function useCursorTheme() {
 
   const handleToggleRememberSession = useCallback(
     (enabled: boolean) => {
+      rememberSessionRef.current = enabled;
+      sessionOpGenRef.current += 1;
+      const opGen = sessionOpGenRef.current;
       setRememberSession(enabled);
       writeRememberSessionPref(enabled);
       if (sessionSaveTimerRef.current) {
@@ -1604,8 +1617,10 @@ export function useCursorTheme() {
       }
 
       if (!enabled) {
-        // Turning OFF immediately deletes saved local session for privacy
+        // Turning OFF immediately deletes saved local session for privacy;
+        // UI usage/button state clears only after tx.oncomplete resolves.
         void clearPersistedSession().then(() => {
+          if (opGen !== sessionOpGenRef.current) return;
           setHasPersistedSession(false);
           setSavedSessionMeta(null);
           setSessionByteSize(0);
@@ -1622,11 +1637,14 @@ export function useCursorTheme() {
   );
 
   const handleClearSavedSession = useCallback(async () => {
+    sessionOpGenRef.current += 1;
+    const opGen = sessionOpGenRef.current;
     if (sessionSaveTimerRef.current) {
       clearTimeout(sessionSaveTimerRef.current);
       sessionSaveTimerRef.current = null;
     }
     await clearPersistedSession();
+    if (opGen !== sessionOpGenRef.current) return;
     setHasPersistedSession(false);
     setSavedSessionMeta(null);
     setSessionByteSize(0);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_SESSION_BYTES,
   SESSION_SCHEMA_VERSION,
+  clearPersistedSession,
   deserializeSessionRecord,
   estimateSessionBytes,
   formatSessionMb,
@@ -176,6 +177,173 @@ describe("session-store pure helpers and quota/fallback safety", () => {
     expect(saved.ok).toBe(false);
     if (!saved.ok) {
       expect(saved.reason).toBe("unavailable");
+    }
+  });
+
+  it("serializes save then clear so an in-flight save cannot resurrect a cleared session", async () => {
+    const storeMap = new Map<string, unknown>();
+    const opLog: string[] = [];
+    let releaseBlockedOpen: (() => void) | null = null;
+    let notifyOpenStarted: (() => void) | null = null;
+    let firstOpenStarted = new Promise<void>((resolve) => {
+      notifyOpenStarted = resolve;
+    });
+    let blockNextOpen = true;
+
+    const fakeIndexedDb = {
+      open: () => {
+        const req: {
+          result: unknown;
+          error: Error | null;
+          onupgradeneeded: (() => void) | null;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          result: null,
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+
+        const db = {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => undefined,
+          close: () => undefined,
+          transaction: () => {
+            const tx: {
+              error: Error | null;
+              oncomplete: (() => void) | null;
+              onerror: (() => void) | null;
+              onabort: (() => void) | null;
+              objectStore: () => unknown;
+            } = {
+              error: null,
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              objectStore: () => ({
+                put: (value: unknown, key: string) => {
+                  opLog.push(`put:${key}`);
+                  storeMap.set(key, value);
+                  queueMicrotask(() => tx.oncomplete?.());
+                },
+                delete: (key: string) => {
+                  opLog.push(`delete:${key}`);
+                  storeMap.delete(key);
+                  queueMicrotask(() => tx.oncomplete?.());
+                },
+                get: (key: string) => {
+                  const getReq: {
+                    result: unknown;
+                    error: Error | null;
+                    onsuccess: (() => void) | null;
+                    onerror: (() => void) | null;
+                  } = {
+                    result: storeMap.get(key),
+                    error: null,
+                    onsuccess: null,
+                    onerror: null,
+                  };
+                  queueMicrotask(() => getReq.onsuccess?.());
+                  return getReq;
+                },
+              }),
+            };
+            return tx;
+          },
+        };
+
+        req.result = db;
+
+        if (blockNextOpen) {
+          blockNextOpen = false;
+          releaseBlockedOpen = () => req.onsuccess?.();
+          notifyOpenStarted?.();
+        } else {
+          queueMicrotask(() => req.onsuccess?.());
+        }
+        return req;
+      },
+    };
+
+    const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+    Object.defineProperty(globalThis, "indexedDB", {
+      value: fakeIndexedDb,
+      configurable: true,
+    });
+
+    try {
+      // Case 1: save blocked in openSessionDb(), superseded by clear + stale save + clear
+      const savePromise = savePersistedSession({
+        items: [makeCursorItem("Normal", 8)],
+        options: baseOptions,
+        primaryByRole: {},
+        inputSource: "Files",
+        infFileName: null,
+        selectedId: "Normal",
+      });
+      await firstOpenStarted;
+
+      const clearPromise = clearPersistedSession();
+      const staleSaveAfterClear = savePersistedSession({
+        items: [makeCursorItem("Older", 8)],
+        options: { ...baseOptions, themeName: "Older" },
+        primaryByRole: {},
+        inputSource: "Files",
+        infFileName: null,
+        selectedId: "Older",
+      });
+      const finalClearPromise = clearPersistedSession();
+
+      (releaseBlockedOpen as (() => void) | null)?.();
+
+      const [firstSaveRes, firstClearOk, secondSaveRes, finalClearOk] =
+        await Promise.all([
+          savePromise,
+          clearPromise,
+          staleSaveAfterClear,
+          finalClearPromise,
+        ]);
+
+      expect(firstSaveRes.ok).toBe(false);
+      if (!firstSaveRes.ok) {
+        expect(firstSaveRes.reason).toBe("cancelled");
+      }
+      expect(secondSaveRes.ok).toBe(false);
+      if (!secondSaveRes.ok) {
+        expect(secondSaveRes.reason).toBe("cancelled");
+      }
+      expect(firstClearOk).toBe(true);
+      expect(finalClearOk).toBe(true);
+      expect(opLog.filter((entry) => entry.startsWith("put:"))).toHaveLength(0);
+      expect(await loadPersistedSession()).toEqual({ ok: false, reason: "empty" });
+
+      // Case 2: valid save followed immediately by clear -> store ends empty and load sees empty
+      firstOpenStarted = Promise.resolve();
+      const validSave = savePersistedSession({
+        items: [makeCursorItem("Saved", 8)],
+        options: baseOptions,
+        primaryByRole: {},
+        inputSource: "Files",
+        infFileName: null,
+        selectedId: "Saved",
+      });
+      const clearingSave = clearPersistedSession();
+      const [validSaveRes, clearedOk] = await Promise.all([
+        validSave,
+        clearingSave,
+      ]);
+      expect(validSaveRes.ok).toBe(false);
+      expect(clearedOk).toBe(true);
+      expect(await loadPersistedSession()).toEqual({ ok: false, reason: "empty" });
+    } finally {
+      Object.defineProperty(globalThis, "indexedDB", {
+        value: originalIndexedDb,
+        configurable: true,
+      });
     }
   });
 });

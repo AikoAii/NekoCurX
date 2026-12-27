@@ -33,7 +33,7 @@ export interface PersistedSessionMeta {
 
 export type SaveSessionResult =
   | { ok: true; byteSize: number; meta: PersistedSessionMeta }
-  | { ok: false; reason: "quota" | "unavailable" | "error"; error: string; byteSize?: number };
+  | { ok: false; reason: "quota" | "unavailable" | "cancelled" | "error"; error: string; byteSize?: number };
 
 export type LoadSessionResult =
   | { ok: true; record: PersistedSessionRecord }
@@ -355,10 +355,24 @@ function openSessionDb(): Promise<IDBDatabase> {
   });
 }
 
+let sessionOpChain: Promise<unknown> = Promise.resolve();
+let sessionWriteGeneration = 0;
+
+function enqueueSessionOp<T>(op: () => Promise<T>): Promise<T> {
+  const next = sessionOpChain.then(op, op);
+  sessionOpChain = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
 /**
  * Persists the current workspace state locally in IndexedDB.
  * Checks the 50 MB quota BEFORE writing so an existing valid session is never
  * overwritten or corrupted by an oversized save.
+ * Serialized via `sessionOpChain` and guarded by `sessionWriteGeneration` so an
+ * older in-flight save can never overwrite a subsequent clear/save.
  */
 export async function savePersistedSession(params: {
   items: LoadedCursorItem[];
@@ -390,81 +404,112 @@ export async function savePersistedSession(params: {
     };
   }
 
+  const myGeneration = ++sessionWriteGeneration;
   const record = serializeSessionRecord(params);
-  let db: IDBDatabase | null = null;
-  try {
-    db = await openSessionDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(SESSION_STORE_NAME, "readwrite");
-      const store = tx.objectStore(SESSION_STORE_NAME);
-      store.put(record, SESSION_RECORD_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("Write failed"));
-      tx.onabort = () => reject(tx.error ?? new Error("Write aborted"));
-    });
-    return {
-      ok: true,
-      byteSize: record.byteSize,
-      meta: extractSessionMeta(record),
-    };
-  } catch (err) {
-    const isQuota =
-      err instanceof DOMException && err.name === "QuotaExceededError";
-    return {
-      ok: false,
-      reason: isQuota ? "quota" : "error",
-      byteSize: record.byteSize,
-      error: isQuota
-        ? "Browser storage quota exceeded. Could not save session locally."
-        : "Could not save session locally in IndexedDB.",
-    };
-  } finally {
-    db?.close();
-  }
+
+  return enqueueSessionOp(async (): Promise<SaveSessionResult> => {
+    if (myGeneration !== sessionWriteGeneration) {
+      return {
+        ok: false,
+        reason: "cancelled",
+        error: "Save superseded by a newer session action.",
+      };
+    }
+
+    let db: IDBDatabase | null = null;
+    try {
+      db = await openSessionDb();
+      if (myGeneration !== sessionWriteGeneration) {
+        return {
+          ok: false,
+          reason: "cancelled",
+          error: "Save superseded by a newer session action.",
+        };
+      }
+      await new Promise<void>((resolve, reject) => {
+        const tx = db!.transaction(SESSION_STORE_NAME, "readwrite");
+        const store = tx.objectStore(SESSION_STORE_NAME);
+        store.put(record, SESSION_RECORD_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("Write failed"));
+        tx.onabort = () => reject(tx.error ?? new Error("Write aborted"));
+      });
+      if (myGeneration !== sessionWriteGeneration) {
+        return {
+          ok: false,
+          reason: "cancelled",
+          error: "Save superseded by a newer session action.",
+        };
+      }
+      return {
+        ok: true,
+        byteSize: record.byteSize,
+        meta: extractSessionMeta(record),
+      };
+    } catch (err) {
+      const isQuota =
+        err instanceof DOMException && err.name === "QuotaExceededError";
+      return {
+        ok: false,
+        reason: isQuota ? "quota" : "error",
+        byteSize: record.byteSize,
+        error: isQuota
+          ? "Browser storage quota exceeded. Could not save session locally."
+          : "Could not save session locally in IndexedDB.",
+      };
+    } finally {
+      db?.close();
+    }
+  });
 }
 
 export async function loadPersistedSession(): Promise<LoadSessionResult> {
   if (!isIndexedDbAvailable()) {
     return { ok: false, reason: "unavailable" };
   }
-  let db: IDBDatabase | null = null;
-  try {
-    db = await openSessionDb();
-    const raw = await new Promise<unknown>((resolve, reject) => {
-      const tx = db!.transaction(SESSION_STORE_NAME, "readonly");
-      const store = tx.objectStore(SESSION_STORE_NAME);
-      const req = store.get(SESSION_RECORD_KEY);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error("Read failed"));
-    });
-    if (raw === undefined || raw === null) {
-      return { ok: false, reason: "empty" };
+  return enqueueSessionOp(async (): Promise<LoadSessionResult> => {
+    let db: IDBDatabase | null = null;
+    try {
+      db = await openSessionDb();
+      const raw = await new Promise<unknown>((resolve, reject) => {
+        const tx = db!.transaction(SESSION_STORE_NAME, "readonly");
+        const store = tx.objectStore(SESSION_STORE_NAME);
+        const req = store.get(SESSION_RECORD_KEY);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error ?? new Error("Read failed"));
+      });
+      if (raw === undefined || raw === null) {
+        return { ok: false, reason: "empty" };
+      }
+      return deserializeSessionRecord(raw);
+    } catch {
+      return { ok: false, reason: "error" };
+    } finally {
+      db?.close();
     }
-    return deserializeSessionRecord(raw);
-  } catch {
-    return { ok: false, reason: "error" };
-  } finally {
-    db?.close();
-  }
+  });
 }
 
 export async function clearPersistedSession(): Promise<boolean> {
+  sessionWriteGeneration += 1;
   if (!isIndexedDbAvailable()) return false;
-  let db: IDBDatabase | null = null;
-  try {
-    db = await openSessionDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(SESSION_STORE_NAME, "readwrite");
-      const store = tx.objectStore(SESSION_STORE_NAME);
-      store.delete(SESSION_RECORD_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("Delete failed"));
-      tx.onabort = () => reject(tx.error ?? new Error("Delete aborted"));
-    });
-    return true;
-  } catch {
-    return false;
-  } finally {
-    db?.close();
-  }
+  return enqueueSessionOp(async (): Promise<boolean> => {
+    let db: IDBDatabase | null = null;
+    try {
+      db = await openSessionDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db!.transaction(SESSION_STORE_NAME, "readwrite");
+        const store = tx.objectStore(SESSION_STORE_NAME);
+        store.delete(SESSION_RECORD_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("Delete failed"));
+        tx.onabort = () => reject(tx.error ?? new Error("Delete aborted"));
+      });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      db?.close();
+    }
+  });
 }
