@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/Next.js_15-TypeScript-111318?style=flat-square&labelColor=111318" alt="Next.js 15 & TypeScript" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-v4-2B59FF?style=flat-square&labelColor=111318" alt="Tailwind CSS v4" />
     <img src="https://img.shields.io/badge/Privacy-Client--Side_·_Zero_Uploads-E11D48?style=flat-square&labelColor=111318" alt="Client-Side Zero Uploads" />
-    <img src="https://img.shields.io/badge/Tests-59_Unit_·_10_E2E-FFD23F?style=flat-square&labelColor=111318" alt="59 Unit & Integration, 10 E2E Tests" />
+    <img src="https://img.shields.io/badge/Tests-96_Unit%2FInt_·_14_E2E-FFD23F?style=flat-square&labelColor=111318" alt="96 Unit & Integration, 14 E2E Tests" />
   </p>
 
   <p>
@@ -32,21 +32,22 @@
 
 | Landing Hero (Light & Dark) | Inspect Workspace (`Busy.ani`) |
 | :---: | :---: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png" /><img src="docs/screenshots/hero-light.png" alt="NekoCurX landing hero with drag-and-drop converter" /></picture> | <img src="docs/screenshots/workspace-inspect.png" alt="NekoCurX Inspect workspace showing Busy.ani animation frames, hotspot editor, and live CSS preview" /> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png" /><img src="docs/screenshots/hero-light.png" alt="NekoCurX landing hero with drag-and-drop converter" /></picture> | <img src="docs/screenshots/workspace-inspect.png" alt="NekoCurX Inspect workspace showing Busy.ani animation frames, multi-size chips, hotspot editor, and live CSS preview" /> |
 
 | Light Mode Hero | Dark Mode Hero | Export & Pre-flight Check |
 | :---: | :---: | :---: |
-| ![NekoCurX landing page in light mode](docs/screenshots/hero-light.png) | ![NekoCurX landing page in dark mode](docs/screenshots/hero-dark.png) | ![NekoCurX Export tab showing Pre-flight Check summary and scaling options](docs/screenshots/workspace-export.png) |
+| ![NekoCurX landing page in light mode](docs/screenshots/hero-light.png) | ![NekoCurX landing page in dark mode](docs/screenshots/hero-dark.png) | ![NekoCurX Export tab showing Pre-flight Check summary, target sizes, and scaling filters](docs/screenshots/workspace-export.png) |
 
 ---
 
 ## Features
 
 - **Direct Import with Pre-Read Guardrails** — Load loose cursor files, recursive folders, or `.zip` archives with built-in size/count checks (`512` files, `16 MB` per file, `50 MB` per `.zip`, `128 MB` total), automatic OS junk filtering (`__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`), clear warnings for `.rar`/`.7z`, and an in-flight **Cancel Import** control.
-- **Full Binary Decoding** — Parses Windows `.ani` (`RIFF/ACON`) animations including optional `seq` frame ordering and per-step `rate` jiffies (`1/60s` rounded to ms, min `16 ms`), `.cur`/`.ico` containers, `32/24/8/4/1-bit` BMP frames (top-down, bottom-up, and AND-mask fallback), embedded PNG frames, and `install.inf` (`UTF-8`, `UTF-16LE/BE`, `Windows-1252` with `%key%` substitution).
-- **Role Mapping & Clear Status Badges** — Combines `install.inf` mappings with filename heuristics across **15** standard roles and **79** X11/Wayland compatibility symlinks (`assets/compat_aliases.json`), displaying human-readable role labels alongside `Auto`, `Manual`, `Unmapped`, and `Duplicate` badges.
-- **Animated Inspector & Live CSS Playground** — Animates only the active cursor in the Inspector while keeping list thumbnails static on frame 0; shows `Original` vs `Generated` size badges, frame count/timing readout (`~FPS`), click-to-set hotspot editor with proportional scaling, `Mist`/`Light`/`Dark`/`Grid` stage backdrops, keyboard shortcuts (`↑`/`↓`, `Space`), and copyable `<= 128px` PNG `data:` CSS cursor rules.
-- **Built-in Demo, Project Settings & Pre-flight Check** — Load the **Shima Rin** demo pack (15 animated `32×32` `.ani` cursors + `install.inf`) without losing an edited workspace via automatic non-destructive snapshots; save/restore validated Project Settings JSON (`version: 1`, `1 MB` limit); inspect Pre-flight counts (including partial-export warnings when some files fail); and work comfortably in WCAG AA Light & Dark Soft Neo-Brutalism themes.
+- **Full Binary Decoding & Local Forensics** — Parses Windows `.ani` (`RIFF/ACON`) animations (`seq` ordering, per-step `rate` jiffies rounded to ms with `16 ms` floor), `.cur`/`.ico` containers (`32/24/8/4/1-bit` BMP + embedded PNG frames), and `install.inf` (`UTF-8`, `UTF-16LE/BE`, `Windows-1252` with `%key%` substitution). Unreadable files generate a local path-sanitized **Copy report** diagnostic summary (first ≤16 magic header bytes + error codes) with zero uploads.
+- **3-Layer Role Detection, Primary Selection & Search** — Combines `install.inf` mappings, exact filename matches (`Auto`), and normalized multilingual token suggestions across **EN / ID / JP / CN** (`Suggested` badges) covering **15** standard roles and **79** compatibility symlinks (`assets/compat_aliases.json`), alongside always-on role/filename search and **Set as primary** duplicate selection.
+- **HiDPI Scaling, Scale2x & Left-Handed Mirror** — Generate selectable `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** square canvas fitting, **`Scale2x` (EPX 2×)** upscaling with split **Upscale** / **Downscale** filter controls (**Nearest**, **Bilinear**, **Bicubic**), and one-click **Left-handed (mirror)** flipping (`fd_double_arrow ↔ bd_double_arrow`).
+- **Live Animated Inspector, CSS Playground & Undo/Redo** — Animates only the active cursor while keeping list thumbnails static; supports click-to-set hotspot editing, lightweight Undo/Redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`), and live frame-timed CSS `cursor: url(...)` hover playback honoring `prefers-reduced-motion`.
+- **Pre-flight Check, Project Settings v2 & Built-in Demo** — Detects transparent/empty frames, animated `0 ms` / `> 2000 ms` delays, Linux system theme name collisions, duplicate roles, and large uncompressed XCursor payloads (`20 MB` / `30 MB` non-blocking warnings); saves/loads validated Project Settings JSON (`version: 2`, with automatic `v1 → v2` migration); and includes the non-destructive **Shima Rin** demo pack.
 
 ---
 
@@ -70,8 +71,9 @@ NekoCurX exports **XCursor 1.0** binary themes (not native Hyprcursor format) co
 ├── cursors/          # XCursor 1.0 ARGB32 binaries + 79 X11/Wayland compatibility symlinks
 ├── extras/           # Optional: unmapped cursors & duplicate-role overflows (only created if needed)
 ├── index.theme       # Freedesktop cursor theme metadata
-├── metadata.json     # Export summary (sizes, roles, symlinks, generator)
-└── install.sh        # Safe Bash installer targeting ${XDG_DATA_HOME:-$HOME/.local/share}/icons/
+├── metadata.json     # Export summary (sizes, scaling mode, roles, symlinks, generator)
+├── install.sh        # Safe Bash installer targeting ${XDG_DATA_HOME:-$HOME/.local/share}/icons/
+└── uninstall.sh      # Safe Bash uninstaller with --restore-backup, --force, and --help
 ```
 
 ---
@@ -86,6 +88,13 @@ bash ./install.sh
 ```
 
 `install.sh` validates the target theme name and path, prompts `[y/N]` before overwriting an existing theme directory, creates a timestamped backup under `.nekocurx-backups/`, swaps files safely via a temporary staging directory, and supports `--force` (`-f`) and `--help` (`-h`).
+
+To remove the installed theme or restore the newest backup saved by `install.sh`:
+
+```bash
+bash ./uninstall.sh                  # Interactive uninstall from ~/.local/share/icons/
+bash ./uninstall.sh --restore-backup # Restore the newest .nekocurx-backups/ snapshot
+```
 
 ### Hyprland / Wayland
 
@@ -109,7 +118,6 @@ unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
 bash ./install.sh
 gsettings set org.gnome.desktop.interface cursor-theme 'MyTheme'
 gsettings set org.gnome.desktop.interface cursor-size 32
-flatpak override --user --filesystem=xdg-data/icons:ro   # optional for Flatpak apps
 ```
 
 ### KDE Plasma
@@ -128,11 +136,38 @@ bash ./install.sh
 printf 'Xcursor.theme: %s\nXcursor.size: 32\n' 'MyTheme' >> ~/.Xresources && xrdb -merge ~/.Xresources
 ```
 
+### Flatpak
+
+Grant sandboxed Flatpak apps read-only access to `~/.local/share/icons` after installing:
+
+```bash
+unzip "MyTheme-Linux.zip" && cd "MyTheme-Linux"
+bash ./install.sh
+flatpak override --user --filesystem=xdg-data/icons:ro
+```
+
+### NixOS / Immutable
+
+On immutable distros (`Silverblue`, `Kinoite`, `Bazzite`), `~/.local/share/icons` is writable so `bash ./install.sh` + `flatpak override` work directly. On NixOS with Home Manager, declare `home.pointerCursor`:
+
+```nix
+home.pointerCursor = {
+  package = pkgs.runCommand "mytheme-cursors" {} ''
+    mkdir -p $out/share/icons
+    cp -r ${./MyTheme-Linux} "$out/share/icons/MyTheme"
+  '';
+  name = "MyTheme";
+  size = 32;
+  gtk.enable = true;
+  x11.enable = true;
+};
+```
+
 ---
 
 ## Privacy & Security
 
-All decoding, scaling, hotspot editing, XCursor 1.0 encoding, and ZIP packaging execute locally in your browser using TypeScript and Web Workers. No cursor files, folder names, or theme metadata are ever transmitted to a server.
+All decoding, scaling, hotspot editing, XCursor 1.0 encoding, diagnostic report generation, and ZIP packaging execute locally in your browser using TypeScript and Web Workers. No cursor files, folder names, or theme metadata are ever transmitted to a server.
 
 Verify locally in 3 steps:
 
@@ -144,7 +179,7 @@ Verify locally in 3 steps:
 
 ## Development, Testing & Benchmarks
 
-Requires **Node.js 22+**.
+Requires **Node.js 22+** (`20` Vitest unit/integration test files / `96` tests and `14` Playwright E2E tests).
 
 ```bash
 npm ci
@@ -156,9 +191,9 @@ npm run dev
 | `npm run dev` | Start Next.js development server on `0.0.0.0:3000` |
 | `npm run typecheck` | Run TypeScript strict type checking (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint (`next lint`) |
-| `npm test` | Run Vitest unit & integration test suite |
+| `npm test` | Run Vitest suite (`20` files / `96` unit & integration tests) |
 | `npm run build` | Build static export into `out/` (`output: "export"`) |
-| `npm run test:e2e` | Run Playwright end-to-end tests against `out/` |
+| `npm run test:e2e` | Run `14` Playwright end-to-end tests against `out/` |
 | `bash ./scripts/verify-xcursor-native.sh "MyTheme-Linux.zip"` | Validate an exported archive on Linux (clone-only helper, not bundled in user ZIPs) |
 | `node scripts/bench-pipeline.mjs` | Benchmark decoding and packaging across 10 / 50 / 100 cursor batches |
 
@@ -169,7 +204,7 @@ npm run dev
 ├── app/                # Next.js App Router pages, layout, metadata, icons, global styles
 ├── assets/             # X11/Wayland role & compatibility symlink definitions
 ├── components/         # Studio workspace, inspector, export panel, and landing sections
-├── docs/screenshots/   # Current Light/Dark hero and workspace previews
+├── docs/screenshots/   # Current Light/Dark hero and v1.1 workspace previews
 ├── hooks/              # Client-side theme state, import pipeline, and snapshot management
 ├── lib/                # Pure TypeScript RIFF/ANI/CUR/ICO/XCursor/ZIP engine & guides
 ├── public/             # Brand logo, OpenGraph card, llms.txt, and built-in demo archive

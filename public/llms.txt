@@ -1,7 +1,8 @@
 # NekoCurX
 
-> Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, and Hyprland.
+> Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, Hyprland, Flatpak, and NixOS / Immutable systems.
 
+- **Version:** 1.1.0
 - **Live App:** https://nekocurx.vercel.app
 - **Source Code:** https://github.com/AikoAii/NekoCurX
 - **License:** MIT
@@ -9,41 +10,41 @@
 
 ## Purpose
 
-NekoCurX is a browser-based converter and inspector migrated from the original C++20 `libXcursor` CLI utility. It turns Windows animated and static cursor packs into ready-to-install Linux cursor themes compatible with **X11**, **Wayland**, and **Hyprland**.
+NekoCurX is a browser-based converter and inspector migrated from the original C++20 `libXcursor` CLI utility. It turns Windows animated and static cursor packs into ready-to-install Linux cursor themes compatible with **X11**, **Wayland**, **Hyprland**, **GNOME**, **KDE Plasma**, **Flatpak**, and **NixOS / Immutable** desktops.
 
 ## Key Features
 
 - **Binary Parsing:** Decodes Windows `.ani` (RIFF/ACON) animation sequences, jiffy frame delays, `.cur`/`.ico` containers, 32/24/8/4/1-bit BMP frames (including top-down/bottom-up and legacy AND-mask fallback), and embedded PNG frames.
-- **Automatic Role Detection:** Parses `install.inf` (`[Strings]` / `[Strings.*]`, UTF-8, UTF-16LE/BE, or Windows-1252 with `%key%` substitution) and applies Windows filename alias heuristics from `compat_aliases.json`.
-- **High-DPI Normalization:** Generates missing `32px`, `48px`, and `64px` sizes using premultiplied-alpha **Bilinear**, **Nearest**, or **Bicubic** scaling with clamped outputs and zeroed RGB at `alpha === 0`.
-- **Click-to-Set Hotspot Editor:** Live animated inspector with backdrop toggle, pixel grid, crosshair reticle, click-to-place hotspot editing, and proportional coordinate updates.
-- **Live CSS Cursor Playground:** Tests the active cursor frame directly inside the page using a safe PNG `data:` URL (`<= 128px`).
-- **Pre-flight Check:** Validates mapped roles, missing standard cursors, unmapped extras, and hotspot bounds prior to packaging.
-- **Web Worker Pipeline:** Offloads batch decoding and `.zip` / XCursor encoding off the main thread with progress feedback and an automatic main-thread fallback.
-- **Built-in Demo Theme:** Loads the bundled `demo-theme.zip` archive containing the **Shima Rin** pixel-art theme by AikoAii (15 animated `32×32` `.ani` cursors + `install.inf`) through the same ZIP import pipeline.
+- **3-Layer Role Detection & Primary Resolution:** Combines `install.inf` (`[Strings]` / `[Strings.*]`, UTF-8, UTF-16LE/BE, Windows-1252 with `%key%` substitution), exact stem matches, and normalized multilingual keyword suggestions (EN/ID/JP/CN) labeled with `Suggested` badges, always-on list search, and explicit **Set as primary** duplicate selection across 15 canonical roles and 79 symlinks (`compat_aliases.json`).
+- **High-DPI Normalization & Transforms:** Generates `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** square fitting, **`Scale2x` (EPX 2×)** upscaling paired with split **Upscale** / **Downscale** filters (**Nearest**, **Bilinear**, **Bicubic**), and a **Left-handed (mirror)** toggle (`fd_double_arrow ↔ bd_double_arrow`).
+- **Animated Inspector, Live CSS Playground & Undo/Redo:** Live animated inspector with backdrop toggles, pixel grid, crosshair reticle, click-to-set hotspot editing, live frame-timed CSS cursor testing (`<= 128px` PNG `data:` URLs honoring `prefers-reduced-motion`), and lightweight Undo/Redo (`Ctrl/Cmd+Z`).
+- **Pre-flight Validation & Local Diagnostics:** Checks empty/100%-transparent frames, `0 ms` animation floors (`16 ms`) and `> 2000 ms` delays, Linux system theme name collisions, duplicate roles, missing core roles, and estimated uncompressed XCursor payload size (`20 MB` / `30 MB` non-blocking warnings), plus a local path-sanitized **Copy report** forensic diagnostic generator for failed files.
+- **Project Settings JSON:** Saves and restores validated theme metadata, role/primary overrides, and per-size hotspots using `version: 2` JSON with automatic `version: 1 → 2` migration.
+- **Web Worker Pipeline & Built-in Demo:** Offloads batch decoding and `.zip` / XCursor encoding off the main thread with progress feedback, cancel control, main-thread fallback, and the bundled **Shima Rin** pixel-art demo (`demo-theme.zip`).
 
 ## Input & Output Formats
 
 - **Inputs:** Windows `.ani`, `.cur`, `.ico` cursor files, optional `install.inf`, `.zip` cursor theme archives (with zip-bomb protection and macOS/OS junk filtering), and full theme folders (drag-and-drop or file picker).
 - **Outputs:** Downloadable `.zip` archive containing:
-  - `cursors/` — XCursor 1.0 premultiplied ARGB32 binaries and compatibility symlinks
-  - `extras/` *(optional)* — unmapped cursors and duplicate-role overflows preserved for manual use (only created when needed; not automatically assigned to standard Linux roles)
+  - `cursors/` — XCursor 1.0 premultiplied ARGB32 binaries and 79 compatibility symlinks
+  - `extras/` *(optional)* — unmapped cursors and non-primary duplicate overflows preserved for manual use (not automatically assigned to standard Linux roles)
   - `index.theme` — freedesktop cursor theme metadata
   - `metadata.json` — export summary
   - `install.sh` — safe Bash installer (`#!/usr/bin/env bash`) targeting `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/` with `[y/N]` overwrite prompt, `.nekocurx-backups/` backup, staging swap, `--force`, and `--help`
+  - `uninstall.sh` — safe Bash uninstaller (`#!/usr/bin/env bash`) supporting `--force`, `--help`, and `--restore-backup` to restore the newest `.nekocurx-backups/` snapshot atomically
 
 ## Privacy
 
-NekoCurX processes every file locally inside the user's browser using client-side TypeScript and Web Workers. No cursor files, folders, or theme metadata are uploaded to any server.
+NekoCurX processes every file locally inside the user's browser using client-side TypeScript and Web Workers. No cursor files, folders, error diagnostic reports, or theme metadata are ever uploaded to any server.
 
 ## Compatibility
 
-Generated themes export **XCursor 1.0** format (not native Hyprcursor) and target Linux desktop environments and compositors including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **GNOME** (`gsettings`), **KDE Plasma**, and **nwg-look**.
+Generated themes export **XCursor 1.0** format (not native Hyprcursor) and target Linux desktop environments and compositors including **X11**, **Wayland**, **Hyprland** (`hyprctl setcursor`), **GNOME** (`gsettings`), **KDE Plasma**, **Flatpak** (`flatpak override`), **NixOS / Immutable** (`home.pointerCursor`, Silverblue/Kinoite/Bazzite), and **nwg-look**.
 
 ## Tech Stack
 
 - Next.js 15 (App Router, static export `output: "export"`)
 - TypeScript & Tailwind CSS v4
 - Web Workers (`workers/nkx.worker.ts`)
-- Pure TypeScript binary parsers, premultiplied-alpha scaler, XCursor 1.0 encoder, and ZIP writer
+- Pure TypeScript binary parsers, premultiplied-alpha scaler & EPX/Scale2x transforms, XCursor 1.0 encoder, and ZIP writer
 - Vitest (unit & integration) and Playwright (end-to-end)

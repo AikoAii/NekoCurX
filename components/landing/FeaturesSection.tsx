@@ -30,7 +30,7 @@ const FEATURES = [
   {
     tag: "MAPPING",
     title: "Auto-Map Linux Roles",
-    description: `Match install.inf names and generate ${COMPAT_SYMLINK_COUNT} compatibility symlinks.`,
+    description: `Match install.inf, filenames, and keywords with ${COMPAT_SYMLINK_COUNT} compatibility symlinks.`,
     icon: GitBranch,
     iconBg:
       "bg-[#dcfce7] text-[#166534] dark:bg-[#143525] dark:text-[#86efac]",
@@ -39,7 +39,7 @@ const FEATURES = [
     tag: "SCALING",
     title: "Sharp HiDPI Sizes",
     description:
-      "Generate 32, 48, and 64px sizes with Nearest, Bilinear, or Bicubic scaling.",
+      "Generate 24–96px sizes with Scale2x/EPX, Pad/Stretch fit, and Nearest, Bilinear, or Bicubic.",
     icon: Layers,
     iconBg:
       "bg-[#ffedd5] text-[#9a3412] dark:bg-[#3b2412] dark:text-[#fdba74]",
@@ -48,7 +48,7 @@ const FEATURES = [
     tag: "INSPECT",
     title: "Fix Click Hotspots",
     description:
-      "Step through frames, move hotspot pixels visually, and preview CSS cursor output.",
+      "Step through frames, move hotspot pixels visually, and test animated CSS cursor output.",
     icon: Crosshair,
     iconBg:
       "bg-[#e0f2fe] text-[#075985] dark:bg-[#123347] dark:text-[#7dd3fc]",
@@ -57,7 +57,7 @@ const FEATURES = [
     tag: "EXPORT",
     title: "Ready-to-Install ZIP",
     description:
-      "Export XCursor 1.0 themes with index.theme, optional extras/, and a safe Bash install.sh.",
+      "Export XCursor 1.0 themes with index.theme, extras/, and safe install/uninstall Bash scripts.",
     icon: Package,
     iconBg:
       "bg-[#e2e8f0] text-[#2e3745] dark:bg-[#2a313e] dark:text-[#cbd5e1]",

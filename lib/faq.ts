@@ -22,20 +22,21 @@ export const FAQ_ITEMS: FaqItem[] = [
     question:
       "My cursor works on the desktop, so why does it revert in Firefox, Discord, Electron, or Flatpak apps?",
     answer:
-      "XWayland, GTK, Qt, and Flatpak apps read cursor settings separately. Set the fallback theme in ~/.icons/default/index.theme, run gsettings set org.gnome.desktop.interface cursor-theme 'MyTheme' for GTK, and for Flatpak run flatpak override --user --filesystem=xdg-data/icons:ro. Log out and back in if running apps keep the old cursor cached.",
+      "XWayland, GTK, Qt, and Flatpak apps read cursor settings separately. Set the fallback theme in ~/.icons/default/index.theme, run gsettings set org.gnome.desktop.interface cursor-theme 'MyTheme' for GTK, and see the Flatpak or NixOS / Immutable install tabs (flatpak override --user --filesystem=xdg-data/icons:ro). Log out and back in if running apps keep the old cursor cached.",
   },
   {
     id: "blurry-wayland-hidpi",
     question:
       "Why is my cursor blurry, too small, or oversized on Wayland / HiDPI?",
     answer:
-      "Many Windows packs only contain a single 32px bitmap, which compositors scale unevenly under fractional or HiDPI scaling. Enabling multi-size scaling in Export generates 32, 48, and 64px sizes; match XCURSOR_SIZE across Hyprland, GTK, and Qt so apps render the same size.",
+      "Many Windows packs only contain a single 32px bitmap, which compositors scale unevenly under fractional or HiDPI scaling. Enabling Linux-Friendly Scaling in Export generates 24, 32, 48, 64, and optional 96px sizes (with opt-in upscaling and Pad/Stretch fit); match XCURSOR_SIZE across Hyprland, GTK, and Qt so apps render the same size.",
   },
   {
     id: "scaling-filter-choice",
-    question: "Which scaling filter should I use: Nearest, Bilinear, or Bicubic?",
+    question:
+      "Which scaling filter should I use: Scale2x, Nearest, Bilinear, or Bicubic?",
     answer:
-      "Use Nearest for pixel-art or retro cursors to keep hard pixel edges. Use Bilinear as the default for smooth anti-aliased icons, or Bicubic for illustrated cursors when you want sharper edge definition.",
+      "For pixel-art or retro cursors, pair Scale2x (EPX 2x) or Nearest upscaling with Nearest downscaling to keep crisp pixel edges. Use Bilinear for smooth anti-aliased icons, or Bicubic for illustrated cursors when you want sharper edge definition. Turning on Left-handed (mirror) also flips images horizontally and swaps diagonal resize roles.",
   },
   {
     id: "hyprland-ignore-adwaita",
@@ -52,9 +53,9 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: "extras-install-variants",
-    question: "Why does the ZIP include extras/ and install.sh?",
+    question: "Why does the ZIP include extras/, install.sh, and uninstall.sh?",
     answer:
-      "Unmapped cursor files are converted and kept in extras/ instead of being dropped, and extras/ is only created when unmapped cursors or duplicate-role overflows exist — those files are not automatically assigned to standard Linux roles. install.sh is a Bash script (#!/usr/bin/env bash) included because browsers cannot write to ~/.local/share/icons/ and unzip tools can lose Unix symlinks; it prompts before overwriting, backs up old themes to .nekocurx-backups/, uses a staging swap, and supports --force and --help. For multi-variant .zip packs with several .inf files, NekoCurX loads the shallowest variant — extract a subfolder manually to convert another.",
+      "Unmapped cursor files are converted and kept in extras/ instead of being dropped, and extras/ is only created when unmapped cursors or duplicate-role overflows exist — those files are not automatically assigned to standard Linux roles. Both install.sh and uninstall.sh are Bash scripts (#!/usr/bin/env bash) targeting ~/.local/share/icons/ with symlinks preserved: install.sh backs up existing themes to .nekocurx-backups/ before a staging swap, while uninstall.sh cleanly removes the theme or restores the newest backup via --restore-backup (both support --force and --help). For multi-variant .zip packs with several .inf files, NekoCurX loads the shallowest variant — extract a subfolder manually to convert another.",
   },
   {
     id: "ani-animation-preserved",
@@ -66,7 +67,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "duplicate-roles",
     question: "What happens when two files share the same Linux cursor role?",
     answer:
-      "Neither file is silently overwritten. The first valid cursor is written to cursors/<role>, while duplicates are saved in extras/ with a unique numeric suffix (such as _2, _3) and flagged in Pre-flight Check so you can reassign or remove them before exporting.",
+      "Neither file is silently overwritten. The chosen Primary cursor (auto-selected or picked with Set as primary) is written to cursors/<role>, while duplicates are saved in extras/ with a unique numeric suffix (such as _2, _3) and flagged in Pre-flight Check so you can switch primary, reassign, or remove them before exporting.",
   },
   {
     id: "offline-usage",
