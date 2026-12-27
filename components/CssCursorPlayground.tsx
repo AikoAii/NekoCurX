@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Monitor, MousePointerClick } from "lucide-react";
+import { Check, Copy, Monitor } from "lucide-react";
 import { useAnimatedCssCursor } from "@/hooks/useAnimatedCssCursor";
 import type { CursorFrame, ScaleAlgorithm } from "@/lib/nkx/types";
 
@@ -56,18 +56,15 @@ export default function CssCursorPlayground({
   };
 
   return (
-    <div
-      className="border-t-[1.5px] pt-4"
-      style={{ borderColor: "var(--border-hairline)" }}
-    >
+    <div>
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
-          <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-[var(--accent-link)]" />
-          <span className="whitespace-nowrap">Live CSS Playground</span>
-          {isAnimated && !prefersReducedMotion && isPlaying && (
-            <span className="hidden truncate font-mono text-[10.5px] font-medium text-[var(--ink-secondary)] sm:inline">
-              · {shouldAnimate ? "animating" : "hover to animate"}
+        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-[var(--ink-secondary)]">
+          {isAnimated && !prefersReducedMotion && isPlaying ? (
+            <span className="truncate font-mono text-[11px]">
+              {shouldAnimate ? "Animating on hover" : "Hover swatch to animate"}
             </span>
+          ) : (
+            <span>CSS cursor preview</span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">

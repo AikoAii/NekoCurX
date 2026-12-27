@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/badge/TypeScript-5.8-2B59FF?style=flat-square&labelColor=111318" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-v4-115E59?style=flat-square&labelColor=111318" alt="Tailwind CSS v4" />
     <img src="https://img.shields.io/badge/Client--Side-Zero_Uploads-E11D48?style=flat-square&labelColor=111318" alt="Client-Side Zero Uploads" />
-    <img src="https://img.shields.io/badge/Tests-147_Unit%2FInt_·_25_E2E-FFD23F?style=flat-square&labelColor=111318" alt="147 Unit & Integration, 25 E2E Tests" />
+    <img src="https://img.shields.io/badge/Tests-153_Unit%2FInt_·_27_E2E-FFD23F?style=flat-square&labelColor=111318" alt="153 Unit & Integration, 27 E2E Tests" />
   </p>
 
   <p>
@@ -54,24 +54,24 @@
 
 ### Import & Binary Engine
 - **RIFF/ACON & Container Decoding** — Parses `.ani` animations (honoring `seq` frame order and per-step `rate` jiffies rounded to ms with a `16 ms` floor), `.cur`/`.ico` multi-size containers (`32/24/8/4/1-bit` BMP including legacy AND masks, plus embedded PNG frames), and Windows `install.inf` (`UTF-8`, `UTF-16LE/BE`, `Windows-1252` with `%key%` substitution).
-- **Direct Folder & `.zip` Import** — Accepts folders (`webkitdirectory` / drag-and-drop), `.zip` packs, and individual files with pre-read guardrails (`512` files, `16 MB` per file, `50 MB` per `.zip`, `128 MB` total extracted), OS junk filtering (`__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`), explicit `.rar`/`.7z` notices, and an in-flight **Cancel Import** button.
+- **Direct Folder & `.zip` Import** — Accepts folders (`webkitdirectory` / drag-and-drop), `.zip` packs, and individual files with pre-read guardrails (`512` files, `16 MB` per file, `50 MB` per `.zip`, `128 MB` total extracted), OS junk filtering (`__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`), automatic archive name cleanup & Author extraction (`lib/nkx/theme-name-parser.ts`), explicit `.rar`/`.7z` notices, and an in-flight **Cancel Import** button.
 - **3-Layer Role Detection** — Combines `install.inf`, exact filenames (`Auto`), and normalized multilingual keywords across **EN / ID / JP / CN** (`Suggested` badges) covering **15** canonical roles and **79** compatibility symlinks from [`assets/compat_aliases.json`](assets/compat_aliases.json).
 
 ### Scaling & Non-Destructive Micro-Editor
 - **Multi-Size & Split Filters** — Generates `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** square fitting, **`Scale2x` (EPX 2×)** paired with split **Upscale / Downscale** filters (**Nearest**, **Bilinear**, **Bicubic**), and per-cursor scaling overrides.
-- **Animation Micro-Editor & Onion-Skin** — Speed presets (`0.5×–2×`), `normal` / `reverse` / `ping-pong` loops (without duplicate endpoints), raw-frame exclusion/restore (minimum 1 active frame), per-frame delay overrides (`≥ 16 ms`), union bounding-box **Auto-Trim** with automatic hotspot shift, and previous/next frame **Onion-Skin** overlays.
-- **Dark-Mode Survival & Handedness** — Per-cursor **Invert RGB**, **Auto Outline** (`1–2 px`, 4/8-way connectivity, light/dark/custom color clipped inside the original canvas), and one-click **Left-handed (mirror)** flipping (`fd_double_arrow ↔ bd_double_arrow`).
+- **Animation Micro-Editor, Compare Raw & Onion-Skin** — Speed presets (`0.5×–2×`), `normal` / `reverse` / `ping-pong` loops (without duplicate endpoints), raw-frame exclusion/restore (minimum 1 active frame), per-frame delay overrides (`≥ 16 ms`), union bounding-box **Auto-Trim** with automatic hotspot shift, previous/next frame **Onion-Skin** overlays, and **Compare Raw** (`Before / After` click toggle or press-and-hold) with a `RAW` badge.
+- **Dark-Mode Survival & Handedness** — Per-cursor **Invert RGB**, **Auto Outline** (`1–2 px`, 4/8-way connectivity, light/dark/custom color clipped inside the original canvas), inline **`Checker | Light | Dark`** surface switcher with a 1-click outline contrast hint, and one-click **Left-handed (mirror)** flipping (`fd_double_arrow ↔ bd_double_arrow`).
 
 ### Workflow & Interactive Testing
-- **List & 15-Role Slot Board** — Switch between the always-searchable cursor list (with multi-select checkboxes and `Primary` / `Duplicate` controls + **Set as primary**) and the visual **Slot Board** (drag-and-drop or click-to-assign, left-handed swap hints).
+- **List, 15-Role Slot Board & Persistent Accordions** — Switch between the desktop scroll-contained cursor list (with multi-select checkboxes and `Primary` / `Duplicate` controls + **Set as primary**) and the visual **Slot Board** (drag-and-drop or click-to-assign, left-handed swap hints), plus collapsible Inspector sections backed by `localStorage`.
 - **Atomic Batch Actions & Bounded Undo/Redo** — Multi-cursor role changes, hotspot nudges, scaling overrides, and pixel effects apply as a single Undo step alongside bounded 50-step lightweight **Undo/Redo** (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`).
-- **Floating PiP Preview** — Synchronized Picture-in-Picture mini preview appears when scrolling down to `Animation Edits` or `Live CSS Playground` in `Inspect`, mirroring live frame/speed/loop/effects edits with Play/Pause, Scroll-back, and Dismiss controls without extra playback timers.
-- **Live CSS Playground & Desktop Simulator** — Frame-timed CSS cursor testing in the Inspector plus a full-width **Desktop Simulator** testing all 15 roles live over Light/Dark wallpapers with draggable window handles, respecting `prefers-reduced-motion`.
+- **Floating PiP Preview** — Synchronized Picture-in-Picture mini preview appears when scrolling below `CursorCanvas` in `Inspect` and remains active seamlessly in `Slot Board`, mirroring live frame/speed/loop/effects/`RAW` edits with Play/Pause, Scroll-back (jumping back to `List` + `Inspect`), and Dismiss controls without extra playback timers.
+- **Live CSS Playground & Desktop Simulator** — Frame-timed CSS cursor testing in the Inspector plus a full-width **Desktop Simulator** testing all 15 roles live over Light/Dark wallpapers with live **`24 | 32 | 48 | 64px`** sizing, **`Mirror`** toggle, and draggable window handles, respecting `prefers-reduced-motion`.
 
 ### Export, Sharing & Local Recovery
-- **XCursor 1.0 Theme ZIP** — Packages premultiplied ARGB32 cursors, `79` compatibility symlinks, optional `extras/` overflow folder, `index.theme`, `metadata.json`, `install.sh`, and `uninstall.sh` (`--restore-backup`, `--force`, `--help`).
+- **XCursor 1.0 Theme ZIP** — Packages premultiplied ARGB32 cursors, `79` compatibility symlinks, optional `extras/` overflow folder, `index.theme`, `metadata.json`, `install.sh` (with `Available sizes:` and DE-aware Hyprland / GNOME / KDE activation commands), and `uninstall.sh` (`--restore-backup`, `--force`, `--help`).
 - **Tools & Share Accordion** — Opt-in **Fill missing roles** (`smart` / `borrow` / `geometric` with `Fallback` badge), **Preview Sheet PNG** (`Light` / `Dark` / `Checker`), and **Web Cursor Pack ZIP** (`cursors/`, `cursors.css`, `cursors-animate.js`, HTML-escaped `demo.html`).
-- **Settings v3, Pre-flight & Opt-In Recovery** — Project Settings JSON (`version: 3` with automatic `v1 → v2 → v3` migration); Pre-flight checks for transparent frames, `0 ms` / `> 2000 ms` delays, system theme collisions, and uncompressed size (`20 MB` / `30 MB` warnings); local sanitized **Copy report** diagnostics; and optional **IndexedDB Session Recovery** (`OFF` by default, `50 MB` limit, Undo reset on reload).
+- **Settings v3, Pre-flight & Opt-In Recovery** — Project Settings JSON (`version: 3` with automatic `v1 → v2 → v3` migration); Pre-flight checks for transparent frames, `0 ms` / `> 2000 ms` delays, 1-click **Prefer .ani (set primary)** / confirmed **Remove duplicate .cur**, system theme collisions, and uncompressed size (`20 MB` / `30 MB` warnings); local sanitized **Copy report** diagnostics; and optional **IndexedDB Session Recovery** (`OFF` by default, `50 MB` limit, Undo reset on reload).
 
 ### Accessibility & Design
 - **Soft Neo-Brutalism** — High-contrast Light and Dark themes validated against **WCAG AA (`>= 4.5:1`)** in [`tests/unit/contrast.test.ts`](tests/unit/contrast.test.ts), full keyboard navigation, static frame-0 list thumbnails for smooth scrolling, and `0px` horizontal overflow from `375px` to `1440px`.
@@ -243,7 +243,7 @@ Verify locally in 3 steps:
 
 ## Development, Testing & Benchmarks
 
-Requires **Node.js 22+** (`31` Vitest unit & integration test files / `147` tests and `25` Playwright E2E tests).
+Requires **Node.js 22+** (`32` Vitest unit & integration test files / `153` tests and `27` Playwright E2E tests).
 
 ```bash
 npm ci
@@ -255,9 +255,9 @@ npm run dev
 | `npm run dev` | Start Next.js development server on `0.0.0.0:3000` |
 | `npm run typecheck` | Run TypeScript strict type checking (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint (`next lint`) |
-| `npm test` | Run Vitest suite (`31` files / `147` unit & integration tests) |
+| `npm test` | Run Vitest suite (`32` files / `153` unit & integration tests) |
 | `npm run build` | Build static export into `out/` (`output: "export"`) |
-| `npm run test:e2e` | Run `25` Playwright end-to-end tests against `out/` |
+| `npm run test:e2e` | Run `27` Playwright end-to-end tests against `out/` |
 | `bash ./scripts/verify-xcursor-native.sh Shima-Rin-Linux.zip` | Validate ZIP symlinks, `bash -n` on scripts, and `file` X11 magic (clone-only helper) |
 | `node scripts/bench-pipeline.mjs` | Benchmark decoding and ZIP packaging across 10 / 50 / 100 cursor batches |
 
@@ -283,7 +283,7 @@ npm run dev
 ├── scripts/            # Static preview server, Linux XCursor verification helper, and pipeline benchmark
 ├── tests/              # Vitest unit/integration tests and Playwright E2E suite
 ├── workers/            # Off-thread Web Worker for batch decoding and ZIP packaging
-├── CHANGELOG.md        # Release history (v1.2.1, v1.2.0, v1.1.0, v1.0.0)
+├── CHANGELOG.md        # Release history (v1.3.0, v1.2.1, v1.2.0, v1.1.0, v1.0.0)
 └── DESIGN.md           # Soft Neo-Brutalism design tokens and UI specifications
 ```
 

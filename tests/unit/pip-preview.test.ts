@@ -60,6 +60,58 @@ describe("CursorPipPreview helpers", () => {
     ).toBe("32×32");
   });
 
+  it("keeps PiP visible in Slot Board unless dismissed or Export is active, and supports RAW label", () => {
+    expect(
+      shouldShowCursorPip({
+        isInspectActive: false,
+        isSlotBoardActive: true,
+        isExportActive: false,
+        isIntersecting: true,
+        boundingTop: 999,
+        boundingWidth: 1,
+        boundingHeight: 1,
+        headerHeight: STICKY_HEADER_OFFSET_PX,
+        dismissed: false,
+      })
+    ).toBe(true);
+
+    expect(
+      shouldShowCursorPip({
+        isInspectActive: false,
+        isSlotBoardActive: true,
+        isExportActive: true,
+        isIntersecting: false,
+        boundingTop: -40,
+        boundingWidth: 1,
+        boundingHeight: 1,
+        headerHeight: STICKY_HEADER_OFFSET_PX,
+        dismissed: false,
+      })
+    ).toBe(false);
+
+    expect(
+      formatPipMetaLabel({
+        frameIndex: 0,
+        frameCount: 4,
+        speedMultiplier: 1,
+        width: 32,
+        height: 32,
+        isRaw: true,
+      })
+    ).toBe("1/4 · 1× · RAW");
+
+    expect(
+      formatPipMetaLabel({
+        frameIndex: 0,
+        frameCount: 1,
+        speedMultiplier: 1,
+        width: 32,
+        height: 32,
+        isRaw: true,
+      })
+    ).toBe("32×32 · RAW");
+  });
+
   it("honors prefers-reduced-motion for scroll-back behavior", () => {
     expect(getPipScrollBehavior(true)).toBe("auto");
     expect(getPipScrollBehavior(false)).toBe("smooth");

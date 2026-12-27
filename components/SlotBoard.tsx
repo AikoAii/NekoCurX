@@ -294,7 +294,7 @@ export default function SlotBoard({
               </button>
             )}
           </div>
-          <div className="nb-scroll flex gap-1.5 overflow-x-auto pb-1">
+          <div className="nb-scroll flex gap-1.5 overflow-x-auto overscroll-contain pb-1">
             {trayItems.map((item) => {
               const chipThumb = chipThumbById.get(item.id);
               return (
@@ -331,7 +331,7 @@ export default function SlotBoard({
       )}
 
       {/* 15 Core Roles Grid */}
-      <div className="nb-scroll p-3.5 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto">
+      <div className="nb-scroll overscroll-contain p-3.5 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
           {entries.map((entry) => {
             const badge = STATUS_BADGE_MAP[entry.status];
@@ -540,7 +540,7 @@ export default function SlotBoard({
               </button>
             </div>
 
-            <div className="nb-scroll flex-1 overflow-y-auto p-3">
+            <div className="nb-scroll flex-1 overflow-y-auto overscroll-contain p-3">
               {activePickerEntry.primaryItem && (
                 <button
                   type="button"

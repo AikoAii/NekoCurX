@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Ban,
   Crosshair,
+  FlipHorizontal,
   HelpCircle,
   Loader2,
   Moon,
@@ -19,17 +20,21 @@ import {
   type CachedCursorPreview,
 } from "@/hooks/useAnimatedCssCursor";
 import {
+  SIMULATOR_PREVIEW_SIZES,
   pickSimulatorCursorSize,
   resolveSimulatorRoleBindings,
+  type SimulatorPreviewSize,
   type SimulatorRoleBinding,
 } from "@/lib/nkx/desktop-sim";
 import { resolveEffectiveCursorAnimation } from "@/lib/nkx/effective-pipeline";
 import { getRoleLabel } from "@/lib/nkx/role-labels";
 import {
+  DEFAULT_TARGET_SIZES,
   MIN_FRAME_DELAY_MS,
   type CursorFrame,
   type LoadedCursorItem,
   type ScaleAlgorithm,
+  type TargetCursorSize,
   type ThemeBuildOptions,
 } from "@/lib/nkx/types";
 import { cn } from "@/lib/utils";
@@ -38,6 +43,7 @@ interface DesktopSimulatorProps {
   items: LoadedCursorItem[];
   primaryByRole?: Record<string, string>;
   options: ThemeBuildOptions;
+  onToggleMirror?: () => void;
   onClose: () => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
@@ -74,6 +80,7 @@ export default function DesktopSimulator({
   items,
   primaryByRole,
   options,
+  onToggleMirror,
   onClose,
   onNotify,
 }: DesktopSimulatorProps) {
@@ -83,6 +90,8 @@ export default function DesktopSimulator({
   const [hitPoint, setHitPoint] = useState<{ dx: number; dy: number } | null>(null);
   const [inputText, setInputText] = useState("Try selecting or typing here");
   const [sketchActive, setSketchActive] = useState(false);
+  const [previewSizeOverride, setPreviewSizeOverride] =
+    useState<SimulatorPreviewSize | null>(null);
 
   // Draggable mini window state (clamped within simulator container)
   const [winPos, setWinPos] = useState({ x: 24, y: 18 });
@@ -98,14 +107,31 @@ export default function DesktopSimulator({
   const prefersReducedMotion = usePrefersReducedMotion();
   const roleCacheRef = useRef<Map<string, CachedRoleEntry>>(new Map());
 
-  const targetCursorSize = useMemo(
+  const defaultTargetSize = useMemo(
     () => pickSimulatorCursorSize(options.targetSizes, options.linuxFriendly),
     [options.targetSizes, options.linuxFriendly]
   );
+  const targetCursorSize = previewSizeOverride ?? defaultTargetSize;
+  const configuredTargetSizes = useMemo(
+    () =>
+      options.linuxFriendly
+        ? options.targetSizes ?? DEFAULT_TARGET_SIZES
+        : ([] as TargetCursorSize[]),
+    [options.linuxFriendly, options.targetSizes]
+  );
+  const isPreviewOnlySize = !configuredTargetSizes.includes(
+    targetCursorSize as TargetCursorSize
+  );
 
   const bindings = useMemo(
-    () => resolveSimulatorRoleBindings(items, primaryByRole, options),
-    [items, primaryByRole, options]
+    () =>
+      resolveSimulatorRoleBindings(
+        items,
+        primaryByRole,
+        options,
+        targetCursorSize
+      ),
+    [items, primaryByRole, options, targetCursorSize]
   );
 
   // Lazily resolve effective frames and encode frame-0 PNG per role ONLY when cacheKey changes
@@ -141,8 +167,20 @@ export default function DesktopSimulator({
 
       const effective = resolveEffectiveCursorAnimation(binding.item, options);
       const sizes = effective?.animation.sizes ?? [];
-      const chosenSize =
-        sizes.find((s) => s.nominalSize === targetCursorSize) ??
+      let chosenSize = sizes.find((s) => s.nominalSize === targetCursorSize);
+      if (!chosenSize && binding.item) {
+        const previewEffective = resolveEffectiveCursorAnimation(binding.item, {
+          ...options,
+          linuxFriendly: true,
+          targetSizes: [targetCursorSize as TargetCursorSize],
+          allowUpscaling: true,
+        });
+        chosenSize = previewEffective?.animation.sizes.find(
+          (s) => s.nominalSize === targetCursorSize
+        );
+      }
+      chosenSize =
+        chosenSize ??
         sizes.find((s) => s.nominalSize === 32) ??
         sizes[sizes.length - 1];
       const frames = chosenSize?.frames ?? [];
@@ -353,43 +391,104 @@ export default function DesktopSimulator({
           </div>
         </div>
 
-        {/* Independent Light / Dark Wallpaper Toggle */}
-        <div
-          role="group"
-          aria-label="Simulator wallpaper theme"
-          className="inline-flex items-center gap-1 rounded-[7px] border-[1.5px] bg-[var(--bg-surface)] p-0.5"
-          style={{ borderColor: "var(--border-color)" }}
-        >
-          <button
-            type="button"
-            data-testid="sim-wallpaper-light"
-            aria-pressed={!isDark}
-            onClick={() => handleWallpaperChange("light")}
-            className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-semibold transition-colors",
-              !isDark
-                ? "bg-[var(--accent-note)] text-[#111318]"
-                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-            )}
+        {/* Size + Mirror + Independent Light / Dark Wallpaper Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Simulator cursor preview size"
+            className="inline-flex items-center gap-0.5 rounded-[7px] border-[1.5px] bg-[var(--bg-surface)] p-0.5"
+            style={{ borderColor: "var(--border-color)" }}
           >
-            <Sun className="h-3.5 w-3.5" />
-            Light
-          </button>
-          <button
-            type="button"
-            data-testid="sim-wallpaper-dark"
-            aria-pressed={isDark}
-            onClick={() => handleWallpaperChange("dark")}
-            className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-semibold transition-colors",
-              isDark
-                ? "bg-[var(--accent)] text-white"
-                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-            )}
+            {SIMULATOR_PREVIEW_SIZES.map((sz) => {
+              const active = targetCursorSize === sz;
+              const configured = configuredTargetSizes.includes(
+                sz as TargetCursorSize
+              );
+              return (
+                <button
+                  key={sz}
+                  type="button"
+                  data-testid={`sim-size-${sz}`}
+                  aria-pressed={active}
+                  title={
+                    configured
+                      ? `Preview at ${sz}px`
+                      : `Preview at ${sz}px (not in Export target sizes)`
+                  }
+                  onClick={() => {
+                    setPreviewSizeOverride(sz);
+                    setAnimFrameIdx(0);
+                  }}
+                  className={cn(
+                    "inline-flex h-7 items-center rounded-[5px] px-2 font-mono text-[11px] font-semibold tabular-nums transition-colors",
+                    active
+                      ? "bg-[var(--accent)] text-white"
+                      : "text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                  )}
+                >
+                  {sz}
+                  {!configured ? "*" : ""}
+                </button>
+              );
+            })}
+          </div>
+
+          {onToggleMirror && (
+            <button
+              type="button"
+              data-testid="sim-mirror-toggle"
+              aria-pressed={Boolean(options.mirrorLeftHanded)}
+              onClick={onToggleMirror}
+              title="Toggle Left-Handed horizontal cursor mirror & diagonal swap"
+              className={cn(
+                "neo-btn-sm inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold",
+                options.mirrorLeftHanded
+                  ? "bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                  : "bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
+              )}
+            >
+              <FlipHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              Mirror
+            </button>
+          )}
+
+          <div
+            role="group"
+            aria-label="Simulator wallpaper theme"
+            className="inline-flex items-center gap-1 rounded-[7px] border-[1.5px] bg-[var(--bg-surface)] p-0.5"
+            style={{ borderColor: "var(--border-color)" }}
           >
-            <Moon className="h-3.5 w-3.5" />
-            Dark
-          </button>
+            <button
+              type="button"
+              data-testid="sim-wallpaper-light"
+              aria-pressed={!isDark}
+              onClick={() => handleWallpaperChange("light")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-semibold transition-colors",
+                !isDark
+                  ? "bg-[var(--accent-note)] text-[#111318]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              )}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              Light
+            </button>
+            <button
+              type="button"
+              data-testid="sim-wallpaper-dark"
+              aria-pressed={isDark}
+              onClick={() => handleWallpaperChange("dark")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-semibold transition-colors",
+                isDark
+                  ? "bg-[var(--accent)] text-white"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              )}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              Dark
+            </button>
+          </div>
         </div>
       </div>
 
@@ -429,7 +528,7 @@ export default function DesktopSimulator({
         >
           <span>
             {activePreview
-              ? `${activePreview.size}px · hot (${activePreview.hotX}, ${activePreview.hotY})`
+              ? `${activePreview.size}px${isPreviewOnlySize ? " (preview)" : ""} · hot (${activePreview.hotX}, ${activePreview.hotY})`
               : "browser default"}
           </span>
           {hoveredFrames.length > 1 && (

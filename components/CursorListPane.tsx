@@ -468,7 +468,7 @@ export default function CursorListPane({
       )}
 
       {/* Flat semantic list with sibling select button & controls (no nested interactive elements) */}
-      <div className="nb-scroll lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto">
+      <div className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto">
         {visibleItems.length > 0 ? (
           <ul role="list" aria-label="Loaded cursor files" className="divide-y">
             {visibleItems.map((item, idx) => {

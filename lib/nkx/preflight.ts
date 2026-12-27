@@ -42,6 +42,16 @@ export interface PreflightIssue {
   files?: string[];
 }
 
+export interface AniDuplicateRoleSummary {
+  role: string;
+  preferredAniId: string;
+  preferredAniName: string;
+  currentPrimaryId: string;
+  currentPrimaryIsAni: boolean;
+  staticDuplicateIds: string[];
+  staticDuplicateNames: string[];
+}
+
 export interface PreflightReport {
   ready: boolean;
   errorCount: number;
@@ -56,7 +66,128 @@ export interface PreflightReport {
   estimatedBytes: number;
   missingCoreRoles: string[];
   duplicateRoles: string[];
+  aniDuplicateRoles: AniDuplicateRoleSummary[];
   issues: PreflightIssue[];
+}
+
+function isAniCursorItem(item: LoadedCursorItem | undefined): boolean {
+  if (!item) return false;
+  return (
+    item.animation?.sourceFormat === "ANI" ||
+    item.fileName.toLowerCase().endsWith(".ani")
+  );
+}
+
+/**
+ * Sets the primary winner to the first `.ani` item for every duplicate role that
+ * mixes `.ani` and static (`.cur`/`.ico`) files, keeping existing `.ani` primaries intact.
+ */
+export function preferAniForDuplicateRoles(
+  items: LoadedCursorItem[],
+  currentPrimaryByRole: Record<string, string>
+): { primaryByRole: Record<string, string>; changedCount: number } {
+  const validItems = items.filter((i) => i.status === "parsed" && i.animation);
+  const dupResolution = resolvePrimaryItemsByRole(
+    validItems,
+    currentPrimaryByRole
+  );
+  const itemById = new Map(validItems.map((i) => [i.id, i]));
+  const nextPrimary = { ...currentPrimaryByRole };
+  let changedCount = 0;
+
+  for (const role of dupResolution.duplicateRoles) {
+    const ids = dupResolution.duplicateRoleIds.get(role) ?? [];
+    const roleItems = ids
+      .map((id) => itemById.get(id))
+      .filter((i): i is LoadedCursorItem => Boolean(i));
+    const firstAni = roleItems.find((i) => isAniCursorItem(i));
+    const hasStatic = roleItems.some((i) => !isAniCursorItem(i));
+    if (!firstAni || !hasStatic) continue;
+
+    const currentWinnerId = dupResolution.primaryItemIdByRole.get(role);
+    const currentWinner = currentWinnerId
+      ? itemById.get(currentWinnerId)
+      : undefined;
+    if (isAniCursorItem(currentWinner)) continue;
+
+    nextPrimary[role] = firstAni.id;
+    changedCount++;
+  }
+
+  return {
+    primaryByRole: changedCount > 0 ? nextPrimary : currentPrimaryByRole,
+    changedCount,
+  };
+}
+
+/**
+ * Removes static (`.cur`/`.ico`) duplicates from roles that already have at least one
+ * `.ani` item, and updates `primaryByRole` cleanly so `.ani` remains primary.
+ */
+export function removeStaticDuplicatesPreferringAni(
+  items: LoadedCursorItem[],
+  currentPrimaryByRole: Record<string, string>
+): {
+  items: LoadedCursorItem[];
+  primaryByRole: Record<string, string>;
+  removedCount: number;
+} {
+  const validItems = items.filter((i) => i.status === "parsed" && i.animation);
+  const dupResolution = resolvePrimaryItemsByRole(
+    validItems,
+    currentPrimaryByRole
+  );
+  const itemById = new Map(validItems.map((i) => [i.id, i]));
+  const idsToRemove = new Set<string>();
+  const preferredAniByRole = new Map<string, string>();
+
+  for (const role of dupResolution.duplicateRoles) {
+    const ids = dupResolution.duplicateRoleIds.get(role) ?? [];
+    const roleItems = ids
+      .map((id) => itemById.get(id))
+      .filter((i): i is LoadedCursorItem => Boolean(i));
+    const aniItems = roleItems.filter((i) => isAniCursorItem(i));
+    const staticItems = roleItems.filter((i) => !isAniCursorItem(i));
+    if (aniItems.length === 0 || staticItems.length === 0) continue;
+
+    for (const s of staticItems) {
+      idsToRemove.add(s.id);
+    }
+
+    const currentWinnerId = dupResolution.primaryItemIdByRole.get(role);
+    const currentWinner = currentWinnerId
+      ? itemById.get(currentWinnerId)
+      : undefined;
+    preferredAniByRole.set(
+      role,
+      isAniCursorItem(currentWinner) ? currentWinner!.id : aniItems[0].id
+    );
+  }
+
+  if (idsToRemove.size === 0) {
+    return {
+      items,
+      primaryByRole: currentPrimaryByRole,
+      removedCount: 0,
+    };
+  }
+
+  const nextItems = items.filter((item) => !idsToRemove.has(item.id));
+  const nextPrimary: Record<string, string> = {};
+  for (const [role, winnerId] of Object.entries(currentPrimaryByRole)) {
+    if (!idsToRemove.has(winnerId)) {
+      nextPrimary[role] = winnerId;
+    }
+  }
+  for (const [role, aniId] of preferredAniByRole) {
+    nextPrimary[role] = aniId;
+  }
+
+  return {
+    items: nextItems,
+    primaryByRole: nextPrimary,
+    removedCount: idsToRemove.size,
+  };
 }
 
 function isSystemThemeNameCollision(rawName: string): boolean {
@@ -226,12 +357,17 @@ export function runPreflightCheck(
     options.primaryByRole
   );
   const duplicateRoles: string[] = [];
+  const aniDuplicateRoles: AniDuplicateRoleSummary[] = [];
   for (const role of dupResolution.duplicateRoles) {
     duplicateRoles.push(role);
     const ids = dupResolution.duplicateRoleIds.get(role) ?? [];
+    const roleItems = ids
+      .map((id) => itemById.get(id))
+      .filter((i): i is LoadedCursorItem => Boolean(i));
     const files = ids.map((id) => itemById.get(id)?.fileName ?? id);
-    const winnerId = dupResolution.primaryItemIdByRole.get(role);
-    const winnerName = winnerId ? itemById.get(winnerId)?.fileName : undefined;
+    const winnerId = dupResolution.primaryItemIdByRole.get(role) ?? "";
+    const winner = winnerId ? itemById.get(winnerId) : undefined;
+    const winnerName = winner?.fileName;
     issues.push({
       severity: "warning",
       code: "DUPLICATE_ROLE",
@@ -240,6 +376,20 @@ export function runPreflightCheck(
         : `Role "${role}" is assigned to ${files.length} files; extras will move to extras/.`,
       files,
     });
+
+    const firstAni = roleItems.find((i) => isAniCursorItem(i));
+    const staticDups = roleItems.filter((i) => !isAniCursorItem(i));
+    if (firstAni && staticDups.length > 0) {
+      aniDuplicateRoles.push({
+        role,
+        preferredAniId: firstAni.id,
+        preferredAniName: firstAni.fileName,
+        currentPrimaryId: winnerId,
+        currentPrimaryIsAni: isAniCursorItem(winner),
+        staticDuplicateIds: staticDups.map((i) => i.id),
+        staticDuplicateNames: staticDups.map((i) => i.fileName),
+      });
+    }
   }
 
   if (suggestedFiles.length > 0) {
@@ -418,6 +568,7 @@ export function runPreflightCheck(
     estimatedBytes,
     missingCoreRoles,
     duplicateRoles,
+    aniDuplicateRoles,
     issues,
   };
 }

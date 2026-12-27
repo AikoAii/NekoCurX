@@ -110,7 +110,7 @@ export default function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="neo-panel relative w-full max-w-md bg-[var(--bg-surface)] p-5 text-[var(--ink-primary)]"
+        className="neo-panel nb-scroll relative max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain bg-[var(--bg-surface)] p-5 text-[var(--ink-primary)]"
       >
         <button
           type="button"

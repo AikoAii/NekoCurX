@@ -126,6 +126,14 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["PipPreview scroll-back hover (--ink-primary / --bg-subtle)", light["--ink-primary"], light["--bg-subtle"]],
       ["PipPreview dismiss button (--ink-secondary / --bg-surface)", light["--ink-secondary"], light["--bg-surface"]],
       ["PipPreview dismiss hover (--ink-primary / --bg-subtle)", light["--ink-primary"], light["--bg-subtle"]],
+      ["Compare RAW badge (#111318 / --accent-note)", "#111318", light["--accent-note"]],
+      ["Effects contrast hint text (--accent-warn-ink / --accent-warn)", light["--accent-warn-ink"], light["--accent-warn"]],
+      ["Effects contrast fix btn (--ink-primary / --bg-btn-secondary)", light["--ink-primary"], light["--bg-btn-secondary"]],
+      ["Preflight Prefer .ani btn (--accent / #ffffff)", light["--accent"], "#ffffff"],
+      ["Preflight Remove dup btn (--ink-primary / --bg-btn-secondary)", light["--ink-primary"], light["--bg-btn-secondary"]],
+      ["InspectorSection header (--ink-primary / --bg-subtle)", light["--ink-primary"], light["--bg-subtle"]],
+      ["DesktopSim active size btn (--accent / #ffffff)", light["--accent"], "#ffffff"],
+      ["DesktopSim active mirror btn (#111318 / --accent-note)", "#111318", light["--accent-note"]],
     ];
 
     for (const [label, fg, bg] of pairs) {
@@ -202,6 +210,14 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["PipPreview scroll-back hover (--ink-primary / --bg-subtle)", dark["--ink-primary"], dark["--bg-subtle"]],
       ["PipPreview dismiss button (--ink-secondary / --bg-surface)", dark["--ink-secondary"], dark["--bg-surface"]],
       ["PipPreview dismiss hover (--ink-primary / --bg-subtle)", dark["--ink-primary"], dark["--bg-subtle"]],
+      ["Compare RAW badge (#111318 / --accent-note)", "#111318", dark["--accent-note"]],
+      ["Effects contrast hint text (--accent-warn-ink / --accent-warn)", dark["--accent-warn-ink"], dark["--accent-warn"]],
+      ["Effects contrast fix btn (--ink-primary / --bg-btn-secondary)", dark["--ink-primary"], dark["--bg-btn-secondary"]],
+      ["Preflight Prefer .ani btn (--accent / #ffffff)", dark["--accent"], "#ffffff"],
+      ["Preflight Remove dup btn (--ink-primary / --bg-btn-secondary)", dark["--ink-primary"], dark["--bg-btn-secondary"]],
+      ["InspectorSection header (--ink-primary / --bg-subtle)", dark["--ink-primary"], dark["--bg-subtle"]],
+      ["DesktopSim active size btn (--accent / #ffffff)", dark["--accent"], "#ffffff"],
+      ["DesktopSim active mirror btn (#111318 / --accent-note)", "#111318", dark["--accent-note"]],
     ];
 
     for (const [label, fg, bg] of pairs) {

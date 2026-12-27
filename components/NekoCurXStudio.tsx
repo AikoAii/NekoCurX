@@ -12,16 +12,25 @@ import {
   X,
 } from "lucide-react";
 import { useCursorTheme } from "@/hooks/useCursorTheme";
+import { normalizeAnimationEdits } from "@/lib/nkx/animation-edits";
+import { resolveEffectiveCursorAnimation } from "@/lib/nkx/effective-pipeline";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
 import {
   renderPreviewSheetPng,
   triggerBlobDownload,
   type PreviewSheetSurface,
 } from "@/lib/nkx/preview-sheet";
+import { MIN_FRAME_DELAY_MS } from "@/lib/nkx/types";
 import {
   buildWebCursorPack,
   type WebCursorSize,
 } from "@/lib/nkx/web-cursor-pack";
+import {
+  STICKY_HEADER_OFFSET_PX,
+  getPipScrollBehavior,
+  shouldShowCursorPip,
+  type PipSurfaceMode,
+} from "@/lib/pip-preview";
 import { ACCEPT_FILES } from "@/lib/site";
 import StudioHeader from "./StudioHeader";
 import EmptyStateHero from "./EmptyStateHero";
@@ -35,6 +44,7 @@ import SiteFooter from "./SiteFooter";
 import WorkspaceBar from "./WorkspaceBar";
 import CursorListPane from "./CursorListPane";
 import CursorInspector from "./CursorInspector";
+import CursorPipPreview from "./CursorPipPreview";
 import DesktopSimulator from "./DesktopSimulator";
 import ExportPanel from "./ExportPanel";
 import SlotBoard from "./SlotBoard";
@@ -63,17 +73,41 @@ export default function NekoCurXStudio() {
   const [leftView, setLeftView] = useState<LeftView>("list");
   const [previewMode, setPreviewMode] = useState<PreviewMode>("playground");
   const [guideTab, setGuideTab] = useState<InstallGuideTabId>("hyprland");
-  const [togglePlaySignal, setTogglePlaySignal] = useState(0);
   const [toast, setToast] = useState<ToastItem | null>(null);
   const [confirmState, setConfirmState] = useState<PendingConfirmAction | null>(
     null
   );
+  const [isLgViewport, setIsLgViewport] = useState(true);
+  const [previewSurface, setPreviewSurface] = useState<PipSurfaceMode>("mist");
+  const [compareRaw, setCompareRaw] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [selectedSize, setSelectedSize] = useState<number | null>(null);
+  const [showHotspot, setShowHotspot] = useState(true);
+  const [isCanvasScrolledOut, setIsCanvasScrolledOut] = useState(false);
+  const [pipDismissed, setPipDismissed] = useState(false);
+  const [pipFrameIndex, setPipFrameIndex] = useState(0);
 
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastIdRef = useRef(0);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const liveFrameRef = useRef(0);
+  const pipVisibleRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsLgViewport(mq.matches);
+    update();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", update);
+      return () => mq.removeEventListener("change", update);
+    }
+    return undefined;
+  }, []);
 
   const showToast = useCallback(
     (message: string, tone: "success" | "info" = "success") => {
@@ -156,7 +190,7 @@ export default function NekoCurXStudio() {
         setThemeSelectedId(themeFilteredItems[nextIdx].id);
       } else if (e.key === " ") {
         e.preventDefault();
-        setTogglePlaySignal((s) => s + 1);
+        setIsPlaying((prev) => !prev);
       }
     };
 
@@ -190,6 +224,256 @@ export default function NekoCurXStudio() {
     [preflight.duplicateRoles]
   );
 
+  const selectedEffective = useMemo(() => {
+    if (!theme.selectedItem?.animation) return null;
+    return resolveEffectiveCursorAnimation(theme.selectedItem, {
+      themeName: "",
+      comment: "",
+      author: "",
+      linuxFriendly: theme.options.linuxFriendly,
+      scaleAlgorithm: theme.options.scaleAlgorithm ?? "bilinear",
+      targetSizes: theme.options.targetSizes,
+      fitMode: theme.options.fitMode ?? "pad",
+      allowUpscaling: Boolean(theme.options.allowUpscaling),
+      upscaleAlgorithm: theme.options.upscaleAlgorithm,
+      downscaleAlgorithm: theme.options.downscaleAlgorithm,
+      mirrorLeftHanded: Boolean(theme.options.mirrorLeftHanded),
+    });
+  }, [
+    theme.selectedItem,
+    theme.options.linuxFriendly,
+    theme.options.scaleAlgorithm,
+    theme.options.targetSizes,
+    theme.options.fitMode,
+    theme.options.allowUpscaling,
+    theme.options.upscaleAlgorithm,
+    theme.options.downscaleAlgorithm,
+    theme.options.mirrorLeftHanded,
+  ]);
+
+  const selectedNormalized = selectedEffective?.animation ?? null;
+
+  useEffect(() => {
+    if (!selectedNormalized || selectedNormalized.sizes.length === 0) {
+      setSelectedSize(null);
+      setFrameIndex(0);
+      setPipFrameIndex(0);
+      liveFrameRef.current = 0;
+      setIsPlaying(true);
+      return;
+    }
+    const preferred =
+      selectedNormalized.sizes.find((s) => s.nominalSize === 64) ??
+      selectedNormalized.sizes[selectedNormalized.sizes.length - 1];
+    setSelectedSize(preferred.nominalSize);
+    setFrameIndex(0);
+    setPipFrameIndex(0);
+    liveFrameRef.current = 0;
+    setIsPlaying(preferred.frames.length > 1);
+  }, [theme.selectedItem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!selectedNormalized || selectedNormalized.sizes.length === 0) return;
+    if (
+      selectedSize !== null &&
+      selectedNormalized.sizes.some((s) => s.nominalSize === selectedSize)
+    ) {
+      return;
+    }
+    const preferred =
+      selectedNormalized.sizes.find((s) => s.nominalSize === 64) ??
+      selectedNormalized.sizes[selectedNormalized.sizes.length - 1];
+    setSelectedSize(preferred.nominalSize);
+  }, [selectedNormalized, selectedSize]);
+
+  const activeInspectSizeObj = useMemo(() => {
+    if (!selectedNormalized || selectedNormalized.sizes.length === 0) return null;
+    return (
+      selectedNormalized.sizes.find((s) => s.nominalSize === selectedSize) ??
+      selectedNormalized.sizes[selectedNormalized.sizes.length - 1]
+    );
+  }, [selectedNormalized, selectedSize]);
+
+  const inspectFrames = useMemo(
+    () => activeInspectSizeObj?.frames ?? [],
+    [activeInspectSizeObj]
+  );
+  const safeInspectFrameIdx =
+    inspectFrames.length > 0 ? frameIndex % inspectFrames.length : 0;
+  const activeInspectFrame = inspectFrames[safeInspectFrameIdx] ?? null;
+  const activeInspectSizeMeta = activeInspectSizeObj
+    ? selectedEffective?.sizeMetaByNominal[activeInspectSizeObj.nominalSize]
+    : undefined;
+  const activeRawFrameIdx =
+    activeInspectSizeMeta?.rawFrameIndices[safeInspectFrameIdx] ?? 0;
+  const rawSourceSize =
+    theme.selectedItem?.animation?.sizes.find(
+      (s) => s.nominalSize === activeInspectSizeMeta?.rawNominalSize
+    ) ?? theme.selectedItem?.animation?.sizes[0];
+  const rawFrames = useMemo(
+    () => rawSourceSize?.frames ?? inspectFrames,
+    [rawSourceSize, inspectFrames]
+  );
+  const safeRawFrameIdx =
+    rawFrames.length > 0
+      ? Math.max(0, Math.min(activeRawFrameIdx, rawFrames.length - 1))
+      : 0;
+  const pipFrames = compareRaw ? rawFrames : inspectFrames;
+
+  const isExportTabActive = isLgViewport
+    ? rightTab === "export"
+    : mobileTab === "export";
+  const isMainCanvasVisible =
+    theme.items.length > 0 &&
+    previewMode === "playground" &&
+    (isLgViewport ? rightTab === "inspect" : mobileTab === "inspect");
+  const isInspectPipEligible =
+    isMainCanvasVisible && leftView === "list" && !isExportTabActive;
+  const isSlotBoardPipEligible =
+    theme.items.length > 0 &&
+    previewMode === "playground" &&
+    leftView === "slots" &&
+    !isExportTabActive;
+  const hasValidSelectedCursor = Boolean(
+    theme.selectedItem &&
+      selectedNormalized &&
+      activeInspectSizeObj &&
+      activeInspectFrame &&
+      pipFrames.length > 0
+  );
+
+  const pipVisible =
+    hasValidSelectedCursor &&
+    shouldShowCursorPip({
+      isInspectActive: isInspectPipEligible,
+      isSlotBoardActive: isSlotBoardPipEligible,
+      isExportActive: isExportTabActive,
+      isIntersecting: !isCanvasScrolledOut,
+      boundingTop: isCanvasScrolledOut ? 0 : STICKY_HEADER_OFFSET_PX + 100,
+      boundingWidth: 1,
+      boundingHeight: 1,
+      headerHeight: STICKY_HEADER_OFFSET_PX,
+      dismissed: pipDismissed,
+    });
+
+  useEffect(() => {
+    pipVisibleRef.current = pipVisible;
+    if (pipVisible) {
+      setPipFrameIndex(
+        isPlaying
+          ? liveFrameRef.current
+          : compareRaw
+          ? safeRawFrameIdx
+          : safeInspectFrameIdx
+      );
+    }
+  }, [pipVisible, isPlaying, compareRaw, safeRawFrameIdx, safeInspectFrameIdx]);
+
+  // Single fallback ticker ONLY when the main Inspect CursorCanvas is hidden (e.g. mobile Slot Board)
+  useEffect(() => {
+    if (isMainCanvasVisible || !pipVisible || !isPlaying || pipFrames.length <= 1) {
+      return;
+    }
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    if (prefersReduced) return;
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let current = liveFrameRef.current % pipFrames.length;
+
+    const tick = () => {
+      if (cancelled) return;
+      liveFrameRef.current = current;
+      setPipFrameIndex(current);
+      const delay = Math.max(
+        MIN_FRAME_DELAY_MS,
+        pipFrames[current]?.delayMs || 100
+      );
+      current = (current + 1) % pipFrames.length;
+      timerId = setTimeout(tick, delay);
+    };
+
+    tick();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [isMainCanvasVisible, pipVisible, isPlaying, pipFrames]);
+
+  const handleCanvasFrameTick = useCallback((idx: number) => {
+    liveFrameRef.current = idx;
+    if (pipVisibleRef.current) {
+      setPipFrameIndex(idx);
+    }
+  }, []);
+
+  const handleResetPipDismiss = useCallback(() => {
+    setPipDismissed(false);
+  }, []);
+
+  const scrollToPreviewStageNow = useCallback(() => {
+    const stage = previewStageRef.current;
+    if (!stage) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    const behavior = getPipScrollBehavior(reducedMotion);
+    const headerHeight =
+      document.querySelector("header")?.getBoundingClientRect().height ??
+      STICKY_HEADER_OFFSET_PX;
+
+    const scrollParent = stage.closest<HTMLElement>(".nb-scroll");
+    if (scrollParent && scrollParent.scrollHeight > scrollParent.clientHeight + 2) {
+      if (scrollParent.scrollTop > 0) {
+        scrollParent.scrollTo({ top: 0, behavior });
+      }
+      const parentRect = scrollParent.getBoundingClientRect();
+      if (parentRect.top < headerHeight + 12) {
+        const targetTop = Math.max(
+          0,
+          window.scrollY + parentRect.top - (headerHeight + 16)
+        );
+        window.scrollTo({ top: targetTop, behavior });
+      }
+      return;
+    }
+
+    const rect = stage.getBoundingClientRect();
+    if (rect.top < headerHeight + 12) {
+      const targetTop = Math.max(
+        0,
+        window.scrollY + rect.top - (headerHeight + 16)
+      );
+      window.scrollTo({ top: targetTop, behavior });
+    } else {
+      stage.scrollIntoView({ behavior, block: "nearest" });
+    }
+  }, []);
+
+  const handleJumpToPreviewFromPip = useCallback(() => {
+    const needsViewSwitch =
+      leftView !== "list" ||
+      rightTab !== "inspect" ||
+      (!isLgViewport && mobileTab !== "inspect");
+
+    if (needsViewSwitch) {
+      setLeftView("list");
+      setRightTab("inspect");
+      setMobileTab("inspect");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          scrollToPreviewStageNow();
+        });
+      });
+      return;
+    }
+
+    scrollToPreviewStageNow();
+  }, [isLgViewport, leftView, mobileTab, rightTab, scrollToPreviewStageNow]);
+
   const performClearAll = useCallback(
     (scrollTargetId?: string) => {
       theme.handleClearAll();
@@ -197,6 +481,9 @@ export default function NekoCurXStudio() {
       setMobileTab("list");
       setLeftView("list");
       setPreviewMode("playground");
+      setCompareRaw(false);
+      setPipDismissed(false);
+      setIsCanvasScrolledOut(false);
       if (scrollTargetId) {
         setTimeout(() => {
           document
@@ -688,6 +975,16 @@ export default function NekoCurXStudio() {
                   items={theme.items}
                   primaryByRole={theme.primaryByRole}
                   options={exportOptions}
+                  onToggleMirror={() => {
+                    const nextMirror = !theme.options.mirrorLeftHanded;
+                    theme.updateOptions({ mirrorLeftHanded: nextMirror });
+                    showToast(
+                      nextMirror
+                        ? "Left-Handed mirror enabled"
+                        : "Left-Handed mirror disabled",
+                      "info"
+                    );
+                  }}
                   onClose={() => setPreviewMode("playground")}
                   onNotify={showToast}
                 />
@@ -777,8 +1074,14 @@ export default function NekoCurXStudio() {
                         setRightTab("inspect");
                         setMobileTab("inspect");
                       }}
-                      onRoleChange={theme.handleRoleChange}
-                      onSetPrimary={theme.handleSetPrimary}
+                      onRoleChange={(id, newRole) => {
+                        theme.handleRoleChange(id, newRole);
+                        theme.setSelectedId(id);
+                      }}
+                      onSetPrimary={(role, itemId) => {
+                        theme.handleSetPrimary(role, itemId);
+                        theme.setSelectedId(itemId);
+                      }}
                       onNotify={showToast}
                     />
                   ) : (
@@ -950,7 +1253,7 @@ export default function NekoCurXStudio() {
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
                           transition={{ duration: 0.12 }}
-                          className="nb-scroll lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
+                          className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
                         >
                           <CursorInspector
                             item={theme.selectedItem}
@@ -964,14 +1267,25 @@ export default function NekoCurXStudio() {
                             upscaleAlgorithm={theme.options.upscaleAlgorithm}
                             downscaleAlgorithm={theme.options.downscaleAlgorithm}
                             mirrorLeftHanded={theme.options.mirrorLeftHanded}
-                            togglePlaySignal={togglePlaySignal}
-                            isInspectActive={
-                              theme.items.length > 0 &&
-                              previewMode === "playground" &&
-                              rightTab === "inspect" &&
-                              leftView === "list"
-                            }
-                            panelVisibleHint={mobileTab}
+                            previewSurface={previewSurface}
+                            onPreviewSurfaceChange={setPreviewSurface}
+                            compareRaw={compareRaw}
+                            onCompareRawChange={setCompareRaw}
+                            isPlaying={isPlaying}
+                            onIsPlayingChange={setIsPlaying}
+                            frameIndex={frameIndex}
+                            onFrameIndexChange={setFrameIndex}
+                            selectedSize={selectedSize}
+                            onSelectedSizeChange={setSelectedSize}
+                            showHotspot={showHotspot}
+                            onShowHotspotChange={setShowHotspot}
+                            isMainCanvasPlaying={isPlaying && isMainCanvasVisible}
+                            isInspectActive={isInspectPipEligible}
+                            panelVisibleHint={`${mobileTab}:${leftView}:${isLgViewport}`}
+                            previewStageRef={previewStageRef}
+                            onCanvasScrolledOutChange={setIsCanvasScrolledOut}
+                            onCanvasVisibleResetDismiss={handleResetPipDismiss}
+                            onFrameTick={handleCanvasFrameTick}
                             onHotspotChange={theme.handleHotspotChange}
                             onAnimationEditChange={
                               theme.handleAnimationEditChange
@@ -994,7 +1308,7 @@ export default function NekoCurXStudio() {
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
                           transition={{ duration: 0.12 }}
-                          className="nb-scroll lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
+                          className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
                         >
                           <ExportPanel
                             items={theme.items}
@@ -1035,6 +1349,45 @@ export default function NekoCurXStudio() {
                                   "info"
                                 );
                               }
+                            }}
+                            onPreferAniDuplicates={() => {
+                              const changed = theme.handlePreferAniDuplicates();
+                              if (changed > 0) {
+                                showToast(
+                                  `Set animated .ani primary for ${changed} role${changed === 1 ? "" : "s"}`,
+                                  "success"
+                                );
+                              } else {
+                                showToast(
+                                  "Animated .ani cursors are already primary",
+                                  "info"
+                                );
+                              }
+                            }}
+                            onRemoveStaticDuplicates={() => {
+                              const dupCount = preflight.aniDuplicateRoles.reduce(
+                                (sum, entry) =>
+                                  sum + entry.staticDuplicateIds.length,
+                                0
+                              );
+                              if (dupCount === 0) return;
+                              setConfirmState({
+                                title: `Remove ${dupCount} duplicate static cursor${dupCount === 1 ? "" : "s"}?`,
+                                description:
+                                  "Static .cur/.ico duplicates in roles that already have an animated .ani cursor will be removed. Animated .ani cursors will remain primary and you can restore removed files with 1× Undo.",
+                                confirmLabel: "Remove duplicate .cur",
+                                onConfirm: () => {
+                                  setConfirmState(null);
+                                  const removed =
+                                    theme.handleRemoveStaticDuplicates();
+                                  if (removed > 0) {
+                                    showToast(
+                                      `Removed ${removed} duplicate static cursor${removed === 1 ? "" : "s"}`,
+                                      "info"
+                                    );
+                                  }
+                                },
+                              });
                             }}
                             onExportPreviewSheet={handleExportPreviewSheet}
                             onExportWebCursorPack={handleExportWebCursorPack}
@@ -1088,6 +1441,52 @@ export default function NekoCurXStudio() {
         />
 
         <ToastNotification toast={toast} onDismiss={() => setToast(null)} />
+
+        {theme.selectedItem && activeInspectFrame && (
+          <CursorPipPreview
+            visible={pipVisible}
+            fileName={theme.selectedItem.fileName}
+            frames={pipFrames}
+            frameIndex={
+              isPlaying
+                ? pipFrameIndex
+                : compareRaw
+                ? safeRawFrameIdx
+                : safeInspectFrameIdx
+            }
+            isPlaying={isPlaying}
+            speedMultiplier={
+              normalizeAnimationEdits(theme.selectedItem.animationEdits)
+                .speedMultiplier
+            }
+            showHotspot={showHotspot}
+            hotspot={{
+              x: (
+                pipFrames[
+                  (isPlaying
+                    ? pipFrameIndex
+                    : compareRaw
+                    ? safeRawFrameIdx
+                    : safeInspectFrameIdx) % pipFrames.length
+                ] ?? activeInspectFrame
+              ).hotspotX,
+              y: (
+                pipFrames[
+                  (isPlaying
+                    ? pipFrameIndex
+                    : compareRaw
+                    ? safeRawFrameIdx
+                    : safeInspectFrameIdx) % pipFrames.length
+                ] ?? activeInspectFrame
+              ).hotspotY,
+            }}
+            surface={previewSurface}
+            isRawMode={compareRaw}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
+            onJumpToPreview={handleJumpToPreviewFromPip}
+            onDismiss={() => setPipDismissed(true)}
+          />
+        )}
       </div>
     </MotionConfig>
   );

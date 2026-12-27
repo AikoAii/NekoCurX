@@ -44,6 +44,8 @@ interface ExportPanelProps {
   onImportSettings?: (file: File) => Promise<ImportSettingsOutcome>;
   onAutoFillMissingRoles?: (strategy: AutoFillStrategy) => void;
   onClearFallbackRoles?: () => void;
+  onPreferAniDuplicates?: () => void;
+  onRemoveStaticDuplicates?: () => void;
   onExportPreviewSheet?: (surface: PreviewSheetSurface) => Promise<void>;
   onExportWebCursorPack?: (sizePx: WebCursorSize) => Promise<void>;
   rememberSession?: boolean;
@@ -101,6 +103,8 @@ export default function ExportPanel({
   onImportSettings,
   onAutoFillMissingRoles,
   onClearFallbackRoles,
+  onPreferAniDuplicates,
+  onRemoveStaticDuplicates,
   onExportPreviewSheet,
   onExportWebCursorPack,
   rememberSession,
@@ -723,6 +727,8 @@ export default function ExportPanel({
         report={preflight}
         failedItems={failedItems}
         onCopied={(msg) => onNotify?.(msg, "info")}
+        onPreferAni={onPreferAniDuplicates}
+        onRemoveStaticDuplicates={onRemoveStaticDuplicates}
       />
 
       {/* Opt-In Tools & Share Accordion (collapsed by default) */}
@@ -919,7 +925,7 @@ export default function ExportPanel({
                 )}
               </button>
             </div>
-            <pre className="nb-scroll max-h-44 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
+            <pre className="nb-scroll max-h-44 overflow-auto overscroll-contain p-3 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
               {activePreviewText}
             </pre>
           </div>

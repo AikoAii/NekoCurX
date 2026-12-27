@@ -3,6 +3,9 @@ import { resolvePrimaryItemsByRole } from "./role-matcher";
 import { mapRoleForHandedness } from "./transforms";
 import type { LoadedCursorItem, ThemeBuildOptions } from "./types";
 
+export const SIMULATOR_PREVIEW_SIZES = [24, 32, 48, 64] as const;
+export type SimulatorPreviewSize = (typeof SIMULATOR_PREVIEW_SIZES)[number];
+
 export const SIMULATOR_CSS_FALLBACKS: Record<string, string> = {
   left_ptr: "default",
   hand2: "pointer",
@@ -58,9 +61,14 @@ export function pickSimulatorCursorSize(
  */
 export function buildSimulatorRoleCacheKey(
   item: LoadedCursorItem | null,
-  options: ThemeBuildOptions
+  options: ThemeBuildOptions,
+  overrideSize?: number
 ): string {
   if (!item || !item.animation) return "empty";
+  const effectivePreviewSize =
+    typeof overrideSize === "number" && Number.isFinite(overrideSize) && overrideSize > 0
+      ? overrideSize
+      : pickSimulatorCursorSize(options.targetSizes, options.linuxFriendly);
   const sizeFingerprints = item.animation.sizes.map((cs) => {
     const frames = cs.frames
       .map((f) => `${f.width}x${f.height}@${f.hotspotX},${f.hotspotY}:${f.delayMs}`)
@@ -72,7 +80,7 @@ export function buildSimulatorRoleCacheKey(
     role: item.assignedRole,
     src: item.matchSource,
     fb: Boolean(item.isGeneratedFallback),
-    targetSize: pickSimulatorCursorSize(options.targetSizes, options.linuxFriendly),
+    targetSize: effectivePreviewSize,
     frames: sizeFingerprints,
     edits: item.animationEdits ?? null,
     scaleOv: item.scalingOverride ?? "follow",
@@ -106,7 +114,8 @@ function getSourceLabel(
 export function resolveSimulatorRoleBindings(
   items: LoadedCursorItem[],
   primaryByRole: Record<string, string> | undefined,
-  options: ThemeBuildOptions
+  options: ThemeBuildOptions,
+  overrideSize?: number
 ): Record<string, SimulatorRoleBinding> {
   const mirrorLeftHanded = Boolean(options.mirrorLeftHanded);
   const validItems = items.filter(
@@ -136,7 +145,7 @@ export function resolveSimulatorRoleBindings(
       item,
       sourceLabel: getSourceLabel(item),
       cssFallback: SIMULATOR_CSS_FALLBACKS[logicalRole] ?? "auto",
-      cacheKey: buildSimulatorRoleCacheKey(item, options),
+      cacheKey: buildSimulatorRoleCacheKey(item, options, overrideSize),
     };
   }
   return out;

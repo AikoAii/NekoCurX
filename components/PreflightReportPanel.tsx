@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Copy,
   Info,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
 import { formatDiagnosticIssueReport } from "@/lib/nkx/diagnostics";
 import type { PreflightReport } from "@/lib/nkx/preflight";
@@ -19,6 +21,8 @@ interface PreflightReportPanelProps {
   report: PreflightReport;
   failedItems?: LoadedCursorItem[];
   onCopied?: (message: string) => void;
+  onPreferAni?: () => void;
+  onRemoveStaticDuplicates?: () => void;
 }
 
 function formatPayloadBytes(bytes: number): string {
@@ -31,8 +35,15 @@ export default function PreflightReportPanel({
   report,
   failedItems = [],
   onCopied,
+  onPreferAni,
+  onRemoveStaticDuplicates,
 }: PreflightReportPanelProps) {
   const [copiedReport, setCopiedReport] = useState(false);
+
+  const aniDups = report.aniDuplicateRoles;
+  const hasNonAniPrimaryInMixedRoles = aniDups.some(
+    (entry) => !entry.currentPrimaryIsAni
+  );
 
   const isPartial = report.failedCount > 0 && report.validCount > 0;
   const missingLeftPtr = report.missingCoreRoles.includes("left_ptr");
@@ -231,6 +242,54 @@ export default function PreflightReportPanel({
         </ul>
       )}
 
+      {aniDups.length > 0 && (onPreferAni || onRemoveStaticDuplicates) && (
+        <div
+          data-testid="preflight-ani-duplicates"
+          className="mt-3 space-y-2 rounded-md border-[1.5px] bg-[var(--accent-warn)] p-2.5 text-xs"
+          style={{ borderColor: "var(--border-color)" }}
+        >
+          <div className="font-semibold leading-snug text-[var(--accent-warn-ink)]">
+            {hasNonAniPrimaryInMixedRoles
+              ? `Animated .ani + static duplicates in ${aniDups.length} role${aniDups.length === 1 ? "" : "s"}`
+              : `Extra static duplicates in ${aniDups.length} animated role${aniDups.length === 1 ? "" : "s"}`}
+          </div>
+          <p className="truncate font-mono text-[11px] text-[var(--ink-primary)]">
+            {aniDups
+              .slice(0, 3)
+              .map(
+                (entry) =>
+                  `${entry.role}: ${entry.preferredAniName} vs ${entry.staticDuplicateNames.join(", ")}`
+              )
+              .join(" · ")}
+            {aniDups.length > 3 ? ` +${aniDups.length - 3} more` : ""}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {onPreferAni && hasNonAniPrimaryInMixedRoles && (
+              <button
+                type="button"
+                data-testid="preflight-prefer-ani-btn"
+                onClick={onPreferAni}
+                className="neo-btn-sm inline-flex h-7 items-center gap-1 whitespace-nowrap bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-white hover:bg-[var(--accent-hover)]"
+              >
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                Prefer .ani (set primary)
+              </button>
+            )}
+            {onRemoveStaticDuplicates && (
+              <button
+                type="button"
+                data-testid="preflight-remove-static-dups-btn"
+                onClick={onRemoveStaticDuplicates}
+                className="neo-btn-sm inline-flex h-7 items-center gap-1 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:bg-[#ffe4e6] hover:text-[#be123c] dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
+              >
+                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                Remove duplicate .cur
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {failedItems.length > 0 && (
         <div
           className="mt-3 rounded-md border-[1.5px] bg-[var(--bg-subtle)] p-2.5"
@@ -264,7 +323,7 @@ export default function PreflightReportPanel({
             </summary>
             <pre
               data-testid="diagnostic-report-preview"
-              className="nb-scroll mt-2 max-h-44 overflow-auto rounded border bg-[var(--bg-surface)] p-2 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]"
+              className="nb-scroll mt-2 max-h-44 overflow-auto overscroll-contain rounded border bg-[var(--bg-surface)] p-2 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               {diagnosticReport}

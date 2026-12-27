@@ -168,5 +168,10 @@ describe("desktop-sim", () => {
     const hotspotChanged = makeItem("c1", "Pointer.cur", "left_ptr", "filename");
     hotspotChanged.animation!.sizes[0].frames[0].hotspotX = 9;
     expect(buildSimulatorRoleCacheKey(hotspotChanged, baseOptions)).not.toBe(baseKey);
+
+    const key24 = buildSimulatorRoleCacheKey(baseItem, baseOptions, 24);
+    const key64 = buildSimulatorRoleCacheKey(baseItem, baseOptions, 64);
+    expect(key24).not.toBe(baseKey);
+    expect(key64).not.toBe(key24);
   });
 });

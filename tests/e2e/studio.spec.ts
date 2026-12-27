@@ -1948,7 +1948,7 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
   await expect(pip).toBeVisible();
 
-  // Switching to Export, Slot Board, or Desktop Sim hides PiP
+  // Switching to Export hides PiP cleanly
   await page.locator("#tab-export").click();
   await expect(pip).toHaveCount(0);
   await page.locator("#tab-inspect").click();
@@ -1956,11 +1956,34 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
   await expect(pip).toBeVisible();
 
+  // Switching to Slot Board keeps PiP visible and updates live when clicking another cursor
   await page.getByTestId("view-toggle-slots").click();
-  await expect(pip).toHaveCount(0);
-  await page.getByTestId("view-toggle-list").click();
   await expect(pip).toBeVisible();
+  await expect(page.getByTestId("pip-filename")).toHaveText("Busy.ani");
+  await page
+    .locator('[data-slot-card="true"][data-slot-role="left_ptr"] [data-slot-select="true"]')
+    .click();
+  await expect(pip).toBeVisible();
+  await expect(page.getByTestId("pip-filename")).toHaveText(/\.ani$/);
+  const slotSelectedName = (await page.getByTestId("pip-filename").textContent()) ?? "";
+  expect(slotSelectedName).not.toBe("Busy.ani");
 
+  // Jump to preview from Slot Board switches back to List + Inspect and reveals CursorCanvas
+  await page.getByTestId("pip-jump-btn").click();
+  await expect(page.getByTestId("view-toggle-list")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(page.locator("#tab-inspect")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(inspectorCanvas).toBeInViewport();
+  await expect(pip).toHaveCount(0);
+
+  // Desktop Sim hides PiP
+  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await expect(pip).toBeVisible();
   await page.getByTestId("workspace-desktop-sim-btn").click();
   await expect(pip).toHaveCount(0);
   await page.getByTestId("close-desktop-sim-btn").click();
@@ -1984,7 +2007,7 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
     if (vp.width < 1024) {
       await page.locator("#mobile-tab-inspect").click();
     }
-    await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+    await page.getByTestId("inspector-section-aliases").scrollIntoViewIfNeeded();
     await expect(pip).toBeVisible();
     const overflow = await page.evaluate(
       () =>
@@ -2001,6 +2024,261 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await page.locator("#mobile-tab-list").click();
   await expect(pip).toHaveCount(0);
 });
+
+test("Desktop scroll containment: inner scroll wheel at top & bottom boundaries never chains to window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // Wheel inside CursorListPane at top (deltaY < 0) and bottom (deltaY > 0 repeatedly)
+  const listScrollBox = await page
+    .locator('[data-cursor-row="true"]')
+    .first()
+    .locator("xpath=ancestor::*[contains(@class, 'nb-scroll')][1]")
+    .boundingBox();
+  expect(listScrollBox).not.toBeNull();
+  if (listScrollBox) {
+    await page.mouse.move(
+      listScrollBox.x + listScrollBox.width / 2,
+      listScrollBox.y + listScrollBox.height / 2
+    );
+    await page.mouse.wheel(0, -300);
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 400);
+    }
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+
+  // Wheel inside #panel-inspect at top & bottom
+  const inspectBox = await page.locator("#panel-inspect").boundingBox();
+  expect(inspectBox).not.toBeNull();
+  if (inspectBox) {
+    await page.mouse.move(
+      inspectBox.x + inspectBox.width / 2,
+      inspectBox.y + inspectBox.height / 2
+    );
+    await page.mouse.wheel(0, -300);
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 400);
+    }
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+
+  // Switch to Slot Board and wheel at top & bottom inside SlotBoard grid
+  await page.getByTestId("view-toggle-slots").click();
+  await expect(page.getByTestId("slot-board")).toBeVisible();
+  const slotScrollBox = await page
+    .locator('[data-slot-card="true"]')
+    .first()
+    .locator("xpath=ancestor::*[contains(@class, 'nb-scroll')][1]")
+    .boundingBox();
+  expect(slotScrollBox).not.toBeNull();
+  if (slotScrollBox) {
+    await page.mouse.move(
+      slotScrollBox.x + slotScrollBox.width / 2,
+      slotScrollBox.y + slotScrollBox.height / 2
+    );
+    await page.mouse.wheel(0, -300);
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 400);
+    }
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+
+  // Wheel outside inner scroll containers still scrolls page normally
+  const footerBox = await page.locator("footer").boundingBox();
+  if (footerBox) {
+    await page.mouse.move(16, Math.min(700, Math.max(100, footerBox.y)));
+  } else {
+    await page.mouse.move(16, 400);
+  }
+  await page.mouse.wheel(0, 500);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+});
+
+test("v1.3.0 UX suite: inline backdrop & contrast hint, Compare Raw, ZIP name & Author parse, Pre-flight .ani cleanup, Desktop Sim sizes & mirror, and persistent accordions", async ({
+  page,
+}) => {
+  const { buildAni, buildBmp32Cur, createSolidRgba } = await import(
+    "../helpers/fixtures"
+  );
+  const { default: JSZip } = await import("jszip");
+
+  const frameA = buildBmp32Cur(
+    createSolidRgba(32, 32, 240, 240, 245, 255),
+    32,
+    32,
+    { hotspotX: 2, hotspotY: 4 }
+  );
+  const frameB = buildBmp32Cur(
+    createSolidRgba(32, 32, 200, 210, 245, 255),
+    32,
+    32,
+    { hotspotX: 2, hotspotY: 4 }
+  );
+  const normalAni = buildAni({ icons: [frameA, frameB], jifRate: 8 });
+  const normalCur = buildBmp32Cur(
+    createSolidRgba(32, 32, 43, 89, 255, 255),
+    32,
+    32,
+    { hotspotX: 2, hotspotY: 4 }
+  );
+
+  const zip1 = new JSZip();
+  zip1.file("Normal.cur", normalCur);
+  zip1.file("Normal.ani", normalAni);
+  const zip1Buf = await zip1.generateAsync({ type: "nodebuffer" });
+
+  const zip2 = new JSZip();
+  zip2.file("Pointer.cur", normalCur);
+  const zip2Buf = await zip2.generateAsync({ type: "nodebuffer" });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // 1. Clean ZIP theme name & auto-fill empty Author without clobbering manual edits
+  const fileInput = page.locator('input[type="file"][accept*=".zip"]');
+  await fileInput.setInputFiles({
+    name: "Sakura Cursor Theme by AikoAii (Windows) [v1.0].zip",
+    mimeType: "application/zip",
+    buffer: zip1Buf,
+  });
+
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
+
+  await page.locator("#tab-export").click();
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("Sakura");
+  await expect(page.locator("#nkx-author")).toHaveValue("AikoAii");
+
+  // Pre-flight .ani duplicate cleanup: Prefer .ani & Remove duplicate .cur (ConfirmDialog + 1x Undo)
+  const dupBanner = page.getByTestId("preflight-ani-duplicates");
+  await expect(dupBanner).toBeVisible();
+  await expect(page.getByTestId("preflight-prefer-ani-btn")).toBeVisible();
+  await page.getByTestId("preflight-prefer-ani-btn").click();
+  await expect(
+    page.locator('[data-cursor-row="true"]').filter({ hasText: "Normal.ani" })
+  ).toContainText("Primary");
+
+  await page.getByTestId("preflight-remove-static-dups-btn").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Remove duplicate \.cur$/i })
+    .click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+  await expect(dupBanner).toHaveCount(0);
+
+  // 1x Undo restores Normal.cur cleanly
+  await page.getByRole("button", { name: /^Undo/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
+
+  // Edit Author manually and confirm importing another ZIP does not overwrite non-empty Author
+  await page.locator("#nkx-author").fill("CustomCreator");
+  await fileInput.setInputFiles({
+    name: "Winter Theme by SomeoneElse.zip",
+    mimeType: "application/zip",
+    buffer: zip2Buf,
+  });
+  await expect(page.locator("#nkx-author")).toHaveValue("CustomCreator");
+
+  // 2. Collapsible Inspector sections (default open vs XCursor Binary & Aliases collapsed) + persistence
+  await page.locator("#tab-inspect").click();
+  await expect(page.getByTestId("inspector-section-effects")).toBeVisible();
+  await expect(
+    page.getByTestId("inspector-section-binary-toggle")
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByTestId("inspector-section-aliases-toggle")
+  ).toHaveAttribute("aria-expanded", "false");
+
+  await page.getByTestId("inspector-section-binary-toggle").click();
+  await expect(
+    page.getByTestId("inspector-section-binary-toggle")
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("inspector-xcursor-spec")).toBeVisible();
+
+  // Switching selected cursor preserves accordion state via localStorage
+  await page.getByText("Normal.ani").first().click();
+  await expect(
+    page.getByTestId("inspector-section-binary-toggle")
+  ).toHaveAttribute("aria-expanded", "true");
+
+  // 3. Inline Effects backdrop (Checker | Light | Dark) sync + Outline Contrast Hint + 1-click fix
+  await page.getByTestId("effects-surface-dark").click();
+  await expect(
+    page.getByTestId("effects-surface-dark")
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("effect-outline-mode").selectOption("dark");
+  await expect(page.getByTestId("effects-contrast-hint")).toBeVisible();
+  await page.getByTestId("effects-contrast-fix-btn").click();
+  await expect(page.getByTestId("effects-contrast-hint")).toHaveCount(0);
+  await expect(
+    page.getByTestId("effects-surface-light")
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // 4. Compare Raw toggle & press-and-hold (Stage & PiP show RAW badge without Undo entry)
+  const rawBtn = page.getByTestId("compare-raw-btn");
+  await rawBtn.scrollIntoViewIfNeeded();
+  const rawBox = await rawBtn.boundingBox();
+  expect(rawBox).not.toBeNull();
+  if (rawBox) {
+    await page.mouse.move(rawBox.x + rawBox.width / 2, rawBox.y + rawBox.height / 2);
+    await page.mouse.down();
+    await expect(page.getByTestId("inspector-raw-badge")).toBeVisible();
+    await page.waitForTimeout(240);
+    await page.mouse.up();
+    await expect(page.getByTestId("inspector-raw-badge")).toHaveCount(0);
+  }
+
+  await rawBtn.click();
+  await expect(rawBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("inspector-raw-badge")).toBeVisible();
+  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("pip-raw-badge")).toBeVisible();
+  await page.getByTestId("pip-jump-btn").click();
+  await rawBtn.click();
+  await expect(rawBtn).toHaveAttribute("aria-pressed", "false");
+
+  // 5. Desktop Simulator live 24|32|48|64 sizes (+ (preview) when excluded from targetSizes) & Mirror toggle
+  await page.locator("#tab-export").click();
+  await page
+    .getByRole("group", { name: "Target sizes" })
+    .getByRole("button", { name: /^64$/ })
+    .click();
+
+  await page.getByTestId("workspace-desktop-sim-btn").click();
+  const sim = page.getByTestId("desktop-simulator");
+  await expect(sim).toBeVisible();
+  const hud = page.getByTestId("desktop-sim-hud");
+  await expect(hud).toContainText("32px");
+
+  await page.getByTestId("sim-size-64").click();
+  await expect(page.getByTestId("sim-size-64")).toContainText("64*");
+  await expect(hud).toContainText("64px (preview)");
+  const hudBeforeMirror = (await hud.textContent()) ?? "";
+  expect(hudBeforeMirror).toMatch(/hot \(\d+, \d+\)/);
+
+  await page.getByTestId("sim-mirror-toggle").click();
+  await expect(page.getByTestId("sim-mirror-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await expect
+    .poll(async () => (await hud.textContent()) ?? "")
+    .not.toBe(hudBeforeMirror);
+});
+
 
 
 

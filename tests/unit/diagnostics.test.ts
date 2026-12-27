@@ -68,7 +68,7 @@ describe("diagnostics", () => {
     ];
 
     const md = formatDiagnosticIssueReport(failed);
-    expect(APP_VERSION).toBe("1.2.1");
+    expect(APP_VERSION).toBe("1.3.0");
     expect(md).toContain(`NekoCurX v${APP_VERSION}`);
     expect(md).toContain("Cursors/Broken.ani");
     expect(md).toContain("INVALID_ANI_HEADER");

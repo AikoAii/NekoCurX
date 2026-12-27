@@ -43,9 +43,23 @@ function buildIndexTheme(
 
 function buildInstallScript(
   themeName: string,
-  symlinkEntries: Array<{ primary: string; alias: string }>
+  symlinkEntries: Array<{ primary: string; alias: string }>,
+  exportedSizes: number[] = [32]
 ): string {
   const safeName = safeFolderName(themeName);
+  const quotedId = shQuote(safeName);
+  const uniqueSizes = Array.from(
+    new Set(exportedSizes.filter((s) => Number.isFinite(s) && s > 0))
+  ).sort((a, b) => a - b);
+  const sizesListLabel =
+    uniqueSizes.length > 0
+      ? uniqueSizes.map((s) => `${s}px`).join(", ")
+      : "32px";
+  const defaultSize = uniqueSizes.includes(32)
+    ? 32
+    : uniqueSizes.includes(24)
+    ? 24
+    : uniqueSizes[0] ?? 32;
   const lines = [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
@@ -161,7 +175,25 @@ function buildInstallScript(
     '  echo "Backed up previous theme to ${BACKUP_DIR}"',
     "fi",
     `echo "Installed \${THEME_NAME} with ${symlinkEntries.length} compatibility symlinks!"`,
-    'echo "Select it in your desktop environment cursor settings."',
+    `echo "Available sizes: ${sizesListLabel}"`,
+    'if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then',
+    '  echo "Detected Hyprland session. Apply immediately:"',
+    `  printf '%s\\n' ${shQuote(`  hyprctl setcursor ${quotedId} ${defaultSize}`)}`,
+    `  echo "Tip: ensure XCURSOR_SIZE=${defaultSize} is set in ~/.config/hypr/hyprland.conf if needed."`,
+    'elif [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then',
+    '  echo "Detected GNOME session. Apply immediately:"',
+    `  printf '%s\\n' ${shQuote(`  gsettings set org.gnome.desktop.interface cursor-theme ${quotedId}`)}`,
+    `  printf '%s\\n' ${shQuote(`  gsettings set org.gnome.desktop.interface cursor-size ${defaultSize}`)}`,
+    'elif [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* || "${KDE_FULL_SESSION:-}" == "true" ]]; then',
+    '  echo "Detected KDE Plasma session. Apply immediately:"',
+    `  printf '%s\\n' ${shQuote(`  plasma-apply-cursortheme ${quotedId} --size ${defaultSize}`)}`,
+    `  printf '%s\\n' ${shQuote(`  kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme ${quotedId}`)}`,
+    "else",
+    '  echo "Activate in your desktop environment:"',
+    `  printf '%s\\n' ${shQuote(`  Hyprland: hyprctl setcursor ${quotedId} ${defaultSize}`)}`,
+    `  printf '%s\\n' ${shQuote(`  GNOME:    gsettings set org.gnome.desktop.interface cursor-theme ${quotedId}`)}`,
+    `  printf '%s\\n' ${shQuote(`  KDE:      plasma-apply-cursortheme ${quotedId} --size ${defaultSize}`)}`,
+    "fi",
     ""
   );
 
@@ -232,6 +264,7 @@ export async function buildThemeArchive(
   const extrasList: string[] = [];
   const cursorsSet = new Set<string>();
   const extrasSet = new Set<string>();
+  const exportedSizesSet = new Set<number>();
   const generatedFiles: BuiltThemeSummary["generatedFiles"] = [];
   let totalBytes = 0;
 
@@ -259,6 +292,9 @@ export async function buildThemeArchive(
 
     const effective = resolveEffectiveCursorAnimation(item, options);
     if (!effective) continue;
+    for (const sz of effective.animation.sizes) {
+      exportedSizesSet.add(sz.nominalSize);
+    }
     const xcursorBytes = writeXcursor(effective.animation);
 
     if (!item.isExtra && item.assignedRole && item.assignedRole !== "extras") {
@@ -355,7 +391,11 @@ export async function buildThemeArchive(
     extras: extrasList,
   };
   const metadataJsonContent = JSON.stringify(metadataObj, null, 2) + "\n";
-  const installScriptContent = buildInstallScript(themeName, symlinkEntries);
+  const installScriptContent = buildInstallScript(
+    themeName,
+    symlinkEntries,
+    Array.from(exportedSizesSet)
+  );
   const uninstallScriptContent = buildUninstallScript(themeName);
 
   root.file("index.theme", indexThemeContent);

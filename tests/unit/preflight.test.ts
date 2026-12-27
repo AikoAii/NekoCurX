@@ -3,6 +3,8 @@ import {
   PREFLIGHT_STRONG_WARN_BYTES,
   PREFLIGHT_WARN_BYTES,
   estimateUncompressedXcursorBytes,
+  preferAniForDuplicateRoles,
+  removeStaticDuplicatesPreferringAni,
   runPreflightCheck,
 } from "@/lib/nkx/preflight";
 import type { LoadedCursorItem, ThemeBuildOptions } from "@/lib/nkx/types";
@@ -465,5 +467,84 @@ describe("runPreflightCheck", () => {
     expect(report.issues.some((i) => i.code === "MISSING_CORE_ROLES")).toBe(
       false
     );
+  });
+
+  it("detects mixed .ani and static duplicates and supports Prefer .ani + Remove duplicate .cur", () => {
+    const staticWait = makeItem({
+      id: "cur-wait",
+      fileName: "BusyStatic.cur",
+      assignedRole: "watch",
+    });
+    const aniWait = makeItem({
+      id: "ani-wait",
+      fileName: "BusyAnim.ani",
+      assignedRole: "watch",
+      animation: {
+        sourceFormat: "ANI",
+        sizes: [
+          {
+            nominalSize: 32,
+            frames: [
+              {
+                width: 32,
+                height: 32,
+                hotspotX: 16,
+                hotspotY: 16,
+                delayMs: 80,
+                rgbaPixels: makeOpaquePixels(32, 32),
+              },
+              {
+                width: 32,
+                height: 32,
+                hotspotX: 16,
+                hotspotY: 16,
+                delayMs: 80,
+                rgbaPixels: makeOpaquePixels(32, 32),
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const staticOnlyDupA = makeItem({
+      id: "cur-ptr-1",
+      fileName: "NormalA.cur",
+      assignedRole: "left_ptr",
+    });
+    const staticOnlyDupB = makeItem({
+      id: "cur-ptr-2",
+      fileName: "NormalB.cur",
+      assignedRole: "left_ptr",
+    });
+
+    const report = runPreflightCheck(
+      [staticWait, aniWait, staticOnlyDupA, staticOnlyDupB],
+      baseOptions
+    );
+    expect(report.aniDuplicateRoles).toHaveLength(1);
+    expect(report.aniDuplicateRoles[0].role).toBe("watch");
+    expect(report.aniDuplicateRoles[0].preferredAniId).toBe("ani-wait");
+    expect(report.aniDuplicateRoles[0].currentPrimaryIsAni).toBe(false);
+    expect(report.aniDuplicateRoles[0].staticDuplicateIds).toEqual(["cur-wait"]);
+
+    const preferred = preferAniForDuplicateRoles(
+      [staticWait, aniWait, staticOnlyDupA, staticOnlyDupB],
+      {}
+    );
+    expect(preferred.changedCount).toBe(1);
+    expect(preferred.primaryByRole.watch).toBe("ani-wait");
+
+    const cleaned = removeStaticDuplicatesPreferringAni(
+      [staticWait, aniWait, staticOnlyDupA, staticOnlyDupB],
+      { watch: "cur-wait", left_ptr: "cur-ptr-1" }
+    );
+    expect(cleaned.removedCount).toBe(1);
+    expect(cleaned.items.map((i) => i.id)).toEqual([
+      "ani-wait",
+      "cur-ptr-1",
+      "cur-ptr-2",
+    ]);
+    expect(cleaned.primaryByRole.watch).toBe("ani-wait");
+    expect(cleaned.primaryByRole.left_ptr).toBe("cur-ptr-1");
   });
 });

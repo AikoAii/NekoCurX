@@ -44,6 +44,11 @@ import {
   parseProjectSettingsJson,
   serializeProjectSettings,
 } from "@/lib/nkx/project-settings";
+import {
+  preferAniForDuplicateRoles,
+  removeStaticDuplicatesPreferringAni,
+} from "@/lib/nkx/preflight";
+import { parseImportedThemeName } from "@/lib/nkx/theme-name-parser";
 import { safeFolderName } from "@/lib/nkx/theme-builder";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import {
@@ -646,12 +651,32 @@ export function useCursorTheme() {
         setInfFileName(null);
       }
 
-      const nextOptions = demoMeta
-        ? demoMeta.options
-        : inferredThemeName &&
-          (replaceExisting || optionsRef.current.themeName === "ConvertedTheme")
-        ? { ...optionsRef.current, themeName: inferredThemeName }
-        : optionsRef.current;
+      const parsedImported =
+        !demoMeta && inferredThemeName
+          ? parseImportedThemeName(inferredThemeName)
+          : null;
+
+      let nextOptions = optionsRef.current;
+      if (demoMeta) {
+        nextOptions = demoMeta.options;
+      } else if (parsedImported) {
+        const shouldSetThemeName =
+          replaceExisting || optionsRef.current.themeName === "ConvertedTheme";
+        const shouldSetAuthor =
+          !optionsRef.current.author.trim() &&
+          Boolean(parsedImported.suggestedAuthor);
+        if (shouldSetThemeName || shouldSetAuthor) {
+          nextOptions = {
+            ...optionsRef.current,
+            ...(shouldSetThemeName
+              ? { themeName: parsedImported.themeName }
+              : {}),
+            ...(shouldSetAuthor
+              ? { author: parsedImported.suggestedAuthor! }
+              : {}),
+          };
+        }
+      }
 
       if (demoMeta) {
         optionsRef.current = demoMeta.options;
@@ -1377,6 +1402,52 @@ export function useCursorTheme() {
     return result.removedCount;
   }, [commitHistoryState]);
 
+  const handlePreferAniDuplicates = useCallback((): number => {
+    const result = preferAniForDuplicateRoles(
+      itemsRef.current,
+      primaryByRoleRef.current
+    );
+    if (result.changedCount === 0) return 0;
+
+    primaryByRoleRef.current = result.primaryByRole;
+    setBuiltSummary(null);
+    setHasManualEdits(true);
+    setPrimaryByRole(result.primaryByRole);
+    commitHistoryState(
+      itemsRef.current,
+      result.primaryByRole,
+      optionsRef.current
+    );
+    return result.changedCount;
+  }, [commitHistoryState]);
+
+  const handleRemoveStaticDuplicates = useCallback((): number => {
+    const result = removeStaticDuplicatesPreferringAni(
+      itemsRef.current,
+      primaryByRoleRef.current
+    );
+    if (result.removedCount === 0) return 0;
+
+    // Keep removed static items in itemPoolRef so 1× Undo restores them cleanly
+    itemsRef.current = result.items;
+    primaryByRoleRef.current = result.primaryByRole;
+    setBuiltSummary(null);
+    setHasManualEdits(true);
+    setItems(result.items);
+    setPrimaryByRole(result.primaryByRole);
+    setSelectedId((prev) =>
+      prev && result.items.some((i) => i.id === prev)
+        ? prev
+        : result.items[0]?.id ?? null
+    );
+    commitHistoryState(
+      result.items,
+      result.primaryByRole,
+      optionsRef.current
+    );
+    return result.removedCount;
+  }, [commitHistoryState]);
+
   const handleRemoveItem = useCallback(
     (id: string) => {
       const nextItems = itemsRef.current.filter((item) => item.id !== id);
@@ -1763,6 +1834,8 @@ export function useCursorTheme() {
     handleBatchApplyScalingEffect,
     handleAutoFillMissingRoles,
     handleClearFallbackRoles,
+    handlePreferAniDuplicates,
+    handleRemoveStaticDuplicates,
     handleRemoveItem,
     handleClearAll,
     handleExportSettings,

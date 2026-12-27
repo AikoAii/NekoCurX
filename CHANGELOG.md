@@ -3,6 +3,30 @@
 All notable changes to **NekoCurX** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- **Floating Picture-in-Picture (PiP) Preview Enhancements** (`components/CursorPipPreview.tsx`, `components/NekoCurXStudio.tsx`, `lib/pip-preview.ts`):
+  - Displays automatically when scrolled past `CursorCanvas` inside `Inspect` and stays active seamlessly when switching to `Slot Board` (updating live when selecting slots, reassigning roles, or clicking **Set as primary**), while jumping back cleanly to `List` + `Inspect` on **Scroll back to preview**.
+  - Syncs 1:1 with **Compare Raw** mode (showing a `RAW` badge inside the PiP stage) without spawning any duplicate playback timer.
+- **Inline Effects Backdrop Switcher & Contrast Hint** (`components/AnimationEditorControls.tsx`):
+  - Quick `Checker | Light | Dark` backdrop controls directly inside **Effects** synced 1:1 with `CursorCanvas` and PiP, plus a 1-line contrast hint with a 1-click switch button when a light/dark outline blends into its backdrop.
+- **Before / After Raw Comparison** (`components/CursorInspector.tsx`):
+  - Supports both press-and-hold and click/keyboard toggle (`aria-pressed`) to inspect unedited source frames with a `RAW` badge without mutating raw pixels, hotspots, or Undo history.
+- **Clean Archive Theme Name & Author Extraction** (`lib/nkx/theme-name-parser.ts`, `hooks/useCursorTheme.ts`):
+  - Strips `.zip`, noise tags (`(Windows)`, `[v1.0]`, `Cursor Pack`), and extracts trailing `by <author>` cleanly into the **Author** field when empty while leaving regular display names untouched.
+- **DE-Aware Activation Hints in `install.sh`** (`lib/nkx/theme-builder.ts`):
+  - Prints `Available sizes:` and copy-ready activation commands tailored to Hyprland, GNOME, KDE Plasma (`plasma-apply-cursortheme` / `kwriteconfig6`), or generic multi-DE fallbacks with deterministic default sizing and `shQuote()` escaping.
+- **1-Click `.ani` Duplicate Resolution in Pre-flight** (`lib/nkx/preflight.ts`, `components/PreflightReportPanel.tsx`):
+  - Detects mixed `.ani` + static `.cur`/`.ico` duplicate roles and provides atomic **Prefer .ani (set primary)** and confirmed **Remove duplicate .cur** actions (both `1× Undo` reversible).
+- **Desktop Simulator Size (`24 | 32 | 48 | 64`) & Mirror Controls** (`components/DesktopSimulator.tsx`, `lib/nkx/desktop-sim.ts`):
+  - Tests cursors at `24px`, `32px`, `48px`, or `64px` (marking sizes outside Export targets with `(preview)`) and toggles **Left-Handed Mirror** directly from the simulator toolbar.
+- **Persistent Collapsible Inspect Accordions** (`components/InspectorSection.tsx`, `lib/inspector-sections.ts`):
+  - Collapses `XCursor Binary` and `Aliases` by default while keeping primary workspace tools open and saving state in `localStorage`.
+
+### Fixed
+- **Desktop Inner Scroll Containment**: Added `overscroll-contain` on desktop scroll containers (`CursorListPane`, `SlotBoard`, `#panel-inspect`, `#panel-export`, modals, and `<pre>` previews) to eliminate scroll chaining to the window while preserving touch swiping on mobile viewports.
+
 ## [1.2.1] - 2026-12-27
 
 ### Added

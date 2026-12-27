@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Binary,
   ChevronLeft,
   ChevronRight,
   Crosshair,
   Download,
+  Eye,
   Grid3X3,
   Link2,
+  MousePointerClick,
   Pause,
   Play,
 } from "lucide-react";
@@ -25,20 +28,26 @@ import {
   mapDisplayPointToRawHotspot,
   resolveEffectiveCursorAnimation,
 } from "@/lib/nkx/effective-pipeline";
-import { normalizeAnimationEdits } from "@/lib/nkx/animation-edits";
 import { getSymlinksForRole, sanitizeExtraName } from "@/lib/nkx/detector";
 import { getRoleDescription, getRoleLabel } from "@/lib/nkx/role-labels";
 import { summarizeFrameTiming } from "@/lib/nkx/frame-timing";
 import { inspectXcursorHeader, writeXcursor } from "@/lib/nkx/xcursor-writer";
-import AnimationEditorControls from "./AnimationEditorControls";
-import CursorCanvas from "./CursorCanvas";
-import CursorPipPreview from "./CursorPipPreview";
+import {
+  DEFAULT_INSPECTOR_SECTIONS,
+  readStoredInspectorSections,
+  writeStoredInspectorSections,
+  type InspectorSectionKey,
+  type InspectorSectionsState,
+} from "@/lib/inspector-sections";
 import {
   STICKY_HEADER_OFFSET_PX,
-  getPipScrollBehavior,
   shouldShowCursorPip,
+  type PipSurfaceMode,
 } from "@/lib/pip-preview";
+import AnimationEditorControls from "./AnimationEditorControls";
+import CursorCanvas from "./CursorCanvas";
 import CssCursorPlayground from "./CssCursorPlayground";
+import InspectorSection from "./InspectorSection";
 import { cn } from "@/lib/utils";
 
 interface CursorInspectorProps {
@@ -51,7 +60,25 @@ interface CursorInspectorProps {
   upscaleAlgorithm?: ScaleAlgorithm;
   downscaleAlgorithm?: DownscaleAlgorithm;
   mirrorLeftHanded?: boolean;
-  togglePlaySignal?: number;
+  previewSurface: PipSurfaceMode;
+  onPreviewSurfaceChange: (surface: PipSurfaceMode) => void;
+  compareRaw: boolean;
+  onCompareRawChange: (next: boolean) => void;
+  isPlaying: boolean;
+  onIsPlayingChange: (next: boolean) => void;
+  frameIndex: number;
+  onFrameIndexChange: (next: number) => void;
+  selectedSize: number | null;
+  onSelectedSizeChange: (next: number | null) => void;
+  showHotspot: boolean;
+  onShowHotspotChange: (next: boolean) => void;
+  isMainCanvasPlaying: boolean;
+  isInspectActive?: boolean;
+  panelVisibleHint?: string;
+  previewStageRef?: React.RefObject<HTMLDivElement | null>;
+  onCanvasScrolledOutChange?: (scrolledOut: boolean) => void;
+  onCanvasVisibleResetDismiss?: () => void;
+  onFrameTick?: (frameIndex: number) => void;
   onHotspotChange: (
     itemId: string,
     sourceNominalSize: number,
@@ -71,11 +98,7 @@ interface CursorInspectorProps {
   ) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
   onOpenDesktopSim?: () => void;
-  isInspectActive?: boolean;
-  panelVisibleHint?: string;
 }
-
-type BackdropMode = "mist" | "solid-light" | "checker-dark" | "grid";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -93,31 +116,58 @@ export default function CursorInspector({
   upscaleAlgorithm,
   downscaleAlgorithm,
   mirrorLeftHanded = false,
-  togglePlaySignal = 0,
+  previewSurface,
+  onPreviewSurfaceChange,
+  compareRaw,
+  onCompareRawChange,
+  isPlaying,
+  onIsPlayingChange,
+  frameIndex,
+  onFrameIndexChange,
+  selectedSize,
+  onSelectedSizeChange,
+  showHotspot,
+  onShowHotspotChange,
+  isMainCanvasPlaying,
+  isInspectActive = true,
+  panelVisibleHint,
+  previewStageRef: externalPreviewStageRef,
+  onCanvasScrolledOutChange,
+  onCanvasVisibleResetDismiss,
+  onFrameTick,
   onHotspotChange,
   onAnimationEditChange,
   onScalingOverrideChange,
   onPixelEffectsChange,
   onNotify,
   onOpenDesktopSim,
-  isInspectActive = true,
-  panelVisibleHint,
 }: CursorInspectorProps) {
-  const [selectedSize, setSelectedSize] = useState<number | null>(null);
-  const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
-  const [showHotspot, setShowHotspot] = useState(true);
   const [editHotspot, setEditHotspot] = useState(false);
   const [onionSkin, setOnionSkin] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [frameIndex, setFrameIndex] = useState(0);
-  const [isCanvasScrolledOut, setIsCanvasScrolledOut] = useState(false);
-  const [pipDismissed, setPipDismissed] = useState(false);
-  const [pipFrameIndex, setPipFrameIndex] = useState(0);
+  const [sectionsState, setSectionsState] = useState<InspectorSectionsState>(
+    DEFAULT_INSPECTOR_SECTIONS
+  );
 
-  const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const internalPreviewStageRef = useRef<HTMLDivElement | null>(null);
+  const previewStageRef = externalPreviewStageRef ?? internalPreviewStageRef;
   const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
-  const liveFrameRef = useRef(0);
-  const pipVisibleRef = useRef(false);
+  const rawHoldTimerRef = useRef<{ downAt: number; initialActive: boolean } | null>(
+    null
+  );
+  const handledPointerReleaseAtRef = useRef(0);
+
+  // Hydrate accordion state after mount to guarantee zero SSR hydration mismatch
+  useEffect(() => {
+    setSectionsState(readStoredInspectorSections());
+  }, []);
+
+  const handleToggleSection = useCallback((key: InspectorSectionKey) => {
+    setSectionsState((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeStoredInspectorSections(next);
+      return next;
+    });
+  }, []);
 
   const effective = useMemo(() => {
     if (!item?.animation) return null;
@@ -166,48 +216,16 @@ export default function CursorInspector({
     setPixelated(effectiveDownscaleAlgo === "nearest");
   }, [effectiveDownscaleAlgo]);
 
-  useEffect(() => {
-    if (togglePlaySignal > 0) {
-      setIsPlaying((prev) => !prev);
-    }
-  }, [togglePlaySignal]);
-
   const rawSizeSet = useMemo(
     () => new Set(item?.rawSizes ?? []),
     [item?.rawSizes]
   );
 
-  // Reset playback state when switching to a different cursor item
+  // Reset onionSkin when switching to another cursor
   useEffect(() => {
-    if (!normalized || normalized.sizes.length === 0) {
-      setSelectedSize(null);
-      setFrameIndex(0);
-      setIsPlaying(true);
-      setOnionSkin(false);
-      return;
-    }
-    const preferred =
-      normalized.sizes.find((s) => s.nominalSize === 64) ??
-      normalized.sizes[normalized.sizes.length - 1];
-    setSelectedSize(preferred.nominalSize);
-    setFrameIndex(0);
-    setIsPlaying(preferred.frames.length > 1);
-  }, [item?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Keep selectedSize valid when Auto-Trim or targetSizes change available sizes
-  useEffect(() => {
-    if (!normalized || normalized.sizes.length === 0) return;
-    if (
-      selectedSize !== null &&
-      normalized.sizes.some((s) => s.nominalSize === selectedSize)
-    ) {
-      return;
-    }
-    const preferred =
-      normalized.sizes.find((s) => s.nominalSize === 64) ??
-      normalized.sizes[normalized.sizes.length - 1];
-    setSelectedSize(preferred.nominalSize);
-  }, [normalized, selectedSize]);
+    setOnionSkin(false);
+    setEditHotspot(false);
+  }, [item?.id]);
 
   const activeSizeObj = useMemo(() => {
     if (!normalized || normalized.sizes.length === 0) return null;
@@ -264,15 +282,6 @@ export default function CursorInspector({
   }, [normalized]);
 
   const hasValidItem = Boolean(item && effective && normalized && activeSizeObj);
-  const pipVisible =
-    isInspectActive && hasValidItem && isCanvasScrolledOut && !pipDismissed;
-
-  useEffect(() => {
-    pipVisibleRef.current = pipVisible;
-    if (pipVisible) {
-      setPipFrameIndex(isPlaying ? liveFrameRef.current : frameIndex);
-    }
-  }, [pipVisible, isPlaying, frameIndex]);
 
   useEffect(() => {
     const target = canvasWrapperRef.current;
@@ -282,11 +291,19 @@ export default function CursorInspector({
       !target ||
       typeof IntersectionObserver === "undefined"
     ) {
-      setIsCanvasScrolledOut(false);
+      onCanvasScrolledOutChange?.(false);
       return;
     }
 
+    const scrollParent = target.closest<HTMLElement>(".nb-scroll");
+    const useInnerScrollRoot =
+      Boolean(scrollParent) &&
+      scrollParent!.scrollHeight > scrollParent!.clientHeight + 2;
+
     const headerHeight = (() => {
+      if (useInnerScrollRoot && scrollParent) {
+        return Math.round(scrollParent.getBoundingClientRect().top);
+      }
       const h = document.querySelector("header")?.getBoundingClientRect().height;
       return h && h > 0 ? Math.round(h) : STICKY_HEADER_OFFSET_PX;
     })();
@@ -297,79 +314,45 @@ export default function CursorInspector({
         if (!entry) return;
         const rect = entry.boundingClientRect;
         if (entry.isIntersecting) {
-          setIsCanvasScrolledOut(false);
-          setPipDismissed(false);
+          onCanvasScrolledOutChange?.(false);
+          onCanvasVisibleResetDismiss?.();
         } else {
-          setIsCanvasScrolledOut(
+          const topThreshold =
+            useInnerScrollRoot && scrollParent
+              ? Math.round(scrollParent.getBoundingClientRect().top)
+              : headerHeight;
+          onCanvasScrolledOutChange?.(
             shouldShowCursorPip({
               isInspectActive: true,
               isIntersecting: entry.isIntersecting,
               boundingTop: rect.top,
               boundingWidth: rect.width,
               boundingHeight: rect.height,
-              headerHeight,
+              headerHeight: topThreshold,
               dismissed: false,
             })
           );
         }
       },
       {
-        root: null,
-        rootMargin: `-${headerHeight}px 0px 0px 0px`,
+        root: useInnerScrollRoot ? scrollParent : null,
+        rootMargin: useInnerScrollRoot
+          ? "0px"
+          : `-${headerHeight}px 0px 0px 0px`,
         threshold: 0,
       }
     );
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [isInspectActive, hasValidItem, item?.id, panelVisibleHint]);
-
-  const handleCanvasFrameTick = useCallback((idx: number) => {
-    liveFrameRef.current = idx;
-    if (pipVisibleRef.current) {
-      setPipFrameIndex(idx);
-    }
-  }, []);
-
-  const handleJumpToPreview = useCallback(() => {
-    const stage = previewStageRef.current;
-    if (!stage) return;
-
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-    const behavior = getPipScrollBehavior(reducedMotion);
-    const headerHeight =
-      document.querySelector("header")?.getBoundingClientRect().height ??
-      STICKY_HEADER_OFFSET_PX;
-
-    const scrollParent = stage.closest<HTMLElement>(".nb-scroll");
-    if (scrollParent && scrollParent.scrollHeight > scrollParent.clientHeight + 2) {
-      if (scrollParent.scrollTop > 0) {
-        scrollParent.scrollTo({ top: 0, behavior });
-      }
-      const parentRect = scrollParent.getBoundingClientRect();
-      if (parentRect.top < headerHeight + 12) {
-        const targetTop = Math.max(
-          0,
-          window.scrollY + parentRect.top - (headerHeight + 16)
-        );
-        window.scrollTo({ top: targetTop, behavior });
-      }
-      return;
-    }
-
-    const rect = stage.getBoundingClientRect();
-    if (rect.top < headerHeight + 12) {
-      const targetTop = Math.max(
-        0,
-        window.scrollY + rect.top - (headerHeight + 16)
-      );
-      window.scrollTo({ top: targetTop, behavior });
-    } else {
-      stage.scrollIntoView({ behavior, block: "nearest" });
-    }
-  }, []);
+  }, [
+    isInspectActive,
+    hasValidItem,
+    item?.id,
+    panelVisibleHint,
+    onCanvasScrolledOutChange,
+    onCanvasVisibleResetDismiss,
+  ]);
 
   if (!item || !effective || !normalized || !activeSizeObj) {
     return (
@@ -408,9 +391,19 @@ export default function CursorInspector({
     item.animation?.sizes.find(
       (s) => s.nominalSize === activeSizeMeta?.rawNominalSize
     ) ?? item.animation?.sizes[0];
+  const rawFrames = rawSourceSize?.frames ?? frames;
+  const safeRawFrameIdx =
+    rawFrames.length > 0
+      ? Math.max(0, Math.min(activeRawFrameIdx, rawFrames.length - 1))
+      : 0;
   const rawFrameCount = rawSourceSize?.frames.length ?? frames.length;
   const activeRawFrameDelayMs =
     rawSourceSize?.frames[activeRawFrameIdx]?.delayMs ?? activeFrame.delayMs;
+
+  const displayedFrames = compareRaw ? rawFrames : frames;
+  const displayedFrameIdx = compareRaw ? safeRawFrameIdx : safeFrameIdx;
+  const displayedActiveFrame =
+    displayedFrames[displayedFrameIdx] ?? activeFrame;
 
   const mappedRole = effective.role;
   const humanRoleLabel = getRoleLabel(mappedRole);
@@ -438,7 +431,6 @@ export default function CursorInspector({
     if (!normalized) return;
     let bytes: Uint8Array;
     try {
-      // Always export fresh bytes if the 200ms preview debounce hasn't settled yet
       bytes =
         xcursorMeta && xcursorMeta.source === normalized
           ? xcursorMeta.bytes
@@ -460,6 +452,7 @@ export default function CursorInspector({
   };
 
   const applyHotspot = (hx: number, hy: number) => {
+    if (compareRaw) return;
     if (activeSizeMeta) {
       const mapped = mapDisplayPointToRawHotspot(activeSizeMeta, hx, hy);
       onHotspotChange(item.id, mapped.sourceNominalSize, mapped.x, mapped.y);
@@ -477,6 +470,49 @@ export default function CursorInspector({
       ? Math.max(0, activeFrame.width - 1 - clampedX)
       : clampedX;
     onHotspotChange(item.id, activeSizeObj.nominalSize, sourceX, clampedY);
+  };
+
+  const handleComparePointerDown = () => {
+    rawHoldTimerRef.current = {
+      downAt: Date.now(),
+      initialActive: compareRaw,
+    };
+    handledPointerReleaseAtRef.current = 0;
+    if (!compareRaw) {
+      onCompareRawChange(true);
+    }
+  };
+
+  const handleComparePointerRelease = () => {
+    const hold = rawHoldTimerRef.current;
+    if (!hold) return;
+    rawHoldTimerRef.current = null;
+    handledPointerReleaseAtRef.current = Date.now();
+    const elapsed = Date.now() - hold.downAt;
+    if (elapsed >= 180) {
+      onCompareRawChange(hold.initialActive);
+    } else {
+      onCompareRawChange(!hold.initialActive);
+    }
+  };
+
+  const handleComparePointerCancelOrLeave = () => {
+    const hold = rawHoldTimerRef.current;
+    if (!hold) return;
+    rawHoldTimerRef.current = null;
+    onCompareRawChange(hold.initialActive);
+  };
+
+  const handleCompareClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (
+      e.detail !== 0 &&
+      Date.now() - handledPointerReleaseAtRef.current < 300
+    ) {
+      handledPointerReleaseAtRef.current = 0;
+      return;
+    }
+    handledPointerReleaseAtRef.current = 0;
+    onCompareRawChange(!compareRaw);
   };
 
   return (
@@ -521,45 +557,57 @@ export default function CursorInspector({
       {/* Preview Stage */}
       <div
         ref={previewStageRef}
+        data-testid="inspector-preview-stage"
+        data-surface={previewSurface}
         className={cn(
           "relative flex h-[196px] items-center justify-center rounded-lg border-[1.5px] transition-colors duration-100",
-          backdrop === "mist" && "checkerboard-mist",
-          backdrop === "solid-light" && "bg-[#ffffff]",
-          backdrop === "checker-dark" && "checkerboard-dark",
-          backdrop === "grid" && "stage-grid-bg"
+          previewSurface === "mist" && "checkerboard-mist",
+          previewSurface === "solid-light" && "bg-[#ffffff]",
+          previewSurface === "checker-dark" && "checkerboard-dark",
+          previewSurface === "grid" && "stage-grid-bg"
         )}
         style={{ borderColor: "var(--border-color)" }}
       >
         <div ref={canvasWrapperRef} className="inline-flex">
           <CursorCanvas
-            frames={frames}
-            activeFrameIndex={safeFrameIdx}
-            isPlaying={isPlaying}
+            frames={displayedFrames}
+            activeFrameIndex={displayedFrameIdx}
+            isPlaying={isMainCanvasPlaying}
             displaySize={136}
             showHotspot={showHotspot}
-            pixelated={effectivePixelated}
-            interactiveHotspot={editHotspot}
+            pixelated={compareRaw ? false : effectivePixelated}
+            interactiveHotspot={editHotspot && !compareRaw}
             onHotspotPick={applyHotspot}
-            onionSkin={onionSkin}
-            prevFrame={prevFrame}
-            nextFrame={nextFrame}
-            onFrameTick={handleCanvasFrameTick}
+            onionSkin={compareRaw ? false : onionSkin}
+            prevFrame={compareRaw ? null : prevFrame}
+            nextFrame={compareRaw ? null : nextFrame}
+            onFrameTick={onFrameTick}
           />
         </div>
 
-        {/* Coordinate Readout */}
-        <div
-          data-testid="inspector-coords"
-          className="absolute left-2.5 top-2.5 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--ink-primary)] tabular-nums"
-          style={{ borderColor: "var(--border-color)" }}
-        >
-          {activeFrame.width}×{activeFrame.height} · hot ({activeFrame.hotspotX},{" "}
-          {activeFrame.hotspotY})
-          {activeSizeMeta?.wasTrimmed ? " · Trimmed" : ""}
-          {mirrorLeftHanded ? " · Mirrored" : ""}
+        {/* Coordinate Readout + RAW Indicator */}
+        <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
+          <div
+            data-testid="inspector-coords"
+            className="rounded-md border-[1.5px] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--ink-primary)] tabular-nums"
+            style={{ borderColor: "var(--border-color)" }}
+          >
+            {displayedActiveFrame.width}×{displayedActiveFrame.height} · hot (
+            {displayedActiveFrame.hotspotX}, {displayedActiveFrame.hotspotY})
+            {!compareRaw && activeSizeMeta?.wasTrimmed ? " · Trimmed" : ""}
+            {!compareRaw && mirrorLeftHanded ? " · Mirrored" : ""}
+          </div>
+          {compareRaw && (
+            <span
+              data-testid="inspector-raw-badge"
+              className="rounded-md border-[1.5px] border-[var(--border-color)] bg-[var(--accent-note)] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#111318]"
+            >
+              RAW
+            </span>
+          )}
         </div>
 
-        {editHotspot && (
+        {editHotspot && !compareRaw && (
           <div
             className="absolute right-2.5 top-2.5 rounded-md border-[1.5px] bg-[#e11d48] px-2 py-1 text-[11px] font-bold text-white"
             style={{ borderColor: "var(--border-color)" }}
@@ -575,8 +623,28 @@ export default function CursorInspector({
         >
           <button
             type="button"
+            data-testid="compare-raw-btn"
+            aria-pressed={compareRaw}
+            onPointerDown={handleComparePointerDown}
+            onPointerUp={handleComparePointerRelease}
+            onPointerLeave={handleComparePointerCancelOrLeave}
+            onPointerCancel={handleComparePointerCancelOrLeave}
+            onClick={handleCompareClick}
+            title="Click or press-and-hold to compare raw unedited source"
+            className={cn(
+              "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-bold transition-colors",
+              compareRaw
+                ? "bg-[var(--accent-note)] text-[#111318]"
+                : "text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+            )}
+          >
+            <Eye className="h-3 w-3" aria-hidden="true" />
+            <span>Raw</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
-              setShowHotspot(true);
+              onShowHotspotChange(true);
               setEditHotspot((v) => !v);
             }}
             aria-pressed={editHotspot}
@@ -592,7 +660,7 @@ export default function CursorInspector({
           </button>
           <button
             type="button"
-            onClick={() => setShowHotspot((v) => !v)}
+            onClick={() => onShowHotspotChange(!showHotspot)}
             aria-label="Toggle hotspot crosshair"
             className={cn(
               "rounded p-1 transition-colors",
@@ -634,13 +702,13 @@ export default function CursorInspector({
             <button
               key={opt.id}
               type="button"
-              onClick={() => setBackdrop(opt.id)}
+              onClick={() => onPreviewSurfaceChange(opt.id)}
               aria-label={opt.title}
               title={opt.title}
               className={cn(
                 "h-4 w-4 rounded-sm border-[1.5px]",
                 opt.bg,
-                backdrop === opt.id
+                previewSurface === opt.id
                   ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/40"
                   : "border-[var(--border-color)]/60"
               )}
@@ -650,7 +718,7 @@ export default function CursorInspector({
       </div>
 
       {/* Inline Hotspot Coordinates Bar */}
-      {editHotspot && (
+      {editHotspot && !compareRaw && (
         <div
           className="space-y-2 rounded-lg border-[1.5px] bg-[var(--accent-warn)] px-3 py-2.5 text-xs text-[var(--ink-primary)]"
           style={{ borderColor: "var(--border-color)" }}
@@ -751,7 +819,7 @@ export default function CursorInspector({
               <button
                 key={cs.nominalSize}
                 type="button"
-                onClick={() => setSelectedSize(cs.nominalSize)}
+                onClick={() => onSelectedSizeChange(cs.nominalSize)}
                 aria-label={fullDesc}
                 title={
                   origin === "original"
@@ -794,7 +862,7 @@ export default function CursorInspector({
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setIsPlaying((p) => !p)}
+                onClick={() => onIsPlayingChange(!isPlaying)}
                 aria-label={isPlaying ? "Pause animation" : "Play animation"}
                 className="neo-btn-sm inline-flex h-8 w-8 items-center justify-center bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
                 title={isPlaying ? "Pause animation (Space)" : "Play animation (Space)"}
@@ -808,8 +876,10 @@ export default function CursorInspector({
               <button
                 type="button"
                 onClick={() => {
-                  setIsPlaying(false);
-                  setFrameIndex((i) => (i - 1 + frames.length) % frames.length);
+                  onIsPlayingChange(false);
+                  onFrameIndexChange(
+                    (safeFrameIdx - 1 + frames.length) % frames.length
+                  );
                 }}
                 aria-label="Previous frame"
                 className="neo-btn-sm inline-flex h-8 w-8 items-center justify-center bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
@@ -820,8 +890,8 @@ export default function CursorInspector({
               <button
                 type="button"
                 onClick={() => {
-                  setIsPlaying(false);
-                  setFrameIndex((i) => (i + 1) % frames.length);
+                  onIsPlayingChange(false);
+                  onFrameIndexChange((safeFrameIdx + 1) % frames.length);
                 }}
                 aria-label="Next frame"
                 className="neo-btn-sm inline-flex h-8 w-8 items-center justify-center bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
@@ -849,8 +919,8 @@ export default function CursorInspector({
                 key={idx}
                 type="button"
                 onClick={() => {
-                  setIsPlaying(false);
-                  setFrameIndex(idx);
+                  onIsPlayingChange(false);
+                  onFrameIndexChange(idx);
                 }}
                 aria-label={`Jump to frame ${idx + 1}`}
                 className={cn(
@@ -866,7 +936,7 @@ export default function CursorInspector({
         </div>
       )}
 
-      {/* Animation Edits & Per-Cursor Scaling Override */}
+      {/* Scaling Filter, Effects, and Animation Edits (Collapsible Accordions) */}
       <AnimationEditorControls
         linuxFriendly={linuxFriendly}
         scalingOverride={item.scalingOverride ?? "follow"}
@@ -889,10 +959,14 @@ export default function CursorInspector({
             ? `${activeSizeMeta.trimWidth}×${activeSizeMeta.trimHeight}`
             : undefined
         }
+        previewSurface={previewSurface}
+        onPreviewSurfaceChange={onPreviewSurfaceChange}
+        sectionsState={sectionsState}
+        onToggleSection={handleToggleSection}
         onToggleOnionSkin={() => {
           setOnionSkin((prev) => {
             const next = !prev;
-            if (next) setIsPlaying(false);
+            if (next) onIsPlayingChange(false);
             return next;
           });
         }}
@@ -908,107 +982,124 @@ export default function CursorInspector({
         }
       />
 
-      {/* Live CSS Cursor Playground */}
-      <CssCursorPlayground
-        frames={frames}
-        activeFrameIndex={safeFrameIdx}
-        isPlaying={isPlaying}
-        scaleAlgorithm={
-          activeOrigin === "upscaled"
-            ? effectiveUpscaleAlgo
-            : effectiveDownscaleAlgo
+      {/* Live CSS Cursor Playground (Collapsible Accordion) */}
+      <InspectorSection
+        id="inspector-css-playground"
+        testId="inspector-section-css"
+        title="Live CSS Playground"
+        icon={
+          <MousePointerClick
+            className="h-3.5 w-3.5 shrink-0 text-[var(--accent-link)]"
+            aria-hidden="true"
+          />
         }
-        roleName={roleLabel}
-        onCopied={(msg) => onNotify?.(msg, "success")}
-        onOpenDesktopSim={onOpenDesktopSim}
-      />
-
-      {/* XCursor Binary Spec (debounced 200ms with fixed-height row to prevent layout shift) */}
-      <div
-        className="grid grid-cols-2 gap-4 border-t-[1.5px] pt-4 text-xs"
-        style={{ borderColor: "var(--border-hairline)" }}
-        data-testid="inspector-xcursor-spec"
-        data-pending={isMetaPending ? "true" : "false"}
+        open={sectionsState.cssPlayground}
+        onToggle={() => handleToggleSection("cssPlayground")}
       >
-        <div>
-          <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-            <span className="whitespace-nowrap">XCursor Binary</span>
-            <span
-              aria-live="polite"
+        <CssCursorPlayground
+          frames={frames}
+          activeFrameIndex={safeFrameIdx}
+          isPlaying={isPlaying}
+          scaleAlgorithm={
+            activeOrigin === "upscaled"
+              ? effectiveUpscaleAlgo
+              : effectiveDownscaleAlgo
+          }
+          roleName={roleLabel}
+          onCopied={(msg) => onNotify?.(msg, "success")}
+          onOpenDesktopSim={onOpenDesktopSim}
+        />
+      </InspectorSection>
+
+      {/* XCursor Binary Spec (Collapsed by default) */}
+      <InspectorSection
+        id="inspector-binary-spec"
+        testId="inspector-section-binary"
+        title="XCursor Binary"
+        icon={
+          <Binary
+            className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+            aria-hidden="true"
+          />
+        }
+        summary={
+          !sectionsState.binarySpec && xcursorMeta
+            ? formatBytes(xcursorMeta.header.byteLength)
+            : undefined
+        }
+        open={sectionsState.binarySpec}
+        onToggle={() => handleToggleSection("binarySpec")}
+      >
+        <div
+          className="grid grid-cols-2 gap-4 text-xs"
+          data-testid="inspector-xcursor-spec"
+          data-pending={isMetaPending ? "true" : "false"}
+        >
+          <div>
+            <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+              <span className="whitespace-nowrap">Header</span>
+              <span
+                aria-live="polite"
+                className={cn(
+                  "sr-only font-mono text-[10.5px] font-medium text-[var(--ink-secondary)] transition-opacity duration-100 sm:not-sr-only sm:inline-block sm:w-[66px]",
+                  isMetaPending ? "sm:opacity-100" : "sm:opacity-0"
+                )}
+              >
+                {isMetaPending ? "Updating…" : ""}
+              </span>
+            </div>
+            <div
               className={cn(
-                "sr-only font-mono text-[10.5px] font-medium text-[var(--ink-secondary)] transition-opacity duration-100 sm:not-sr-only sm:inline-block sm:w-[66px]",
-                isMetaPending ? "sm:opacity-100" : "sm:opacity-0"
+                "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
+                isMetaPending && "opacity-65"
               )}
             >
-              {isMetaPending ? "Updating…" : ""}
-            </span>
+              {xcursorMeta
+                ? `${xcursorMeta.header.magic} v${xcursorMeta.header.version} · ${formatBytes(xcursorMeta.header.byteLength)}`
+                : "—"}
+            </div>
           </div>
-          <div
-            className={cn(
-              "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
-              isMetaPending && "opacity-65"
-            )}
-          >
-            {xcursorMeta
-              ? `${xcursorMeta.header.magic} v${xcursorMeta.header.version} · ${formatBytes(xcursorMeta.header.byteLength)}`
-              : "—"}
-          </div>
-        </div>
-        <div>
-          <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
-            Embedded Chunks
-          </div>
-          <div
-            className={cn(
-              "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
-              isMetaPending && "opacity-65"
-            )}
-          >
-            {xcursorMeta
-              ? `${xcursorMeta.header.imageCount} image${
-                  xcursorMeta.header.imageCount === 1 ? "" : "s"
-                }${normalized.jifRate ? ` · ${normalized.jifRate} jif` : ""}`
-              : "—"}
+          <div>
+            <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+              Embedded Chunks
+            </div>
+            <div
+              className={cn(
+                "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
+                isMetaPending && "opacity-65"
+              )}
+            >
+              {xcursorMeta
+                ? `${xcursorMeta.header.imageCount} image${
+                    xcursorMeta.header.imageCount === 1 ? "" : "s"
+                  }${normalized.jifRate ? ` · ${normalized.jifRate} jif` : ""}`
+                : "—"}
+            </div>
           </div>
         </div>
-      </div>
+      </InspectorSection>
 
-      {/* Compatibility Aliases */}
+      {/* Compatibility Aliases (Collapsed by default) */}
       {symlinks.length > 0 && (
-        <div
-          className="border-t-[1.5px] pt-4"
-          style={{ borderColor: "var(--border-hairline)" }}
+        <InspectorSection
+          id="inspector-aliases"
+          testId="inspector-section-aliases"
+          title="Aliases"
+          icon={
+            <Link2
+              className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+              aria-hidden="true"
+            />
+          }
+          summary={`(${symlinks.length})`}
+          open={sectionsState.aliases}
+          onToggle={() => handleToggleSection("aliases")}
         >
-          <div className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
-            <Link2 className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
-            Aliases{" "}
-            <span className="font-mono font-medium text-[var(--ink-secondary)] tabular-nums">
-              ({symlinks.length})
-            </span>
-          </div>
           <p className="font-mono text-[12px] leading-relaxed text-[var(--ink-secondary)]">
             {symlinks.join(" · ")}
           </p>
-        </div>
+        </InspectorSection>
       )}
-
-      <CursorPipPreview
-        visible={pipVisible}
-        fileName={item.fileName}
-        frames={frames}
-        frameIndex={isPlaying ? pipFrameIndex : safeFrameIdx}
-        isPlaying={isPlaying}
-        speedMultiplier={normalizeAnimationEdits(item.animationEdits).speedMultiplier}
-        showHotspot={showHotspot}
-        hotspot={{
-          x: activeFrame.hotspotX,
-          y: activeFrame.hotspotY,
-        }}
-        surface={backdrop}
-        onTogglePlay={() => setIsPlaying((p) => !p)}
-        onJumpToPreview={handleJumpToPreview}
-        onDismiss={() => setPipDismissed(true)}
-      />
     </div>
   );
 }

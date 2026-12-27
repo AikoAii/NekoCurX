@@ -868,4 +868,94 @@ describe("full theme conversion pipeline", () => {
       expect(header.sizes).toEqual([32]);
     }
   });
+
+  it.skipIf(!hasBash)(
+    "prints Available sizes and DE-aware activation commands in install.sh across Hyprland, GNOME, KDE, and fallback",
+    async () => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nkx-de-install-"));
+      try {
+        const cur = await readCursorBytes(
+          buildBmp32Cur(createSolidRgba(48, 48, 43, 89, 255, 255), 48, 48)
+        );
+        const items: LoadedCursorItem[] = [
+          {
+            id: "1",
+            fileName: "Normal.cur",
+            relativePath: "Normal.cur",
+            fileSize: 120,
+            status: "parsed",
+            animation: cur,
+            rawSizes: [48],
+            assignedRole: "left_ptr",
+            matchSource: "filename",
+            isExtra: false,
+          },
+        ];
+
+        const summary = await buildThemeArchive(items, {
+          themeName: "It's DE Theme",
+          comment: "DE commands test",
+          author: "Tester",
+          linuxFriendly: true,
+          targetSizes: [24, 32, 48],
+        });
+
+        const srcDir = path.join(tmpRoot, "src");
+        const xdgDataHome = path.join(tmpRoot, "xdg");
+        fs.mkdirSync(srcDir, { recursive: true });
+        fs.mkdirSync(xdgDataHome, { recursive: true });
+        const extractedDir = await extractSummaryToDir(summary.zipBlob, srcDir);
+        const scriptPath = path.join(extractedDir, "install.sh");
+
+        const syntax = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
+        expect(syntax.status, syntax.stderr).toBe(0);
+
+        const baseEnv = {
+          ...process.env,
+          XDG_DATA_HOME: xdgDataHome,
+          HYPRLAND_INSTANCE_SIGNATURE: "",
+          XDG_CURRENT_DESKTOP: "",
+          KDE_FULL_SESSION: "",
+        };
+
+        const hyprOut = spawnSync("bash", [scriptPath, "--force"], {
+          env: { ...baseEnv, HYPRLAND_INSTANCE_SIGNATURE: "sig-123" },
+          encoding: "utf8",
+        });
+        expect(hyprOut.status, hyprOut.stderr).toBe(0);
+        expect(hyprOut.stdout).toContain("Available sizes: 24px, 32px, 48px");
+        expect(hyprOut.stdout).toContain("hyprctl setcursor 'It'\\''s-DE-Theme' 32");
+
+        const gnomeOut = spawnSync("bash", [scriptPath, "--force"], {
+          env: { ...baseEnv, XDG_CURRENT_DESKTOP: "ubuntu:GNOME" },
+          encoding: "utf8",
+        });
+        expect(gnomeOut.status, gnomeOut.stderr).toBe(0);
+        expect(gnomeOut.stdout).toContain(
+          "gsettings set org.gnome.desktop.interface cursor-theme 'It'\\''s-DE-Theme'"
+        );
+        expect(gnomeOut.stdout).toContain(
+          "gsettings set org.gnome.desktop.interface cursor-size 32"
+        );
+
+        const kdeOut = spawnSync("bash", [scriptPath, "--force"], {
+          env: { ...baseEnv, XDG_CURRENT_DESKTOP: "KDE", KDE_FULL_SESSION: "true" },
+          encoding: "utf8",
+        });
+        expect(kdeOut.status, kdeOut.stderr).toBe(0);
+        expect(kdeOut.stdout).toContain("kcminputrc --group Mouse --key cursorTheme 'It'\\''s-DE-Theme'");
+
+        const fallbackOut = spawnSync("bash", [scriptPath, "--force"], {
+          env: baseEnv,
+          encoding: "utf8",
+        });
+        expect(fallbackOut.status, fallbackOut.stderr).toBe(0);
+        expect(fallbackOut.stdout).toContain("Available sizes: 24px, 32px, 48px");
+        expect(fallbackOut.stdout).toContain("hyprctl setcursor 'It'\\''s-DE-Theme' 32");
+        expect(fallbackOut.stdout).toContain("gsettings set org.gnome.desktop.interface cursor-theme");
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    }
+  );
 });

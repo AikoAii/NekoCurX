@@ -22,6 +22,7 @@ interface CursorPipPreviewProps {
   showHotspot: boolean;
   hotspot: { x: number; y: number };
   surface: PipSurfaceMode;
+  isRawMode?: boolean;
   onTogglePlay: () => void;
   onJumpToPreview: () => void;
   onDismiss: () => void;
@@ -37,6 +38,7 @@ export default function CursorPipPreview({
   showHotspot,
   hotspot,
   surface,
+  isRawMode = false,
   onTogglePlay,
   onJumpToPreview,
   onDismiss,
@@ -73,9 +75,10 @@ export default function CursorPipPreview({
     ? formatPipMetaLabel({
         frameIndex: safeIdx,
         frameCount: frames.length,
-        speedMultiplier,
+        speedMultiplier: isRawMode ? 1 : speedMultiplier,
         width: activeFrame.width,
         height: activeFrame.height,
+        isRaw: isRawMode,
       })
     : "—";
 
@@ -90,6 +93,7 @@ export default function CursorPipPreview({
           aria-label="Floating cursor preview"
           data-testid="cursor-pip-preview"
           data-hotspot={`${hotspot.x},${hotspot.y}`}
+          data-raw-mode={isRawMode ? "true" : "false"}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
@@ -122,6 +126,14 @@ export default function CursorPipPreview({
                 respectAspectRatio={true}
                 compactHotspot={true}
               />
+              {isRawMode && (
+                <span
+                  data-testid="pip-raw-badge"
+                  className="pointer-events-none absolute left-1 top-1 rounded border border-[var(--border-color)] bg-[var(--accent-note)] px-1 py-[1px] font-mono text-[9px] font-bold leading-none text-[#111318]"
+                >
+                  RAW
+                </span>
+              )}
             </div>
 
             {/* Info & Compact Controls */}
