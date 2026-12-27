@@ -277,11 +277,18 @@ describe("full theme conversion pipeline", () => {
 
         const extractedDir = await extractSummaryToDir(summary.zipBlob, srcDir);
         const scriptPath = path.join(extractedDir, "install.sh");
+        const uninstallPath = path.join(extractedDir, "uninstall.sh");
+        expect(fs.existsSync(uninstallPath)).toBe(true);
+        expect(fs.statSync(uninstallPath).mode & 0o777).toBe(0o755);
         const env = { ...process.env, XDG_DATA_HOME: xdgDataHome };
 
         // 1. Syntax check
         const syntax = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
         expect(syntax.status, syntax.stderr).toBe(0);
+        const uninstallSyntax = spawnSync("bash", ["-n", uninstallPath], {
+          encoding: "utf8",
+        });
+        expect(uninstallSyntax.status, uninstallSyntax.stderr).toBe(0);
 
         // 2. --help exits 0
         const help = spawnSync("bash", [scriptPath, "--help"], {
@@ -291,6 +298,13 @@ describe("full theme conversion pipeline", () => {
         expect(help.status).toBe(0);
         expect(help.stdout).toContain("--force");
 
+        const uninstallHelp = spawnSync("bash", [uninstallPath, "--help"], {
+          env,
+          encoding: "utf8",
+        });
+        expect(uninstallHelp.status).toBe(0);
+        expect(uninstallHelp.stdout).toContain("--restore-backup");
+
         // 3. Unknown flag exits 1
         const badFlag = spawnSync("bash", [scriptPath, "--wat"], {
           env,
@@ -298,6 +312,21 @@ describe("full theme conversion pipeline", () => {
         });
         expect(badFlag.status).toBe(1);
         expect(badFlag.stderr).toContain("Unknown option");
+
+        const badUninstallFlag = spawnSync("bash", [uninstallPath, "--wat"], {
+          env,
+          encoding: "utf8",
+        });
+        expect(badUninstallFlag.status).toBe(1);
+        expect(badUninstallFlag.stderr).toContain("Unknown option");
+
+        // 3b. Uninstall when not installed exits 0 cleanly
+        const uninstallMissing = spawnSync("bash", [uninstallPath], {
+          env,
+          encoding: "utf8",
+        });
+        expect(uninstallMissing.status).toBe(0);
+        expect(uninstallMissing.stdout).toContain("not installed");
 
         // 4. Fresh install creates theme + symlinks and NO .nekocurx-backups dir
         const fresh = spawnSync("bash", [scriptPath], { env, encoding: "utf8" });
@@ -347,6 +376,45 @@ describe("full theme conversion pipeline", () => {
           .readdirSync(iconsDir)
           .filter((name) => name.startsWith(".nekocurx-stage."));
         expect(leftoverStaging).toEqual([]);
+
+        // 7. Uninstall non-interactively without --force refuses removal
+        const uninstallNonInteractive = spawnSync("bash", [uninstallPath], {
+          env,
+          input: "",
+          encoding: "utf8",
+        });
+        expect(uninstallNonInteractive.status).toBe(1);
+        expect(uninstallNonInteractive.stderr).toContain("--force");
+        expect(fs.existsSync(destDir)).toBe(true);
+
+        // 8. --restore-backup restores newest backup (handles collision suffix & newer timestamps)
+        const olderSyntheticBackup = path.join(backupRoot, `${themeName}-20200101-000000`);
+        fs.mkdirSync(olderSyntheticBackup, { recursive: true });
+        fs.writeFileSync(path.join(olderSyntheticBackup, "OLD_MARKER"), "too-old");
+
+        const newerSyntheticBackup = path.join(backupRoot, `${backups[0]}-2`);
+        fs.mkdirSync(newerSyntheticBackup, { recursive: true });
+        fs.writeFileSync(path.join(newerSyntheticBackup, "OLD_MARKER"), "newest-seq-2");
+
+        const restoreRes = spawnSync(
+          "bash",
+          [uninstallPath, "--restore-backup", "--force"],
+          { env, encoding: "utf8" }
+        );
+        expect(restoreRes.status, restoreRes.stderr).toBe(0);
+        expect(fs.readFileSync(path.join(destDir, "OLD_MARKER"), "utf8")).toBe(
+          "newest-seq-2"
+        );
+        expect(fs.existsSync(newerSyntheticBackup)).toBe(false);
+
+        // 9. Clean uninstall --force removes destDir
+        const uninstallForced = spawnSync(
+          "bash",
+          [uninstallPath, "--force"],
+          { env, encoding: "utf8" }
+        );
+        expect(uninstallForced.status, uninstallForced.stderr).toBe(0);
+        expect(fs.existsSync(destDir)).toBe(false);
       } finally {
         fs.rmSync(tmpRoot, { recursive: true, force: true });
       }

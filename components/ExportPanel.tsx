@@ -5,10 +5,8 @@ import {
   Check,
   Copy,
   Download,
-  FileCode2,
   Loader2,
   Save,
-  Terminal,
   Upload,
 } from "lucide-react";
 import {
@@ -43,7 +41,7 @@ interface ExportPanelProps {
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
-type PreviewTab = "index" | "metadata" | "install";
+type PreviewTab = "index" | "metadata" | "install" | "uninstall";
 
 const DOWNSCALE_ALGORITHMS: Array<{
   id: DownscaleAlgorithm;
@@ -102,7 +100,14 @@ export default function ExportPanel({
   const [copied, setCopied] = useState(false);
   const settingsInputRef = useRef<HTMLInputElement | null>(null);
 
-  const validItems = items.filter((i) => i.status === "parsed" && i.animation);
+  const validItems = useMemo(
+    () => items.filter((i) => i.status === "parsed" && i.animation),
+    [items]
+  );
+  const failedItems = useMemo(
+    () => items.filter((i) => i.status === "error"),
+    [items]
+  );
   const activeTargetSizes: TargetCursorSize[] =
     options.targetSizes ?? DEFAULT_TARGET_SIZES;
   const activeFitMode: FitMode = options.fitMode ?? "pad";
@@ -176,6 +181,8 @@ export default function ExportPanel({
       ? builtSummary.indexThemeContent
       : previewTab === "metadata"
       ? builtSummary.metadataJsonContent
+      : previewTab === "uninstall"
+      ? builtSummary.uninstallScriptContent ?? ""
       : builtSummary.installScriptContent
     : "";
 
@@ -190,6 +197,8 @@ export default function ExportPanel({
             ? "index.theme"
             : previewTab === "metadata"
             ? "metadata.json"
+            : previewTab === "uninstall"
+            ? "uninstall.sh"
             : "install.sh"
         }`,
         "success"
@@ -672,7 +681,11 @@ export default function ExportPanel({
       </div>
 
       {/* Pre-flight Check */}
-      <PreflightReportPanel report={preflight} />
+      <PreflightReportPanel
+        report={preflight}
+        failedItems={failedItems}
+        onCopied={(msg) => onNotify?.(msg, "info")}
+      />
 
       {buildError && (
         <div
@@ -801,12 +814,15 @@ export default function ExportPanel({
               className="flex items-center justify-between border-b-[1.5px] bg-[var(--bg-subtle)] px-2 py-1.5"
               style={{ borderColor: "var(--border-color)" }}
             >
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {(
                   [
-                    { id: "index", label: "index.theme", icon: FileCode2 },
-                    { id: "metadata", label: "metadata.json", icon: FileCode2 },
-                    { id: "install", label: "install.sh", icon: Terminal },
+                    { id: "index", label: "index.theme" },
+                    { id: "metadata", label: "metadata.json" },
+                    { id: "install", label: "install.sh" },
+                    ...(builtSummary.uninstallScriptContent
+                      ? ([{ id: "uninstall", label: "uninstall.sh" }] as const)
+                      : []),
                   ] as const
                 ).map((tab) => (
                   <button

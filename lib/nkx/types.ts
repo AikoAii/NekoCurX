@@ -50,6 +50,8 @@ export interface LoadedCursorItem {
   status: "parsed" | "error";
   errorMessage?: string;
   errorCode?: string;
+  /** First <=16 bytes of failed file formatted as uppercase hex pairs for offline diagnostics */
+  diagnosticHeaderHex?: string;
   animation?: CursorAnimation;
   /** Original raw sizes before normalization */
   rawSizes?: number[];
@@ -95,6 +97,7 @@ export interface BuiltThemeSummary {
   indexThemeContent: string;
   metadataJsonContent: string;
   installScriptContent: string;
+  uninstallScriptContent?: string;
   zipBlob: Blob;
   generatedFiles: Array<{
     path: string;

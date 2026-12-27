@@ -1,19 +1,60 @@
 "use client";
 
-import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Info,
+} from "lucide-react";
+import { formatDiagnosticIssueReport } from "@/lib/nkx/diagnostics";
 import type { PreflightReport } from "@/lib/nkx/preflight";
+import type { LoadedCursorItem } from "@/lib/nkx/types";
 import { COMPAT_SYMLINK_COUNT } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 interface PreflightReportPanelProps {
   report: PreflightReport;
+  failedItems?: LoadedCursorItem[];
+  onCopied?: (message: string) => void;
+}
+
+function formatPayloadBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 export default function PreflightReportPanel({
   report,
+  failedItems = [],
+  onCopied,
 }: PreflightReportPanelProps) {
+  const [copiedReport, setCopiedReport] = useState(false);
+
   const isPartial = report.failedCount > 0 && report.validCount > 0;
   const missingLeftPtr = report.missingCoreRoles.includes("left_ptr");
+  const isLargePayload = report.estimatedBytes >= 20 * 1024 * 1024;
+
+  const diagnosticReport = useMemo(
+    () =>
+      failedItems.length > 0 ? formatDiagnosticIssueReport(failedItems) : "",
+    [failedItems]
+  );
+
+  const handleCopyDiagnostic = async () => {
+    if (!diagnosticReport) return;
+    try {
+      await navigator.clipboard.writeText(diagnosticReport);
+      setCopiedReport(true);
+      onCopied?.("Diagnostic report copied");
+      setTimeout(() => setCopiedReport(false), 1800);
+    } catch {
+      // Clipboard may be blocked
+    }
+  };
 
   const metrics = [
     {
@@ -125,6 +166,30 @@ export default function PreflightReportPanel({
         ))}
       </dl>
 
+      {/* Estimated uncompressed XCursor payload row */}
+      <div
+        data-testid="preflight-size-row"
+        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border-[1.5px] bg-[var(--bg-subtle)] px-2.5 py-2 text-xs"
+        style={{ borderColor: "var(--border-hairline)" }}
+      >
+        <span className="font-medium text-[var(--ink-secondary)]">
+          Uncompressed XCursor size{" "}
+          <span className="text-[11px] text-[var(--ink-muted)]">
+            (ZIP is smaller)
+          </span>
+        </span>
+        <span
+          className={cn(
+            "font-mono text-xs font-bold tabular-nums",
+            isLargePayload
+              ? "text-[var(--accent-warn-ink)]"
+              : "text-[var(--ink-primary)]"
+          )}
+        >
+          ~{formatPayloadBytes(report.estimatedBytes)}
+        </span>
+      </div>
+
       {report.issues.length > 0 && (
         <ul
           className="mt-3 divide-y"
@@ -164,6 +229,48 @@ export default function PreflightReportPanel({
             </li>
           ))}
         </ul>
+      )}
+
+      {failedItems.length > 0 && (
+        <div
+          className="mt-3 rounded-md border-[1.5px] bg-[var(--bg-subtle)] p-2.5"
+          style={{ borderColor: "var(--border-hairline)" }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--ink-primary)]">
+              Forensic decode report ({failedItems.length})
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyDiagnostic}
+              className="neo-btn-sm inline-flex items-center gap-1.5 bg-[var(--bg-btn-secondary)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
+            >
+              {copiedReport ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy report
+                </>
+              )}
+            </button>
+          </div>
+          <details className="mt-2">
+            <summary className="cursor-pointer select-none text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+              View sanitized details (paths stripped)
+            </summary>
+            <pre
+              data-testid="diagnostic-report-preview"
+              className="nb-scroll mt-2 max-h-44 overflow-auto rounded border bg-[var(--bg-surface)] p-2 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              {diagnosticReport}
+            </pre>
+          </details>
+        </div>
       )}
     </div>
   );

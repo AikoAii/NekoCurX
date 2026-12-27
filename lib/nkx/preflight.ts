@@ -1,6 +1,10 @@
 import { compatAliases } from "./detector";
 import { resolvePrimaryItemsByRole } from "./role-matcher";
-import type { LoadedCursorItem, ThemeBuildOptions } from "./types";
+import { safeFolderName } from "./shell-utils";
+import type { CursorFrame, LoadedCursorItem, ThemeBuildOptions } from "./types";
+
+export const PREFLIGHT_WARN_BYTES = 20 * 1024 * 1024;
+export const PREFLIGHT_STRONG_WARN_BYTES = 30 * 1024 * 1024;
 
 export const CORE_XCURSOR_ROLES = [
   "left_ptr",
@@ -14,6 +18,15 @@ export const CORE_XCURSOR_ROLES = [
   "crosshair",
   "crossed_circle",
 ] as const;
+
+const SYSTEM_THEME_EXACT_COLLISIONS = new Set([
+  "default",
+  "adwaita",
+  "breeze",
+  "breeze_snow",
+  "dmz-white",
+  "dmz-black",
+]);
 
 export type PreflightSeverity = "error" | "warning" | "info";
 
@@ -34,9 +47,97 @@ export interface PreflightReport {
   suggestedCount: number;
   extraCount: number;
   estimatedSymlinks: number;
+  estimatedBytes: number;
   missingCoreRoles: string[];
   duplicateRoles: string[];
   issues: PreflightIssue[];
+}
+
+function getLegacyDesiredSizes(maxSize: number): number[] {
+  if (maxSize >= 128) return [32, 48, 64];
+  if (maxSize >= 64) return [32, 48];
+  if (maxSize >= 48) return [32];
+  return [];
+}
+
+function isFrameFullyTransparent(frame: CursorFrame): boolean {
+  const px = frame.rgbaPixels;
+  if (!px || px.length < 4) return true;
+  for (let i = 3; i < px.length; i += 4) {
+    if (px[i] > 0) return false;
+  }
+  return true;
+}
+
+function isSystemThemeNameCollision(rawName: string): boolean {
+  const trimmed = rawName.trim().toLowerCase();
+  const safe = safeFolderName(rawName).toLowerCase();
+  return (
+    SYSTEM_THEME_EXACT_COLLISIONS.has(trimmed) ||
+    trimmed.startsWith("bibata-") ||
+    SYSTEM_THEME_EXACT_COLLISIONS.has(safe) ||
+    safe.startsWith("bibata-")
+  );
+}
+
+/**
+ * Estimates total uncompressed RGBA XCursor payload bytes across all parsed
+ * cursor items and active export sizing options without running binary encoding.
+ */
+export function estimateUncompressedXcursorBytes(
+  validItems: LoadedCursorItem[],
+  options: ThemeBuildOptions
+): number {
+  let total = 0;
+
+  for (const item of validItems) {
+    const sizes = item.animation?.sizes ?? [];
+    if (sizes.length === 0) continue;
+
+    const sourceNominals = new Set<number>();
+    let maxSize = 0;
+    let bestFrameCount = 0;
+
+    for (const sz of sizes) {
+      const first = sz.frames[0];
+      if (!first) continue;
+      const computedNominal = Math.max(first.width, first.height);
+      sourceNominals.add(computedNominal);
+      if (computedNominal > maxSize) {
+        maxSize = computedNominal;
+        bestFrameCount = sz.frames.length;
+      }
+
+      if (options.linuxFriendly) {
+        total += computedNominal * computedNominal * 4 * sz.frames.length;
+      } else {
+        for (const frame of sz.frames) {
+          total += frame.width * frame.height * 4;
+        }
+      }
+    }
+
+    if (options.linuxFriendly && bestFrameCount > 0) {
+      const desiredSizes =
+        options.targetSizes !== undefined
+          ? Array.from(
+              new Set(
+                options.targetSizes
+                  .map((s) => Math.round(s))
+                  .filter((s) => Number.isFinite(s) && s > 0)
+              )
+            ).sort((a, b) => a - b)
+          : getLegacyDesiredSizes(maxSize);
+
+      for (const ds of desiredSizes) {
+        if (sourceNominals.has(ds)) continue;
+        if (ds > maxSize && !options.allowUpscaling) continue;
+        total += ds * ds * 4 * bestFrameCount;
+      }
+    }
+  }
+
+  return total;
 }
 
 /**
@@ -79,6 +180,11 @@ export function runPreflightCheck(
   const nonSquareFiles: string[] = [];
   const clampedHotspotFiles: string[] = [];
   const suggestedFiles: string[] = [];
+  const transparentFiles: string[] = [];
+  const transparentDetails: string[] = [];
+  let totalTransparentFrames = 0;
+  const zeroDelayAnimFiles: string[] = [];
+  const slowDelayFiles: string[] = [];
   const itemById = new Map<string, LoadedCursorItem>();
   let extraCount = 0;
 
@@ -98,8 +204,14 @@ export function runPreflightCheck(
     let hasOversized = false;
     let hasNonSquare = false;
     let hasClampedHotspot = false;
+    let hasZeroDelayAnim = false;
+    let hasSlowDelay = false;
+    const emptyFrameIndices: number[] = [];
+
     for (const sz of item.animation?.sizes ?? []) {
-      for (const frame of sz.frames) {
+      const isAnimated = sz.frames.length > 1;
+      for (let fIdx = 0; fIdx < sz.frames.length; fIdx++) {
+        const frame = sz.frames[fIdx];
         if (frame.width > 128 || frame.height > 128) hasOversized = true;
         if (frame.width !== frame.height) hasNonSquare = true;
         if (
@@ -110,11 +222,35 @@ export function runPreflightCheck(
         ) {
           hasClampedHotspot = true;
         }
+        if (isFrameFullyTransparent(frame)) {
+          totalTransparentFrames++;
+          if (!emptyFrameIndices.includes(fIdx)) {
+            emptyFrameIndices.push(fIdx);
+          }
+        }
+        if (isAnimated && frame.delayMs === 0) {
+          hasZeroDelayAnim = true;
+        }
+        if (frame.delayMs > 2000) {
+          hasSlowDelay = true;
+        }
       }
     }
+
     if (hasOversized) oversizedFiles.push(item.fileName);
     if (hasNonSquare) nonSquareFiles.push(item.fileName);
     if (hasClampedHotspot) clampedHotspotFiles.push(item.fileName);
+    if (emptyFrameIndices.length > 0) {
+      transparentFiles.push(item.fileName);
+      const preview = emptyFrameIndices.slice(0, 3).join(", ");
+      const suffix =
+        emptyFrameIndices.length > 3
+          ? `, +${emptyFrameIndices.length - 3} more`
+          : "";
+      transparentDetails.push(`${item.fileName} (frame ${preview}${suffix})`);
+    }
+    if (hasZeroDelayAnim) zeroDelayAnimFiles.push(item.fileName);
+    if (hasSlowDelay) slowDelayFiles.push(item.fileName);
   }
 
   const dupResolution = resolvePrimaryItemsByRole(
@@ -163,6 +299,47 @@ export function runPreflightCheck(
     });
   }
 
+  if (transparentFiles.length > 0) {
+    const detailPreview = transparentDetails.slice(0, 2).join("; ");
+    const extraSuffix =
+      transparentDetails.length > 2
+        ? `; +${transparentDetails.length - 2} more`
+        : "";
+    issues.push({
+      severity: "warning",
+      code: "TRANSPARENT_FRAME",
+      message: `${totalTransparentFrames} empty transparent frame${totalTransparentFrames === 1 ? "" : "s"} detected (${detailPreview}${extraSuffix}). File may be blank or corrupted.`,
+      files: transparentFiles,
+    });
+  }
+
+  if (zeroDelayAnimFiles.length > 0) {
+    issues.push({
+      severity: "info",
+      code: "ZERO_DELAY_ANIMATION",
+      message: `${zeroDelayAnimFiles.length} animated cursor${zeroDelayAnimFiles.length === 1 ? "" : "s"} have 0 ms frame delays; a 16 ms floor will be applied on export.`,
+      files: zeroDelayAnimFiles,
+    });
+  }
+
+  if (slowDelayFiles.length > 0) {
+    issues.push({
+      severity: "warning",
+      code: "SLOW_ANIMATION_DELAY",
+      message: `${slowDelayFiles.length} cursor${slowDelayFiles.length === 1 ? "" : "s"} have frame delay > 2000 ms and may appear stalled.`,
+      files: slowDelayFiles,
+    });
+  }
+
+  if (isSystemThemeNameCollision(options.themeName)) {
+    const label = options.themeName.trim() || safeFolderName(options.themeName);
+    issues.push({
+      severity: "warning",
+      code: "SYSTEM_THEME_NAME_COLLISION",
+      message: `Theme name "${label}" collides with a built-in Linux system cursor theme and may shadow OS defaults. Consider renaming it.`,
+    });
+  }
+
   if (oversizedFiles.length > 0) {
     issues.push({
       severity: "warning",
@@ -190,6 +367,23 @@ export function runPreflightCheck(
       code: "HOTSPOT_OUT_OF_BOUNDS",
       message: `${clampedHotspotFiles.length} cursor${clampedHotspotFiles.length === 1 ? "" : "s"} have hotspots outside frame bounds (auto-clamped on export).`,
       files: clampedHotspotFiles,
+    });
+  }
+
+  const estimatedBytes = estimateUncompressedXcursorBytes(validItems, options);
+  if (estimatedBytes >= PREFLIGHT_STRONG_WARN_BYTES) {
+    const mb = (estimatedBytes / (1024 * 1024)).toFixed(1);
+    issues.push({
+      severity: "warning",
+      code: "LARGE_UNCOMPRESSED_SIZE",
+      message: `Estimated uncompressed XCursor payload is very large (${mb} MB). Consider unchecking 96px, selecting fewer target sizes, or trimming animation frames.`,
+    });
+  } else if (estimatedBytes >= PREFLIGHT_WARN_BYTES) {
+    const mb = (estimatedBytes / (1024 * 1024)).toFixed(1);
+    issues.push({
+      severity: "warning",
+      code: "LARGE_UNCOMPRESSED_SIZE",
+      message: `Estimated uncompressed XCursor payload is ${mb} MB. Reducing target sizes or animation frames will keep installs lighter.`,
     });
   }
 
@@ -243,6 +437,7 @@ export function runPreflightCheck(
     suggestedCount: suggestedFiles.length,
     extraCount,
     estimatedSymlinks,
+    estimatedBytes,
     missingCoreRoles,
     duplicateRoles,
     issues,

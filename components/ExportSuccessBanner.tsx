@@ -83,12 +83,12 @@ export default function ExportSuccessBanner({
         extras · {summary.symlinkCount} links
       </p>
 
-      {/* 4-target switcher */}
+      {/* 6-target switcher (3x2 grid fits 375px mobile & narrow desktop sidebar) */}
       <div
         role="tablist"
         aria-label="Quick install target"
         onKeyDown={handleTabKeyDown}
-        className="mt-3 grid grid-cols-4 gap-1.5 pb-1 pr-1"
+        className="mt-3 grid grid-cols-3 gap-1.5 pb-1 pr-1"
       >
         {INSTALL_TARGETS.map((target) => {
           const active = target.id === targetId;

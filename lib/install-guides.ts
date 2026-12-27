@@ -1,6 +1,12 @@
-import { safeFolderName } from "@/lib/nkx/theme-builder";
+import { safeFolderName } from "@/lib/nkx/shell-utils";
 
-export type InstallTargetId = "hyprland" | "gnome" | "kde" | "x11";
+export type InstallTargetId =
+  | "hyprland"
+  | "gnome"
+  | "kde"
+  | "x11"
+  | "flatpak"
+  | "nixos";
 
 export interface InstallTargetDefinition {
   id: InstallTargetId;
@@ -67,7 +73,7 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
       "Set the active theme via gsettings, GNOME Tweaks, or nwg-look.",
       "Log out and back in if open apps keep the previous cursor cached.",
     ],
-    note: "Note: For X11/XWayland fallback apps, also set Inherits=MyTheme inside ~/.icons/default/index.theme.",
+    note: "Note: For X11/XWayland fallback apps, also set Inherits=MyTheme inside ~/.icons/default/index.theme. If Flatpak apps show the default cursor, check the Flatpak tab.",
     buildQuickCommands: (safeName) => [
       ...unzipAndEnterLines(safeName),
       `gsettings set org.gnome.desktop.interface cursor-theme ${quoteSingleShellArg(safeName)}`,
@@ -80,9 +86,6 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
         "# Activate via gsettings",
         `gsettings set org.gnome.desktop.interface cursor-theme ${quoteSingleShellArg(safeName)}`,
         "gsettings set org.gnome.desktop.interface cursor-size 32",
-        "",
-        "# Optional: allow Flatpak apps to read user icons",
-        "flatpak override --user --filesystem=xdg-data/icons:ro",
       ].join("\n"),
   },
   {
@@ -131,6 +134,70 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
         "",
         "xrdb -merge ~/.Xresources",
       ].join("\n"),
+  },
+  {
+    id: "flatpak",
+    label: "Flatpak",
+    shortLabel: "Flatpak",
+    steps: [
+      "Extract the ZIP archive and run bash ./install.sh so the theme sits in ~/.local/share/icons/.",
+      "Grant Flatpak apps read-only access to ~/.local/share/icons so sandboxed windows match your desktop cursor.",
+      "Restart open Flatpak apps; reset later with --nofilesystem=xdg-data/icons:ro if needed.",
+    ],
+    note: "Note: Useful on Ubuntu, Fedora, SteamOS, Bazzite, and Silverblue whenever Flatpak browsers or apps fall back to Adwaita.",
+    buildQuickCommands: (safeName) => [
+      ...unzipAndEnterLines(safeName),
+      "flatpak override --user --filesystem=xdg-data/icons:ro",
+    ],
+    buildGuideCode: (safeName) =>
+      [
+        ...unzipAndEnterLines(safeName),
+        "",
+        "# Grant sandboxed Flatpak apps read-only access to user icons",
+        "flatpak override --user --filesystem=xdg-data/icons:ro",
+        "",
+        "# Revert this override later if needed",
+        "flatpak override --user --nofilesystem=xdg-data/icons:ro",
+      ].join("\n"),
+  },
+  {
+    id: "nixos",
+    label: "NixOS / Immutable",
+    shortLabel: "NixOS",
+    steps: [
+      "On Fedora Silverblue, Kinoite, or Bazzite, ~/.local/share/icons is writable — run bash ./install.sh and apply the Flatpak override.",
+      "On NixOS with Home Manager, declare home.pointerCursor (pointing at the extracted theme folder) and run home-manager switch.",
+      "Enable gtk.enable and x11.enable so GTK, X11, and Wayland apps resolve the declarative cursor store path.",
+    ],
+    note: "Note: On immutable systems (/usr/share/icons is read-only), prefer ~/.local/share/icons via install.sh or Home Manager declarative links.",
+    buildQuickCommands: (safeName) => [
+      ...unzipAndEnterLines(safeName),
+      "flatpak override --user --filesystem=xdg-data/icons:ro",
+    ],
+    buildGuideCode: (safeName) => {
+      const nixPkgName =
+        safeName
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "converted-cursors";
+      return [
+        "# Silverblue / Kinoite / Bazzite (~/.local/share/icons is writable)",
+        ...unzipAndEnterLines(safeName),
+        "flatpak override --user --filesystem=xdg-data/icons:ro",
+        "",
+        "# NixOS Home Manager (home.nix)",
+        "# home.pointerCursor = {",
+        `#   package = pkgs.runCommand ${quoteShellArg(`${nixPkgName}-cursors`)} {} ''`,
+        "#     mkdir -p $out/share/icons",
+        `#     cp -r \${./${safeName}-Linux} "$out/share/icons/${safeName}"`,
+        "#   '';",
+        `#   name = ${quoteShellArg(safeName)};`,
+        "#   size = 32;",
+        "#   gtk.enable = true;",
+        "#   x11.enable = true;",
+        "# };",
+      ].join("\n");
+    },
   },
 ];
 

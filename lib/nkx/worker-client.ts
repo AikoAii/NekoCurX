@@ -1,4 +1,5 @@
 import { detectCursorRole } from "./detector";
+import { extractHeaderHex } from "./diagnostics";
 import { isNkxError } from "./errors";
 import type {
   PipelineProgress,
@@ -215,6 +216,7 @@ async function decodeBatchOnMainThread(
         errorCode: isNkxError(err) ? err.code : undefined,
         errorMessage:
           err instanceof Error ? err.message : "Failed to decode cursor",
+        diagnosticHeaderHex: extractHeaderHex(entry.bytes),
         assignedRole: "extras",
         matchSource: "unmapped",
         isExtra: true,

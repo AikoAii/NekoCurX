@@ -1,8 +1,10 @@
 import JSZip from "jszip";
 import { compatAliases, sanitizeExtraName } from "./detector";
 import { resolvePrimaryItemsByRole } from "./role-matcher";
+import { safeFolderName, shQuote, stripIniLineBreaks } from "./shell-utils";
 import { mapRoleForHandedness } from "./transforms";
 import { normalizeCursorAnimation } from "./types";
+import { buildUninstallScript } from "./uninstall-script";
 import { writeXcursor } from "./xcursor-writer";
 import type {
   BuiltThemeSummary,
@@ -10,25 +12,7 @@ import type {
   ThemeBuildOptions,
 } from "./types";
 
-function stripIniLineBreaks(value: string): string {
-  return value.replace(/[\r\n]+/g, " ").trim();
-}
-
-export function safeFolderName(name: string): string {
-  const sanitized = stripIniLineBreaks(name)
-    .replace(/[<>:"/\\|?*\x00-\x1f$`]/g, "-")
-    .replace(/^\.+$/, "")
-    .trim();
-  if (!sanitized || sanitized === "." || sanitized === "..") {
-    return "ConvertedTheme";
-  }
-  return sanitized;
-}
-
-/** POSIX single-quote escaping so arbitrary characters cannot execute or break paths. */
-export function shQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
+export { safeFolderName, shQuote };
 
 function buildIndexTheme(
   name: string,
@@ -391,10 +375,12 @@ export async function buildThemeArchive(
   };
   const metadataJsonContent = JSON.stringify(metadataObj, null, 2) + "\n";
   const installScriptContent = buildInstallScript(themeName, symlinkEntries);
+  const uninstallScriptContent = buildUninstallScript(themeName);
 
   root.file("index.theme", indexThemeContent);
   root.file("metadata.json", metadataJsonContent);
   root.file("install.sh", installScriptContent, { unixPermissions: "755" });
+  root.file("uninstall.sh", uninstallScriptContent, { unixPermissions: "755" });
 
   generatedFiles.push(
     {
@@ -410,6 +396,11 @@ export async function buildThemeArchive(
     {
       path: `${folderName}/install.sh`,
       bytes: new TextEncoder().encode(installScriptContent).byteLength,
+      kind: "meta",
+    },
+    {
+      path: `${folderName}/uninstall.sh`,
+      bytes: new TextEncoder().encode(uninstallScriptContent).byteLength,
       kind: "meta",
     }
   );
@@ -443,6 +434,7 @@ export async function buildThemeArchive(
     indexThemeContent,
     metadataJsonContent,
     installScriptContent,
+    uninstallScriptContent,
     zipBlob,
     generatedFiles,
   };

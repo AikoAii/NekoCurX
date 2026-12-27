@@ -81,7 +81,7 @@ export default function InstallGuideSection({
             role="tablist"
             aria-label="Linux desktop install guides"
             onKeyDown={handleKeyDown}
-            className="nb-scroll flex gap-2 overflow-x-auto pb-2 pr-2 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-1 sm:pr-1"
+            className="nb-scroll flex gap-2 overflow-x-auto pb-2 pr-2 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-1 sm:pr-1 lg:grid-cols-6"
           >
             {INSTALL_TARGETS.map((tab) => {
               const selected = tab.id === activeTab;

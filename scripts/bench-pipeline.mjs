@@ -38,6 +38,8 @@ function loadNkxPipeline() {
     "lib/nkx/detector.ts",
     "lib/nkx/import-limits.ts",
     "lib/nkx/xcursor-writer.ts",
+    "lib/nkx/shell-utils.ts",
+    "lib/nkx/uninstall-script.ts",
     "lib/nkx/theme-builder.ts",
   ];
 

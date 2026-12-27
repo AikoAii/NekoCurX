@@ -3,16 +3,19 @@ import {
   INSTALL_TARGETS,
   XCURSOR_FORMAT_NOTE,
   buildQuickInstallCommand,
+  getInstallTarget,
 } from "@/lib/install-guides";
 import { safeFolderName } from "@/lib/nkx/theme-builder";
 
 describe("install-guides", () => {
-  it("exposes all 4 targets with non-empty guide definitions", () => {
+  it("exposes all 6 targets including flatpak and nixos with non-empty definitions", () => {
     expect(INSTALL_TARGETS.map((t) => t.id)).toEqual([
       "hyprland",
       "gnome",
       "kde",
       "x11",
+      "flatpak",
+      "nixos",
     ]);
     for (const target of INSTALL_TARGETS) {
       expect(target.steps.length).toBeGreaterThanOrEqual(2);
@@ -26,7 +29,27 @@ describe("install-guides", () => {
     );
   });
 
-  it("emits cd '<sanitized>-Linux' matching safeFolderName for all 4 targets", () => {
+  it("moves Flatpak override to dedicated Flatpak tab and includes NixOS Home Manager snippet", () => {
+    const gnomeCode = getInstallTarget("gnome").buildGuideCode("MyTheme");
+    expect(gnomeCode).not.toContain("flatpak override");
+    expect(getInstallTarget("gnome").note).toContain("Flatpak");
+
+    const flatpakCode = getInstallTarget("flatpak").buildGuideCode("MyTheme");
+    expect(flatpakCode).toContain(
+      "flatpak override --user --filesystem=xdg-data/icons:ro"
+    );
+    expect(flatpakCode).toContain(
+      "flatpak override --user --nofilesystem=xdg-data/icons:ro"
+    );
+
+    const nixosCode = getInstallTarget("nixos").buildGuideCode("MyTheme");
+    expect(nixosCode).toContain("home.pointerCursor");
+    expect(nixosCode).toContain("gtk.enable = true;");
+    expect(nixosCode).toContain("x11.enable = true;");
+    expect(nixosCode).toContain("Silverblue");
+  });
+
+  it("emits cd '<sanitized>-Linux' matching safeFolderName for all 6 targets", () => {
     const names = [
       "NekoPlaywright",
       "Shima Rin Pack",

@@ -357,6 +357,84 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   expect(pageErrors).toEqual([]);
 });
 
+test("PR v1.1-D: Preflight size row, forensic Copy report, and Flatpak/NixOS guides work cleanly across desktop & mobile", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const validCur = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32)
+  );
+  const corruptCur = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x00, 0x01, 0x41, 0x42]);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // 1. Landing InstallGuideSection supports Flatpak & NixOS / Immutable tabs + keyboard
+  const installSection = page.locator("#install");
+  await installSection.scrollIntoViewIfNeeded();
+  const x11Tab = installSection.getByRole("tab", { name: /X11 \/ General/i });
+  await x11Tab.click();
+  await x11Tab.focus();
+  await page.keyboard.press("ArrowRight");
+  const flatpakTab = installSection.getByRole("tab", { name: /^Flatpak$/i });
+  await expect(flatpakTab).toHaveAttribute("aria-selected", "true");
+  await expect(installSection).toContainText(
+    "flatpak override --user --filesystem=xdg-data/icons:ro"
+  );
+  await page.keyboard.press("ArrowRight");
+  const nixosTab = installSection.getByRole("tab", {
+    name: /NixOS \/ Immutable/i,
+  });
+  await expect(nixosTab).toHaveAttribute("aria-selected", "true");
+  await expect(installSection).toContainText("home.pointerCursor");
+
+  // 2. Upload valid + corrupt cursor -> Export tab shows uncompressed size + Copy report
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const fileInput = page.locator('input[type="file"][accept*=".zip"]');
+  await fileInput.setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: validCur },
+    { name: "Broken.cur", mimeType: "application/octet-stream", buffer: corruptCur },
+  ]);
+
+  await page.locator("#tab-export").click();
+  await expect(page.getByTestId("preflight-size-row")).toContainText(
+    /Uncompressed XCursor size/i
+  );
+
+  const copyReportBtn = page.getByRole("button", { name: /Copy report/i });
+  await expect(copyReportBtn).toBeVisible();
+  await page.getByText(/View sanitized details/i).click();
+  const preview = page.getByTestId("diagnostic-report-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Broken.cur");
+  await expect(preview).toContainText("DE AD BE EF 00 01 41 42");
+  await expect(preview).not.toContainText("undefined");
+
+  // 3. Build theme & verify ExportSuccessBanner 6-tab switcher on mobile 375x812
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Build & Download Valid \(1\)/i }).click();
+  await downloadPromise;
+
+  await page.getByRole("tab", { name: "Flatpak", exact: true }).click();
+  await expect(
+    page.locator("#panel-export").getByText(/flatpak override --user/i)
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "NixOS", exact: true }).click();
+  await expect(
+    page.locator("#panel-export").getByText(/bash \.\/install\.sh/i)
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.waitForTimeout(100);
+  const mobileOverflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(1);
+});
+
+
 test("ZIP import: uploads synthetic .zip archive, shows ZIP Archive badge, loads cursors & install.inf, exports valid XCursor ZIP without overflow", async ({
   page,
 }) => {

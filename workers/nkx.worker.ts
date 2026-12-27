@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import { detectCursorRole } from "@/lib/nkx/detector";
+import { extractHeaderHex } from "@/lib/nkx/diagnostics";
 import { isNkxError } from "@/lib/nkx/errors";
 import { readCursorBytes } from "@/lib/nkx/reader";
 import { buildThemeArchive } from "@/lib/nkx/theme-builder";
@@ -82,6 +83,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             errorCode: isNkxError(err) ? err.code : undefined,
             errorMessage:
               err instanceof Error ? err.message : "Failed to decode cursor",
+            diagnosticHeaderHex: extractHeaderHex(entry.bytes),
             assignedRole: "extras",
             matchSource: "unmapped",
             isExtra: true,

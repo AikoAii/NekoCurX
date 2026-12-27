@@ -27,8 +27,11 @@ if [[ -z "${THEME_DIR}" ]]; then
 fi
 
 echo ""
-echo "==> Validating install.sh syntax"
+echo "==> Validating install.sh & uninstall.sh syntax"
 bash -n "${THEME_DIR}/install.sh"
+if [[ -f "${THEME_DIR}/uninstall.sh" ]]; then
+  bash -n "${THEME_DIR}/uninstall.sh"
+fi
 echo "bash -n OK"
 
 echo ""

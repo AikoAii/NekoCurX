@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { runPreflightCheck } from "@/lib/nkx/preflight";
+import {
+  PREFLIGHT_STRONG_WARN_BYTES,
+  PREFLIGHT_WARN_BYTES,
+  estimateUncompressedXcursorBytes,
+  runPreflightCheck,
+} from "@/lib/nkx/preflight";
 import type { LoadedCursorItem, ThemeBuildOptions } from "@/lib/nkx/types";
 
 const baseOptions: ThemeBuildOptions = {
@@ -9,6 +14,13 @@ const baseOptions: ThemeBuildOptions = {
   linuxFriendly: true,
   scaleAlgorithm: "bilinear",
 };
+
+function makeOpaquePixels(width: number, height: number): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(width * height * 4);
+  px[0] = 255;
+  px[3] = 255;
+  return px;
+}
 
 function makeItem(overrides: Partial<LoadedCursorItem>): LoadedCursorItem {
   return {
@@ -33,7 +45,7 @@ function makeItem(overrides: Partial<LoadedCursorItem>): LoadedCursorItem {
               hotspotX: 0,
               hotspotY: 0,
               delayMs: 0,
-              rgbaPixels: new Uint8ClampedArray(64 * 64 * 4),
+              rgbaPixels: makeOpaquePixels(64, 64),
             },
           ],
         },
@@ -50,6 +62,7 @@ describe("runPreflightCheck", () => {
     expect(report.errorCount).toBe(1);
     expect(report.validCount).toBe(0);
     expect(report.failedCount).toBe(0);
+    expect(report.estimatedBytes).toBe(0);
     expect(report.issues[0].code).toBe("NO_VALID_CURSORS");
   });
 
@@ -114,6 +127,200 @@ describe("runPreflightCheck", () => {
     expect(partialIssue?.files).toEqual(["broken.cur"]);
   });
 
+  it("does NOT trigger ZERO_DELAY_ANIMATION or TRANSPARENT_FRAME on a valid static .cur with delayMs 0", () => {
+    const report = runPreflightCheck(
+      [makeItem({ id: "static-1", fileName: "normal.cur", assignedRole: "left_ptr" })],
+      baseOptions
+    );
+    const codes = report.issues.map((i) => i.code);
+    expect(codes).not.toContain("ZERO_DELAY_ANIMATION");
+    expect(codes).not.toContain("TRANSPARENT_FRAME");
+    expect(codes).not.toContain("SLOW_ANIMATION_DELAY");
+    expect(codes).not.toContain("SYSTEM_THEME_NAME_COLLISION");
+    expect(codes).not.toContain("LARGE_UNCOMPRESSED_SIZE");
+  });
+
+  it("flags 100% transparent frames, animated 0ms delays, and >2000ms slow delays", () => {
+    const items: LoadedCursorItem[] = [
+      makeItem({
+        id: "t1",
+        fileName: "empty.cur",
+        assignedRole: "left_ptr",
+        animation: {
+          sourceFormat: "CUR",
+          sizes: [
+            {
+              nominalSize: 32,
+              frames: [
+                {
+                  width: 32,
+                  height: 32,
+                  hotspotX: 0,
+                  hotspotY: 0,
+                  delayMs: 0,
+                  rgbaPixels: new Uint8ClampedArray(32 * 32 * 4),
+                },
+              ],
+            },
+          ],
+        },
+      }),
+      makeItem({
+        id: "a1",
+        fileName: "spin.ani",
+        assignedRole: "watch",
+        animation: {
+          sourceFormat: "ANI",
+          sizes: [
+            {
+              nominalSize: 32,
+              frames: [
+                {
+                  width: 32,
+                  height: 32,
+                  hotspotX: 16,
+                  hotspotY: 16,
+                  delayMs: 0,
+                  rgbaPixels: makeOpaquePixels(32, 32),
+                },
+                {
+                  width: 32,
+                  height: 32,
+                  hotspotX: 16,
+                  hotspotY: 16,
+                  delayMs: 2500,
+                  rgbaPixels: makeOpaquePixels(32, 32),
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ];
+
+    const report = runPreflightCheck(items, baseOptions);
+    const transparent = report.issues.find((i) => i.code === "TRANSPARENT_FRAME");
+    const zeroDelay = report.issues.find((i) => i.code === "ZERO_DELAY_ANIMATION");
+    const slowDelay = report.issues.find((i) => i.code === "SLOW_ANIMATION_DELAY");
+
+    expect(transparent?.severity).toBe("warning");
+    expect(transparent?.files).toEqual(["empty.cur"]);
+    expect(transparent?.message).toContain("frame 0");
+
+    expect(zeroDelay?.severity).toBe("info");
+    expect(zeroDelay?.message).toContain("16 ms floor");
+    expect(zeroDelay?.files).toEqual(["spin.ani"]);
+
+    expect(slowDelay?.severity).toBe("warning");
+    expect(slowDelay?.files).toEqual(["spin.ani"]);
+  });
+
+  it("warns on system theme name collisions including Bibata-*", () => {
+    for (const badName of ["default", "Adwaita", "Breeze_Snow", "Bibata-Modern-Ice"]) {
+      const report = runPreflightCheck([makeItem({})], {
+        ...baseOptions,
+        themeName: badName,
+      });
+      const collision = report.issues.find(
+        (i) => i.code === "SYSTEM_THEME_NAME_COLLISION"
+      );
+      expect(collision, `Expected collision warning for "${badName}"`).toBeDefined();
+      expect(collision?.severity).toBe("warning");
+    }
+  });
+
+  it("computes uncompressed XCursor payload estimate and warns at 20 MB and 30 MB thresholds", () => {
+    // One 32px item normalized to [32, 48, 64] = (32^2 + 48^2 + 64^2) * 4 = 29,696 bytes
+    const smallItem = makeItem({
+      id: "s1",
+      animation: {
+        sourceFormat: "CUR",
+        sizes: [
+          {
+            nominalSize: 32,
+            frames: [
+              {
+                width: 32,
+                height: 32,
+                hotspotX: 0,
+                hotspotY: 0,
+                delayMs: 0,
+                rgbaPixels: makeOpaquePixels(32, 32),
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(
+      estimateUncompressedXcursorBytes([smallItem], {
+        ...baseOptions,
+        targetSizes: [32, 48, 64],
+        allowUpscaling: true,
+      })
+    ).toBe((32 * 32 + 48 * 48 + 64 * 64) * 4);
+
+    // Build synthetic 600-frame 96x96 item -> 600 * 96 * 96 * 4 = 22,118,400 bytes (> 20 MB)
+    const heavyFrames20 = Array.from({ length: 600 }, () => ({
+      width: 96,
+      height: 96,
+      hotspotX: 0,
+      hotspotY: 0,
+      delayMs: 60,
+      rgbaPixels: makeOpaquePixels(96, 96),
+    }));
+    const heavy20Report = runPreflightCheck(
+      [
+        makeItem({
+          id: "h20",
+          animation: {
+            sourceFormat: "ANI",
+            sizes: [{ nominalSize: 96, frames: heavyFrames20 }],
+          },
+        }),
+      ],
+      { ...baseOptions, linuxFriendly: true, targetSizes: [96] }
+    );
+    expect(heavy20Report.estimatedBytes).toBeGreaterThanOrEqual(PREFLIGHT_WARN_BYTES);
+    expect(heavy20Report.estimatedBytes).toBeLessThan(PREFLIGHT_STRONG_WARN_BYTES);
+    const warn20 = heavy20Report.issues.find(
+      (i) => i.code === "LARGE_UNCOMPRESSED_SIZE"
+    );
+    expect(warn20?.severity).toBe("warning");
+    expect(heavy20Report.ready).toBe(true);
+
+    // 900 frames at 96px -> 33,177,600 bytes (> 30 MB) triggers strong non-blocking advice
+    const heavyFrames30 = Array.from({ length: 900 }, () => ({
+      width: 96,
+      height: 96,
+      hotspotX: 0,
+      hotspotY: 0,
+      delayMs: 60,
+      rgbaPixels: makeOpaquePixels(96, 96),
+    }));
+    const heavy30Report = runPreflightCheck(
+      [
+        makeItem({
+          id: "h30",
+          animation: {
+            sourceFormat: "ANI",
+            sizes: [{ nominalSize: 96, frames: heavyFrames30 }],
+          },
+        }),
+      ],
+      { ...baseOptions, linuxFriendly: true, targetSizes: [96] }
+    );
+    expect(heavy30Report.estimatedBytes).toBeGreaterThanOrEqual(
+      PREFLIGHT_STRONG_WARN_BYTES
+    );
+    const warn30 = heavy30Report.issues.find(
+      (i) => i.code === "LARGE_UNCOMPRESSED_SIZE"
+    );
+    expect(warn30?.message).toContain("very large");
+    expect(warn30?.message).toContain("96px");
+    expect(heavy30Report.ready).toBe(true);
+  });
+
   it("reports duplicate roles, oversized frames, out-of-bounds hotspots, and missing core roles", () => {
     const items: LoadedCursorItem[] = [
       makeItem({ id: "a", fileName: "arrow1.cur", assignedRole: "hand2" }),
@@ -135,7 +342,7 @@ describe("runPreflightCheck", () => {
                   hotspotX: 300,
                   hotspotY: -1,
                   delayMs: 0,
-                  rgbaPixels: new Uint8ClampedArray(256 * 192 * 4),
+                  rgbaPixels: makeOpaquePixels(256, 192),
                 },
               ],
             },
