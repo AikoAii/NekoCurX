@@ -59,7 +59,7 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
   const light = parseCssBlockVars(css, /:root\s*\{([\s\S]*?)\}/);
   const dark = parseCssBlockVars(css, /\.dark\s*\{([\s\S]*?)\}/);
 
-  it("passes WCAG AA (>= 4.5:1) for all critical Light Mode tokens and Phase B badges", () => {
+  it("passes WCAG AA (>= 4.5:1) for all critical Light Mode tokens and status badges", () => {
     const pairs: Array<[string, string, string]> = [
       ["--accent / #ffffff", light["--accent"], "#ffffff"],
       ["--accent-hover / #ffffff", light["--accent-hover"], "#ffffff"],
@@ -128,7 +128,7 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
     }
   });
 
-  it("passes WCAG AA (>= 4.5:1) for all critical Dark Mode tokens and Phase B badges", () => {
+  it("passes WCAG AA (>= 4.5:1) for all critical Dark Mode tokens and status badges", () => {
     const pairs: Array<[string, string, string]> = [
       ["--accent / #ffffff", dark["--accent"], "#ffffff"],
       ["--accent-hover / #ffffff", dark["--accent-hover"], "#ffffff"],

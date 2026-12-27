@@ -30,7 +30,7 @@ NekoCurX is a browser-based converter and inspector migrated from the original C
   - `extras/` *(optional)* — unmapped cursors and non-primary duplicate overflows preserved for manual use (not automatically assigned to standard Linux roles)
   - `index.theme` — freedesktop cursor theme metadata
   - `metadata.json` — export summary
-  - `install.sh` — safe Bash installer (`#!/usr/bin/env bash`) targeting `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<ThemeName>/` with `[y/N]` overwrite prompt, `.nekocurx-backups/` backup, staging swap, `--force`, and `--help`
+  - `install.sh` — safe Bash installer (`#!/usr/bin/env bash`) targeting `${XDG_DATA_HOME:-$HOME/.local/share}/icons/<id>/` (spaces normalized to hyphens, e.g. `Shima Rin` → `Shima-Rin`, while preserving `Name=` in `index.theme`) with `[y/N]` overwrite prompt, `.nekocurx-backups/` backup, staging swap, `--force`, and `--help`
   - `uninstall.sh` — safe Bash uninstaller (`#!/usr/bin/env bash`) supporting `--force`, `--help`, and `--restore-backup` to restore the newest `.nekocurx-backups/` snapshot atomically
 
 ## Privacy

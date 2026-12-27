@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FAQ_ITEMS } from "@/lib/faq";
 import { MIN_FRAME_DELAY_MS } from "@/lib/nkx/types";
 
-describe("FAQ_ITEMS integrity and Phase D coverage", () => {
+describe("FAQ_ITEMS integrity and technical coverage", () => {
   it("contains unique IDs, non-empty questions/answers, and no duplicate questions", () => {
     expect(FAQ_ITEMS.length).toBeGreaterThanOrEqual(12);
 
@@ -23,7 +23,7 @@ describe("FAQ_ITEMS integrity and Phase D coverage", () => {
     }
   });
 
-  it("covers all 7 Phase D topics with accurate technical details", () => {
+  it("covers all 7 core technical topics with accurate details", () => {
     const byId = new Map(FAQ_ITEMS.map((item) => [item.id, item]));
 
     // 1. Native Hyprcursor support

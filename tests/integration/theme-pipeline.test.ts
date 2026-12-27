@@ -846,7 +846,7 @@ describe("full theme conversion pipeline", () => {
 
     const summary = await buildThemeArchive(allItems, {
       themeName: "FilledEffectsTest",
-      comment: "PR v1.2-B test",
+      comment: "Auto-fill and effects test",
       author: "",
       inherits: "Adwaita",
       linuxFriendly: true,

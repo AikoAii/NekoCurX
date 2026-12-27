@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to **NekoCurX** are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-12-27
+
+### Added
+- **Non-Destructive Animation Micro-Editor** (`lib/nkx/animation-edits.ts`, `components/AnimationEditorControls.tsx`):
+  - Playback speed presets (`0.5×`, `0.75×`, `1×`, `1.25×`, `1.5×`, `2×`).
+  - Loop modes: `normal`, `reverse`, and `ping-pong` (no duplicated endpoint frames).
+  - Raw-frame exclusion and restore (guards against excluding the last active frame).
+  - Per-frame delay overrides with a `16 ms` minimum floor for animated XCursor output.
+  - Union bounding-box **Auto-Trim** across all active frames with automatic hotspot offset adjustment.
+  - Inspector **Onion-Skin** toggle (previous/next frame ghosting) and per-cursor scaling algorithm override.
+- **Effective Pipeline & Dark-Mode Survival** (`lib/nkx/effective-pipeline.ts`, `lib/nkx/pixel-effects.ts`):
+  - Single deterministic pipeline shared by Canvas preview, Live CSS Playground, Desktop Simulator, Pre-flight estimates, Preview Sheet PNG, Web Cursor Pack, and XCursor 1.0 export.
+  - Per-cursor **Invert RGB** and **Auto Outline** (`1–2 px`, 4/8-way connectivity, Light/Dark/Custom hex color, clipped inside the original canvas).
+- **Multi-Select Batch Actions & Opt-In Auto-Fill** (`lib/nkx/batch-actions.ts`, `lib/nkx/auto-fill.ts`, `components/BatchActionBar.tsx`):
+  - Atomic multi-cursor role assignment, hotspot nudge, scaling override, and pixel effect actions recorded as a single Undo step.
+  - Opt-in **Fill missing roles** (`smart`, `borrow`, or `geometric` fallback strategies) marked with `Fallback` badges and reversible via **Clear fallback**.
+- **15-Role Slot Board & Live Desktop Simulator** (`components/SlotBoard.tsx`, `components/DesktopSimulator.tsx`):
+  - Visual 15-role **Slot Board** toggle alongside the classic List pane with drag-and-drop and click-to-assign, duplicate resolution, and left-handed swap hints.
+  - Interactive **Desktop Simulator** testing all 15 canonical XCursor roles live over Light/Dark wallpapers, including a draggable mini window with 8 resize handles, buttons, text input, crosshair target, and `prefers-reduced-motion` support.
+- **Export Tools & Share, Settings v3, and Local Recovery**:
+  - Collapsible **Tools & Share** accordion (`components/ExportToolsAccordion.tsx`) with **Preview Sheet PNG** (`Light` / `Dark` / `Checker` surfaces) and **Web Cursor Pack** ZIP (`cursors/`, `cursors.css`, `cursors-animate.js`, HTML-escaped `demo.html`, `README.txt`).
+  - **Project Settings JSON `v3`** (`lib/nkx/project-settings.ts`) storing animation edits, per-cursor scaling overrides, and pixel effects with automatic `v1 → v2 → v3` migration.
+  - Opt-in local **IndexedDB Session Recovery** (`lib/nkx/session-store.ts`, `components/SessionRestoreBanner.tsx`): `OFF` by default, `50 MB` limit, ignores Demo Theme, resets Undo stack on reload, and deletes stored data immediately when disabled.
+- **Folder / CLI ID Normalization**:
+  - `safeFolderName()` converts whitespace runs to single hyphens (`-`), collapses repeated hyphens, trims leading/trailing hyphens (preventing CLI flag ambiguity), preserves manual underscores (`_`), and separates Display Name (`index.theme` `Name=`, Preview Sheet title, `demo.html` `<h1>`) from Folder/ZIP/CLI ID (`Shima-Rin`).
+  - Added a 1-line `Folder / CLI ID:` hint below the Theme Name input in `ExportPanel.tsx` whenever the sanitized ID differs from the display name.
+
+### Fixed
+- Resolved a JSX prop-order issue in `DesktopSimulator` where inline `style` props overwrote `cursor: url(...)` on interactive zones, and tightened role preview cache keys to invalidate cleanly on theme edits, source/fallback changes, geometry/hotspot/delay changes, `Invert RGB`, and `Left-handed` mirroring.
+- Kept `MIN_FRAME_DELAY_MS` (`16 ms`) validation scoped to explicit `frameDelayOverrides` so static `.cur` frames with `delayMs: 0` continue to validate and round-trip cleanly.
+- Ensured system theme collision checks in `preflight.ts` match normalized hyphen slugs (e.g., `"DMZ White"` → `"DMZ-White"`).
+
+## [1.1.0] - 2026-12-20
+
+### Added
+- **3-Layer Role Detection & Duplicate Management**:
+  - Combines `install.inf` parsing (`UTF-8`, `UTF-16LE/BE`, `Windows-1252`), exact filename stems, and multilingual EN/ID/JP/CN keyword suggestions (`Suggested` badges).
+  - Always-on search filter and explicit **Set as primary** duplicate selection.
+- **Expanded Scaling & Accessibility**:
+  - Multi-size target selection (`24`, `32`, `48`, `64`, `96px`) with opt-in upscaling, `Pad` / `Stretch` fit modes, `Scale2x` (EPX 2×) split upscale/downscale filters, and **Left-handed (mirror)** flipping with diagonal swap (`fd_double_arrow ↔ bd_double_arrow`).
+  - Bounded lightweight **Undo/Redo** history (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`).
+  - Frame-timed **Live CSS Playground** respecting `prefers-reduced-motion`.
+- **Pre-flight, Diagnostics & Safer Linux Scripts**:
+  - Uncompressed XCursor payload estimation (`20 MB` / `30 MB` non-blocking warnings) and local path-sanitized **Copy report** forensic summaries.
+  - Added `uninstall.sh` (`--restore-backup`, `--force`, `--help`), `.nekocurx-backups/` snapshots, staging swaps in `install.sh`, and **Flatpak** / **NixOS / Immutable** install guides.
+  - **Project Settings JSON `v2`** with automatic `v1 → v2` migration.
+
+## [1.0.0] - 2026-12-10
+
+### Added
+- Initial browser-based Next.js 15 static converter migrated from the C++20 `libXcursor` CLI utility.
+- Binary decoding for Windows `.ani` (`RIFF/ACON`), `.cur`, and `.ico` (`32/24/8/4/1-bit` BMP + embedded PNG frames) and direct `.zip` / folder import with pre-read guardrails.
+- XCursor 1.0 binary encoder with premultiplied ARGB32 output, 15 canonical roles, and 79 compatibility symlinks (`assets/compat_aliases.json`).
+- Web Worker batch pipeline, Soft Neo-Brutalism UI (Light/Dark modes), interactive hotspot editor, Pre-flight check, `install.sh`, **Project Settings JSON `v1`**, and built-in **Shima Rin** demo theme.

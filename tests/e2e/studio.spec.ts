@@ -357,7 +357,7 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   expect(pageErrors).toEqual([]);
 });
 
-test("PR v1.1-D: Preflight size row, forensic Copy report, and Flatpak/NixOS guides work cleanly across desktop & mobile", async ({
+test("Preflight size row, forensic Copy report, and Flatpak/NixOS guides work cleanly across desktop & mobile", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -879,7 +879,7 @@ test("CursorInspector displays Original vs Downscaled badges for downscaled 128p
   await expect(page.getByRole("button", { name: /Downscaled/i })).toHaveCount(0);
 });
 
-test("Phase C performance & contrast: list thumbnails stay static on frame 0 while inspector animates, and updated WCAG AA tokens apply", async ({
+test("Performance & contrast: list thumbnails stay static on frame 0 while inspector animates, and updated WCAG AA tokens apply", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -948,7 +948,7 @@ test("Phase C performance & contrast: list thumbnails stay static on frame 0 whi
   await expect(inspectorCanvas).toHaveAttribute("data-playing", "false");
 });
 
-test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Settings restores role/hotspot/metadata, and invalid JSON is rejected without wiping workspace", async ({
+test("Project settings JSON: Save Settings downloads valid JSON, Load Settings restores role/hotspot/metadata, and invalid JSON is rejected without wiping workspace", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -1044,7 +1044,7 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 });
 
-test("PR v1.1-C: Live CSS Playground animates on hover, stops on leave/pause, and respects prefers-reduced-motion", async ({
+test("Live CSS Playground animates on hover, stops on leave/pause, and respects prefers-reduced-motion", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -1090,7 +1090,7 @@ test("PR v1.1-C: Live CSS Playground animates on hover, stops on leave/pause, an
   await expect(playground).toHaveAttribute("data-css-anim-frame", "0");
 });
 
-test("PR v1.1-C: Undo/Redo restores role, hotspot, and deleted cursor without hijacking editable inputs", async ({
+test("Undo/Redo restores role, hotspot, and deleted cursor without hijacking editable inputs", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1169,7 +1169,7 @@ test("PR v1.1-C: Undo/Redo restores role, hotspot, and deleted cursor without hi
   ).toHaveValue("hand2");
 });
 
-test("PR v1.1-C: Immediate single XCursor download after hotspot edit uses fresh hotspot before 200ms debounce settles", async ({
+test("Immediate single XCursor download after hotspot edit uses fresh hotspot before 200ms debounce settles", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1219,7 +1219,7 @@ test("PR v1.1-C: Immediate single XCursor download after hotspot edit uses fresh
   expect(found32Hotspot).toEqual([15, 19]);
 });
 
-test("PR v1.2-A: Animation micro-editor, onion skin, Auto-Trim hotspot round-trip, scaling override, and Undo/Redo", async ({
+test("Animation micro-editor, onion skin, Auto-Trim hotspot round-trip, scaling override, and Undo/Redo", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -1295,7 +1295,7 @@ test("PR v1.2-A: Animation micro-editor, onion skin, Auto-Trim hotspot round-tri
   );
 });
 
-test("PR v1.2-B: Invert RGB + Auto Outline syncs CssCursorPlayground and downloads valid XCursor", async ({
+test("Invert RGB + Auto Outline syncs CssCursorPlayground and downloads valid XCursor", async ({
   page,
 }) => {
   const { buildBmp32Cur } = await import("../helpers/fixtures");
@@ -1341,7 +1341,7 @@ test("PR v1.2-B: Invert RGB + Auto Outline syncs CssCursorPlayground and downloa
   expect(bytes.subarray(0, 4).toString("ascii")).toBe("Xcur");
 });
 
-test("PR v1.2-B: Multi-select checkbox, atomic Batch Actions (Nudge + Apply effect), and 1x Undo", async ({
+test("Multi-select checkbox, atomic Batch Actions (Nudge + Apply effect), and 1x Undo", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1398,7 +1398,7 @@ test("PR v1.2-B: Multi-select checkbox, atomic Batch Actions (Nudge + Apply effe
   await expect(page.getByTestId("effect-outline-mode")).toHaveValue("none");
 });
 
-test("PR v1.2-B: Partial pack + Tools & Share accordion Fill missing roles -> Fallback badge -> Clear fallback & Undo", async ({
+test("Partial pack + Tools & Share accordion Fill missing roles -> Fallback badge -> Clear fallback & Undo", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1435,7 +1435,7 @@ test("PR v1.2-B: Partial pack + Tools & Share accordion Fill missing roles -> Fa
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 });
 
-test("PR v1.2-C: Slot Board renders 15 roles, assigns empty slots + Undo, resolves duplicates, and shows left-handed swap hints", async ({
+test("Slot Board renders 15 roles, assigns empty slots + Undo, resolves duplicates, and shows left-handed swap hints", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1498,7 +1498,7 @@ test("PR v1.2-C: Slot Board renders 15 roles, assigns empty slots + Undo, resolv
   );
 });
 
-test("PR v1.2-C: Desktop Simulator toggles wallpaper, updates HUD across roles, animates .ani on hover, stops under reduced motion, and clamps drag", async ({
+test("Desktop Simulator toggles wallpaper, updates HUD across roles, animates .ani on hover, stops under reduced motion, and clamps drag", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -1640,7 +1640,7 @@ test("PR v1.2-C: Desktop Simulator toggles wallpaper, updates HUD across roles, 
   expect(fdAfterMirror).not.toBe(fdBeforeMirror);
 });
 
-test("PR v1.2-C: Carry-over UI polish — top toast dismisses via X and 375x812 duplicate row keeps select readable with 0px overflow", async ({
+test("UI polish: top toast dismisses via X and 375x812 duplicate row keeps select readable with 0px overflow", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1683,7 +1683,7 @@ test("PR v1.2-C: Carry-over UI polish — top toast dismisses via X and 375x812 
   expect(mobileOverflow).toBeLessThanOrEqual(0);
 });
 
-test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accordion work cleanly", async ({
+test("Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accordion work cleanly", async ({
   page,
 }) => {
   const JSZip = (await import("jszip")).default;
@@ -1747,7 +1747,7 @@ test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accor
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("PR v1.2-D: Opt-in IndexedDB session recovery persists non-demo workspace, resets Undo on restore, ignores Demo Theme, and clears when toggled OFF", async ({
+test("Opt-in IndexedDB session recovery persists non-demo workspace, resets Undo on restore, ignores Demo Theme, and clears when toggled OFF", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -1824,7 +1824,7 @@ test("PR v1.2-D: Opt-in IndexedDB session recovery persists non-demo workspace, 
   await expect(page.getByTestId("session-restore-banner")).toHaveCount(0);
 });
 
-test("PR v1.2-D: Legacy v1 and v2 settings JSON migrate cleanly to v3", async ({
+test("Legacy v1 and v2 settings JSON migrate cleanly to v3", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });

@@ -276,7 +276,7 @@ export function checkProjectSettingsFileSize(
 }
 
 /**
- * Serializes current theme export options and parsed cursor overrides into a version 2 JSON object.
+ * Serializes current theme export options and parsed cursor overrides into a version 3 JSON object.
  */
 export function serializeProjectSettings(
   items: LoadedCursorItem[],
@@ -877,9 +877,10 @@ function validatePrimaryByRole(
 
 /**
  * Strictly parses and validates a Project Settings JSON string.
- * Supports version 2 natively and migrates valid version 1 files automatically
- * with backward-compatible defaults (`allowUpscaling: false`, `fitMode: "pad"`,
- * `mirrorLeftHanded: false`, `targetSizes: [32, 48, 64]`, `upscaleAlgorithm: "nearest"`).
+ * Supports version 3 natively and migrates valid version 1 and version 2 files
+ * automatically with backward-compatible defaults (`allowUpscaling: false`,
+ * `fitMode: "pad"`, `mirrorLeftHanded: false`, `targetSizes: [32, 48, 64]`,
+ * `upscaleAlgorithm: "nearest"`).
  */
 export function parseProjectSettingsJson(
   rawText: string
@@ -1008,7 +1009,7 @@ export function parseProjectSettingsJson(
     };
   }
 
-  // Version 2 strict validation
+  // Version 2 / Version 3 strict validation
   if (
     typeof optionsObj.scaleAlgorithm !== "string" ||
     !VALID_SCALE_ALGORITHMS.has(optionsObj.scaleAlgorithm as ScaleAlgorithm)
