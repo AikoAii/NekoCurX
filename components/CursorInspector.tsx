@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -25,12 +25,19 @@ import {
   mapDisplayPointToRawHotspot,
   resolveEffectiveCursorAnimation,
 } from "@/lib/nkx/effective-pipeline";
+import { normalizeAnimationEdits } from "@/lib/nkx/animation-edits";
 import { getSymlinksForRole, sanitizeExtraName } from "@/lib/nkx/detector";
 import { getRoleDescription, getRoleLabel } from "@/lib/nkx/role-labels";
 import { summarizeFrameTiming } from "@/lib/nkx/frame-timing";
 import { inspectXcursorHeader, writeXcursor } from "@/lib/nkx/xcursor-writer";
 import AnimationEditorControls from "./AnimationEditorControls";
 import CursorCanvas from "./CursorCanvas";
+import CursorPipPreview from "./CursorPipPreview";
+import {
+  STICKY_HEADER_OFFSET_PX,
+  getPipScrollBehavior,
+  shouldShowCursorPip,
+} from "@/lib/pip-preview";
 import CssCursorPlayground from "./CssCursorPlayground";
 import { cn } from "@/lib/utils";
 
@@ -64,6 +71,8 @@ interface CursorInspectorProps {
   ) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
   onOpenDesktopSim?: () => void;
+  isInspectActive?: boolean;
+  panelVisibleHint?: string;
 }
 
 type BackdropMode = "mist" | "solid-light" | "checker-dark" | "grid";
@@ -91,6 +100,8 @@ export default function CursorInspector({
   onPixelEffectsChange,
   onNotify,
   onOpenDesktopSim,
+  isInspectActive = true,
+  panelVisibleHint,
 }: CursorInspectorProps) {
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
@@ -99,6 +110,14 @@ export default function CursorInspector({
   const [onionSkin, setOnionSkin] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [frameIndex, setFrameIndex] = useState(0);
+  const [isCanvasScrolledOut, setIsCanvasScrolledOut] = useState(false);
+  const [pipDismissed, setPipDismissed] = useState(false);
+  const [pipFrameIndex, setPipFrameIndex] = useState(0);
+
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
+  const liveFrameRef = useRef(0);
+  const pipVisibleRef = useRef(false);
 
   const effective = useMemo(() => {
     if (!item?.animation) return null;
@@ -243,6 +262,114 @@ export default function CursorInspector({
       clearTimeout(timerId);
     };
   }, [normalized]);
+
+  const hasValidItem = Boolean(item && effective && normalized && activeSizeObj);
+  const pipVisible =
+    isInspectActive && hasValidItem && isCanvasScrolledOut && !pipDismissed;
+
+  useEffect(() => {
+    pipVisibleRef.current = pipVisible;
+    if (pipVisible) {
+      setPipFrameIndex(isPlaying ? liveFrameRef.current : frameIndex);
+    }
+  }, [pipVisible, isPlaying, frameIndex]);
+
+  useEffect(() => {
+    const target = canvasWrapperRef.current;
+    if (
+      !isInspectActive ||
+      !hasValidItem ||
+      !target ||
+      typeof IntersectionObserver === "undefined"
+    ) {
+      setIsCanvasScrolledOut(false);
+      return;
+    }
+
+    const headerHeight = (() => {
+      const h = document.querySelector("header")?.getBoundingClientRect().height;
+      return h && h > 0 ? Math.round(h) : STICKY_HEADER_OFFSET_PX;
+    })();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const rect = entry.boundingClientRect;
+        if (entry.isIntersecting) {
+          setIsCanvasScrolledOut(false);
+          setPipDismissed(false);
+        } else {
+          setIsCanvasScrolledOut(
+            shouldShowCursorPip({
+              isInspectActive: true,
+              isIntersecting: entry.isIntersecting,
+              boundingTop: rect.top,
+              boundingWidth: rect.width,
+              boundingHeight: rect.height,
+              headerHeight,
+              dismissed: false,
+            })
+          );
+        }
+      },
+      {
+        root: null,
+        rootMargin: `-${headerHeight}px 0px 0px 0px`,
+        threshold: 0,
+      }
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [isInspectActive, hasValidItem, item?.id, panelVisibleHint]);
+
+  const handleCanvasFrameTick = useCallback((idx: number) => {
+    liveFrameRef.current = idx;
+    if (pipVisibleRef.current) {
+      setPipFrameIndex(idx);
+    }
+  }, []);
+
+  const handleJumpToPreview = useCallback(() => {
+    const stage = previewStageRef.current;
+    if (!stage) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    const behavior = getPipScrollBehavior(reducedMotion);
+    const headerHeight =
+      document.querySelector("header")?.getBoundingClientRect().height ??
+      STICKY_HEADER_OFFSET_PX;
+
+    const scrollParent = stage.closest<HTMLElement>(".nb-scroll");
+    if (scrollParent && scrollParent.scrollHeight > scrollParent.clientHeight + 2) {
+      if (scrollParent.scrollTop > 0) {
+        scrollParent.scrollTo({ top: 0, behavior });
+      }
+      const parentRect = scrollParent.getBoundingClientRect();
+      if (parentRect.top < headerHeight + 12) {
+        const targetTop = Math.max(
+          0,
+          window.scrollY + parentRect.top - (headerHeight + 16)
+        );
+        window.scrollTo({ top: targetTop, behavior });
+      }
+      return;
+    }
+
+    const rect = stage.getBoundingClientRect();
+    if (rect.top < headerHeight + 12) {
+      const targetTop = Math.max(
+        0,
+        window.scrollY + rect.top - (headerHeight + 16)
+      );
+      window.scrollTo({ top: targetTop, behavior });
+    } else {
+      stage.scrollIntoView({ behavior, block: "nearest" });
+    }
+  }, []);
 
   if (!item || !effective || !normalized || !activeSizeObj) {
     return (
@@ -393,6 +520,7 @@ export default function CursorInspector({
 
       {/* Preview Stage */}
       <div
+        ref={previewStageRef}
         className={cn(
           "relative flex h-[196px] items-center justify-center rounded-lg border-[1.5px] transition-colors duration-100",
           backdrop === "mist" && "checkerboard-mist",
@@ -402,19 +530,22 @@ export default function CursorInspector({
         )}
         style={{ borderColor: "var(--border-color)" }}
       >
-        <CursorCanvas
-          frames={frames}
-          activeFrameIndex={safeFrameIdx}
-          isPlaying={isPlaying}
-          displaySize={136}
-          showHotspot={showHotspot}
-          pixelated={effectivePixelated}
-          interactiveHotspot={editHotspot}
-          onHotspotPick={applyHotspot}
-          onionSkin={onionSkin}
-          prevFrame={prevFrame}
-          nextFrame={nextFrame}
-        />
+        <div ref={canvasWrapperRef} className="inline-flex">
+          <CursorCanvas
+            frames={frames}
+            activeFrameIndex={safeFrameIdx}
+            isPlaying={isPlaying}
+            displaySize={136}
+            showHotspot={showHotspot}
+            pixelated={effectivePixelated}
+            interactiveHotspot={editHotspot}
+            onHotspotPick={applyHotspot}
+            onionSkin={onionSkin}
+            prevFrame={prevFrame}
+            nextFrame={nextFrame}
+            onFrameTick={handleCanvasFrameTick}
+          />
+        </div>
 
         {/* Coordinate Readout */}
         <div
@@ -860,6 +991,24 @@ export default function CursorInspector({
           </p>
         </div>
       )}
+
+      <CursorPipPreview
+        visible={pipVisible}
+        fileName={item.fileName}
+        frames={frames}
+        frameIndex={isPlaying ? pipFrameIndex : safeFrameIdx}
+        isPlaying={isPlaying}
+        speedMultiplier={normalizeAnimationEdits(item.animationEdits).speedMultiplier}
+        showHotspot={showHotspot}
+        hotspot={{
+          x: activeFrame.hotspotX,
+          y: activeFrame.hotspotY,
+        }}
+        surface={backdrop}
+        onTogglePlay={() => setIsPlaying((p) => !p)}
+        onJumpToPreview={handleJumpToPreview}
+        onDismiss={() => setPipDismissed(true)}
+      />
     </div>
   );
 }

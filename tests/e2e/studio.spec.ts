@@ -1865,4 +1865,142 @@ test("Legacy v1 and v2 settings JSON migrate cleanly to v3", async ({
   await expect(page.locator("#nkx-theme-name")).toHaveValue("FromV2");
 });
 
+test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, syncs live edits & Play/Pause, resets after dismiss, hides outside Inspect, and keeps 0px overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // Load Shima Rin demo -> Inspect active, main canvas visible -> PiP must NOT appear yet
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.getByText("Busy.ani").first().click();
+
+  const pip = page.getByTestId("cursor-pip-preview");
+  await expect(pip).toHaveCount(0);
+
+  // Scroll down inside Inspect panel to Animation Edits / Live CSS Playground -> PiP appears
+  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await expect(pip).toBeVisible();
+  await expect(page.getByTestId("pip-filename")).toHaveText("Busy.ani");
+  await expect(page.getByTestId("pip-meta")).toContainText(/\/\d+\s*·\s*1×/);
+
+  const initialFrameCountMatch = (
+    await page.getByTestId("pip-meta").textContent()
+  )?.match(/\/(\d+)/);
+  const baseFrameCount = Number(initialFrameCountMatch?.[1] ?? "0");
+  expect(baseFrameCount).toBeGreaterThan(1);
+
+  // Capture PiP canvas pixels before Invert RGB
+  const samplePipPixels = () =>
+    page.getByTestId("pip-stage").locator("canvas").evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return "";
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let hash = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 3 + data[i + 2] * 7 + data[i + 3]) >>> 0;
+      }
+      return `${canvas.width}x${canvas.height}:${hash}`;
+    });
+
+  // Pause first so pixel comparison is deterministic on frame 0
+  const inspectorCanvas = page.locator("#panel-inspect canvas");
+  await page.getByTestId("pip-play-toggle").click();
+  await expect(inspectorCanvas).toHaveAttribute("data-playing", "false");
+  await expect(page.getByTestId("pip-play-toggle")).toHaveAttribute(
+    "aria-label",
+    /Play floating preview/i
+  );
+
+  // Change Speed (2x) and Loop (ping-pong) -> PiP meta updates live
+  await page.getByTestId("anim-speed-2").click();
+  await expect(page.getByTestId("pip-meta")).toContainText("· 2×");
+
+  await page.getByTestId("anim-loop-ping-pong").click();
+  const pingPongMatch = (
+    await page.getByTestId("pip-meta").textContent()
+  )?.match(/\/(\d+)/);
+  const pingPongCount = Number(pingPongMatch?.[1] ?? "0");
+  expect(pingPongCount).toBeGreaterThan(baseFrameCount);
+
+  // Toggle Invert RGB -> PiP mini canvas pixels update live
+  const pixelsBeforeInvert = await samplePipPixels();
+  await page.getByTestId("effect-invert-toggle").click();
+  await expect
+    .poll(() => samplePipPixels(), { timeout: 2000 })
+    .not.toBe(pixelsBeforeInvert);
+
+  // Resume playback from PiP button
+  await page.getByTestId("pip-play-toggle").click();
+  await expect(inspectorCanvas).toHaveAttribute("data-playing", "true");
+
+  // Dismiss hides PiP
+  await page.getByTestId("pip-dismiss-btn").click();
+  await expect(pip).toHaveCount(0);
+
+  // Scroll back up to main canvas then back down -> dismissed resets and PiP reappears
+  await page.locator("#panel-inspect").evaluate((el) => {
+    el.scrollTo({ top: 0, behavior: "auto" });
+  });
+  await page.waitForTimeout(150);
+  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await expect(pip).toBeVisible();
+
+  // Switching to Export, Slot Board, or Desktop Sim hides PiP
+  await page.locator("#tab-export").click();
+  await expect(pip).toHaveCount(0);
+  await page.locator("#tab-inspect").click();
+  await expect(pip).toHaveCount(0);
+  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await expect(pip).toBeVisible();
+
+  await page.getByTestId("view-toggle-slots").click();
+  await expect(pip).toHaveCount(0);
+  await page.getByTestId("view-toggle-list").click();
+  await expect(pip).toBeVisible();
+
+  await page.getByTestId("workspace-desktop-sim-btn").click();
+  await expect(pip).toHaveCount(0);
+  await page.getByTestId("close-desktop-sim-btn").click();
+  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await expect(pip).toBeVisible();
+
+  // Click Scroll back to preview -> brings main CursorCanvas back and hides PiP
+  await page.getByTestId("pip-jump-btn").click();
+  await expect(pip).toHaveCount(0);
+  await expect(inspectorCanvas).toBeInViewport();
+
+  // Verify 0px horizontal overflow across 1440x900, 1280x720, 768x1024, and 375x812 with PiP active
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+    { width: 768, height: 1024 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(100);
+    if (vp.width < 1024) {
+      await page.locator("#mobile-tab-inspect").click();
+    }
+    await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+    await expect(pip).toBeVisible();
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth
+    );
+    expect(
+      overflow,
+      `Horizontal overflow with PiP active at ${vp.width}x${vp.height}`
+    ).toBeLessThanOrEqual(0);
+  }
+
+  // On mobile List tab (Inspect hidden), PiP must NOT appear
+  await page.locator("#mobile-tab-list").click();
+  await expect(pip).toHaveCount(0);
+});
+
+
 

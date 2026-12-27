@@ -95,7 +95,7 @@ const webAppJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   name: SITE_NAME,
-  softwareVersion: "1.2.0",
+  softwareVersion: "1.2.1",
   url: SITE_URL,
   image: `${SITE_URL}/og-image.png`,
   description: SITE_DESCRIPTION,

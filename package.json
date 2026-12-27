@@ -1,6 +1,6 @@
 {
   "name": "nekocurx",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Convert Windows .ani, .cur, .ico, and .zip cursor packs into Linux XCursor 1.0 themes directly in your browser.",
   "homepage": "https://nekocurx.vercel.app",

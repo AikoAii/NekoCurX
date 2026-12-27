@@ -3,6 +3,14 @@
 All notable changes to **NekoCurX** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-27
+
+### Added
+- **Floating Picture-in-Picture (PiP) Preview** (`components/CursorPipPreview.tsx`):
+  - Appears automatically when scrolling below the main `CursorCanvas` stage inside the `Inspect` tab (`IntersectionObserver` with sticky-header offset) and hides automatically when returning to the preview or switching to `Export`, `Slot Board`, or `Desktop Sim`.
+  - Synchronizes 1:1 with the active Inspector playback frame, surface backdrop, hotspot crosshair, effective pixel effects, animation speed/loop/trim edits, and Play/Pause state without spawning a duplicate playback timer.
+  - Includes quick **Play/Pause**, **Scroll back to preview** (`prefers-reduced-motion` aware), and **Dismiss** controls (with automatic reset once the main preview returns to view).
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

@@ -118,6 +118,14 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["SessionRestoreBanner text (--ink-primary / --accent-soft)", light["--ink-primary"], light["--accent-soft"]],
       ["SessionRestoreBanner theme (--accent-link / --accent-soft)", light["--accent-link"], light["--accent-soft"]],
       ["SessionRestoreBanner discard (--ink-primary / --bg-btn-secondary)", light["--ink-primary"], light["--bg-btn-secondary"]],
+      ["PipPreview card filename (--ink-primary / --bg-surface)", light["--ink-primary"], light["--bg-surface"]],
+      ["PipPreview meta label (--ink-secondary / --bg-surface)", light["--ink-secondary"], light["--bg-surface"]],
+      ["PipPreview play/pause button (--accent / #ffffff)", light["--accent"], "#ffffff"],
+      ["PipPreview play/pause hover (--accent-hover / #ffffff)", light["--accent-hover"], "#ffffff"],
+      ["PipPreview scroll-back button (--ink-primary / --bg-btn-secondary)", light["--ink-primary"], light["--bg-btn-secondary"]],
+      ["PipPreview scroll-back hover (--ink-primary / --bg-subtle)", light["--ink-primary"], light["--bg-subtle"]],
+      ["PipPreview dismiss button (--ink-secondary / --bg-surface)", light["--ink-secondary"], light["--bg-surface"]],
+      ["PipPreview dismiss hover (--ink-primary / --bg-subtle)", light["--ink-primary"], light["--bg-subtle"]],
     ];
 
     for (const [label, fg, bg] of pairs) {
@@ -186,6 +194,14 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["SessionRestoreBanner text (--ink-primary / --accent-soft)", dark["--ink-primary"], dark["--accent-soft"]],
       ["SessionRestoreBanner theme (--accent-link / --accent-soft)", dark["--accent-link"], dark["--accent-soft"]],
       ["SessionRestoreBanner discard (--ink-primary / --bg-btn-secondary)", dark["--ink-primary"], dark["--bg-btn-secondary"]],
+      ["PipPreview card filename (--ink-primary / --bg-surface)", dark["--ink-primary"], dark["--bg-surface"]],
+      ["PipPreview meta label (--ink-secondary / --bg-surface)", dark["--ink-secondary"], dark["--bg-surface"]],
+      ["PipPreview play/pause button (--accent / #ffffff)", dark["--accent"], "#ffffff"],
+      ["PipPreview play/pause hover (--accent-hover / #ffffff)", dark["--accent-hover"], "#ffffff"],
+      ["PipPreview scroll-back button (--ink-primary / --bg-btn-secondary)", dark["--ink-primary"], dark["--bg-btn-secondary"]],
+      ["PipPreview scroll-back hover (--ink-primary / --bg-subtle)", dark["--ink-primary"], dark["--bg-subtle"]],
+      ["PipPreview dismiss button (--ink-secondary / --bg-surface)", dark["--ink-secondary"], dark["--bg-surface"]],
+      ["PipPreview dismiss hover (--ink-primary / --bg-subtle)", dark["--ink-primary"], dark["--bg-subtle"]],
     ];
 
     for (const [label, fg, bg] of pairs) {

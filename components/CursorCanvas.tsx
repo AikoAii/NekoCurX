@@ -16,6 +16,9 @@ interface CursorCanvasProps {
   onionSkin?: boolean;
   prevFrame?: CursorFrame | null;
   nextFrame?: CursorFrame | null;
+  onFrameTick?: (frameIndex: number) => void;
+  respectAspectRatio?: boolean;
+  compactHotspot?: boolean;
   className?: string;
 }
 
@@ -95,13 +98,21 @@ export default function CursorCanvas({
   onionSkin = false,
   prevFrame = null,
   nextFrame = null,
+  onFrameTick,
+  respectAspectRatio = false,
+  compactHotspot = false,
   className,
 }: CursorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const internalIndexRef = useRef(0);
   const draggingHotspotRef = useRef(false);
+  const onFrameTickRef = useRef(onFrameTick);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  useEffect(() => {
+    onFrameTickRef.current = onFrameTick;
+  }, [onFrameTick]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -190,6 +201,7 @@ export default function CursorCanvas({
       const idx = getSafeIndex(internalIndexRef.current, frames.length);
       const frame = frames[idx];
       draw(frame, idx, false);
+      onFrameTickRef.current?.(idx);
       internalIndexRef.current = (idx + 1) % frames.length;
       const delay = Math.max(MIN_FRAME_DELAY_MS, frame.delayMs || 100);
       timeoutId = setTimeout(tick, delay);
@@ -236,6 +248,17 @@ export default function CursorCanvas({
       ? ((hotspotFrame.hotspotY + 0.5) / hotspotFrame.height) * 100
       : 0;
 
+  const aspectFrame = shouldPlay ? frames[0] : currentFrame;
+  const maxDim = aspectFrame ? Math.max(1, aspectFrame.width, aspectFrame.height) : 1;
+  const boxWidth =
+    respectAspectRatio && aspectFrame
+      ? Math.max(1, Math.round((aspectFrame.width / maxDim) * displaySize))
+      : displaySize;
+  const boxHeight =
+    respectAspectRatio && aspectFrame
+      ? Math.max(1, Math.round((aspectFrame.height / maxDim) * displaySize))
+      : displaySize;
+
   return (
     <div
       className={cn(
@@ -243,7 +266,7 @@ export default function CursorCanvas({
         interactiveHotspot && "cursor-crosshair touch-none",
         className
       )}
-      style={{ width: displaySize, height: displaySize }}
+      style={{ width: boxWidth, height: boxHeight }}
       onPointerDown={(e) => {
         if (!interactiveHotspot || !onHotspotPick) return;
         e.preventDefault();
@@ -281,9 +304,24 @@ export default function CursorCanvas({
             top: `${hotspotTopPct}%`,
           }}
         >
-          <span className="block h-5 w-5 rounded-full border-2 border-[#e11d48] shadow-[0_0_0_1px_rgba(255,255,255,0.92)]" />
-          <span className="absolute left-1/2 top-1/2 block h-[1px] w-7 -translate-x-1/2 -translate-y-1/2 bg-[#e11d48]" />
-          <span className="absolute left-1/2 top-1/2 block h-7 w-[1px] -translate-x-1/2 -translate-y-1/2 bg-[#e11d48]" />
+          <span
+            className={cn(
+              "block rounded-full border-2 border-[#e11d48] shadow-[0_0_0_1px_rgba(255,255,255,0.92)]",
+              compactHotspot ? "h-3.5 w-3.5" : "h-5 w-5"
+            )}
+          />
+          <span
+            className={cn(
+              "absolute left-1/2 top-1/2 block h-[1px] -translate-x-1/2 -translate-y-1/2 bg-[#e11d48]",
+              compactHotspot ? "w-4" : "w-7"
+            )}
+          />
+          <span
+            className={cn(
+              "absolute left-1/2 top-1/2 block w-[1px] -translate-x-1/2 -translate-y-1/2 bg-[#e11d48]",
+              compactHotspot ? "h-4" : "h-7"
+            )}
+          />
         </div>
       )}
     </div>

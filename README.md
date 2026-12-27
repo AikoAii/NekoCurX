@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/badge/TypeScript-5.8-2B59FF?style=flat-square&labelColor=111318" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-v4-115E59?style=flat-square&labelColor=111318" alt="Tailwind CSS v4" />
     <img src="https://img.shields.io/badge/Client--Side-Zero_Uploads-E11D48?style=flat-square&labelColor=111318" alt="Client-Side Zero Uploads" />
-    <img src="https://img.shields.io/badge/Tests-144_Unit%2FInt_·_24_E2E-FFD23F?style=flat-square&labelColor=111318" alt="144 Unit & Integration, 24 E2E Tests" />
+    <img src="https://img.shields.io/badge/Tests-147_Unit%2FInt_·_25_E2E-FFD23F?style=flat-square&labelColor=111318" alt="147 Unit & Integration, 25 E2E Tests" />
   </p>
 
   <p>
@@ -65,6 +65,7 @@
 ### Workflow & Interactive Testing
 - **List & 15-Role Slot Board** — Switch between the always-searchable cursor list (with multi-select checkboxes and `Primary` / `Duplicate` controls + **Set as primary**) and the visual **Slot Board** (drag-and-drop or click-to-assign, left-handed swap hints).
 - **Atomic Batch Actions & Bounded Undo/Redo** — Multi-cursor role changes, hotspot nudges, scaling overrides, and pixel effects apply as a single Undo step alongside bounded 50-step lightweight **Undo/Redo** (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`).
+- **Floating PiP Preview** — Synchronized Picture-in-Picture mini preview appears when scrolling down to `Animation Edits` or `Live CSS Playground` in `Inspect`, mirroring live frame/speed/loop/effects edits with Play/Pause, Scroll-back, and Dismiss controls without extra playback timers.
 - **Live CSS Playground & Desktop Simulator** — Frame-timed CSS cursor testing in the Inspector plus a full-width **Desktop Simulator** testing all 15 roles live over Light/Dark wallpapers with draggable window handles, respecting `prefers-reduced-motion`.
 
 ### Export, Sharing & Local Recovery
@@ -242,7 +243,7 @@ Verify locally in 3 steps:
 
 ## Development, Testing & Benchmarks
 
-Requires **Node.js 22+** (`30` Vitest unit & integration test files / `144` tests and `24` Playwright E2E tests).
+Requires **Node.js 22+** (`31` Vitest unit & integration test files / `147` tests and `25` Playwright E2E tests).
 
 ```bash
 npm ci
@@ -254,9 +255,9 @@ npm run dev
 | `npm run dev` | Start Next.js development server on `0.0.0.0:3000` |
 | `npm run typecheck` | Run TypeScript strict type checking (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint (`next lint`) |
-| `npm test` | Run Vitest suite (`30` files / `144` unit & integration tests) |
+| `npm test` | Run Vitest suite (`31` files / `147` unit & integration tests) |
 | `npm run build` | Build static export into `out/` (`output: "export"`) |
-| `npm run test:e2e` | Run `24` Playwright end-to-end tests against `out/` |
+| `npm run test:e2e` | Run `25` Playwright end-to-end tests against `out/` |
 | `bash ./scripts/verify-xcursor-native.sh Shima-Rin-Linux.zip` | Validate ZIP symlinks, `bash -n` on scripts, and `file` X11 magic (clone-only helper) |
 | `node scripts/bench-pipeline.mjs` | Benchmark decoding and ZIP packaging across 10 / 50 / 100 cursor batches |
 
@@ -282,7 +283,7 @@ npm run dev
 ├── scripts/            # Static preview server, Linux XCursor verification helper, and pipeline benchmark
 ├── tests/              # Vitest unit/integration tests and Playwright E2E suite
 ├── workers/            # Off-thread Web Worker for batch decoding and ZIP packaging
-├── CHANGELOG.md        # Release history (v1.2.0, v1.1.0, v1.0.0)
+├── CHANGELOG.md        # Release history (v1.2.1, v1.2.0, v1.1.0, v1.0.0)
 └── DESIGN.md           # Soft Neo-Brutalism design tokens and UI specifications
 ```
 

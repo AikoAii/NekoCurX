@@ -965,6 +965,13 @@ export default function NekoCurXStudio() {
                             downscaleAlgorithm={theme.options.downscaleAlgorithm}
                             mirrorLeftHanded={theme.options.mirrorLeftHanded}
                             togglePlaySignal={togglePlaySignal}
+                            isInspectActive={
+                              theme.items.length > 0 &&
+                              previewMode === "playground" &&
+                              rightTab === "inspect" &&
+                              leftView === "list"
+                            }
+                            panelVisibleHint={mobileTab}
                             onHotspotChange={theme.handleHotspotChange}
                             onAnimationEditChange={
                               theme.handleAnimationEditChange
