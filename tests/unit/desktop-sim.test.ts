@@ -113,4 +113,60 @@ describe("desktop-sim", () => {
     expect(mirrored.fd_double_arrow.sourceRole).toBe("bd_double_arrow");
     expect(mirrored.fd_double_arrow.item?.id).toBe("bd");
   });
+
+  it("invalidates cache key on targetSize, matchSource, fallback, mirror, animationEdits, scalingOverride, and frame geometry/delay changes", () => {
+    const baseItem = makeItem("c1", "Pointer.cur", "left_ptr", "filename");
+    const baseKey = buildSimulatorRoleCacheKey(baseItem, baseOptions);
+
+    expect(
+      buildSimulatorRoleCacheKey(baseItem, { ...baseOptions, targetSizes: [48] })
+    ).not.toBe(baseKey);
+    expect(
+      buildSimulatorRoleCacheKey(baseItem, { ...baseOptions, mirrorLeftHanded: true })
+    ).not.toBe(baseKey);
+    expect(
+      buildSimulatorRoleCacheKey(
+        makeItem("c1", "Pointer.cur", "left_ptr", "manual"),
+        baseOptions
+      )
+    ).not.toBe(baseKey);
+    expect(
+      buildSimulatorRoleCacheKey(
+        makeItem("c1", "Pointer.cur", "left_ptr", "filename", {
+          isGeneratedFallback: true,
+        }),
+        baseOptions
+      )
+    ).not.toBe(baseKey);
+    expect(
+      buildSimulatorRoleCacheKey(
+        makeItem("c1", "Pointer.cur", "left_ptr", "filename", {
+          scalingOverride: "nearest",
+        }),
+        baseOptions
+      )
+    ).not.toBe(baseKey);
+    expect(
+      buildSimulatorRoleCacheKey(
+        makeItem("c1", "Pointer.cur", "left_ptr", "filename", {
+          animationEdits: {
+            speedMultiplier: 1.5,
+            loopMode: "normal",
+            excludedFrameIndices: [],
+            autoTrim: false,
+            frameDelayOverrides: {},
+          },
+        }),
+        baseOptions
+      )
+    ).not.toBe(baseKey);
+
+    const frameChanged = makeItem("c1", "Pointer.cur", "left_ptr", "filename");
+    frameChanged.animation!.sizes[0].frames[0].delayMs = 250;
+    expect(buildSimulatorRoleCacheKey(frameChanged, baseOptions)).not.toBe(baseKey);
+
+    const hotspotChanged = makeItem("c1", "Pointer.cur", "left_ptr", "filename");
+    hotspotChanged.animation!.sizes[0].frames[0].hotspotX = 9;
+    expect(buildSimulatorRoleCacheKey(hotspotChanged, baseOptions)).not.toBe(baseKey);
+  });
 });

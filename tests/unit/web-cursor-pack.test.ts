@@ -118,4 +118,21 @@ describe("web-cursor-pack generator", () => {
     expect(result.demoHtmlContent).toContain("&quot;Bad&quot;&amp;&lt;Author&gt;");
     expect(result.demoHtmlContent).toContain("Fallback");
   });
+
+  it("uses hyphenated safeFolderName for ZIP filename while keeping spaces in demo.html display title", async () => {
+    const result = await buildWebCursorPack(
+      [makeItem("left_ptr")],
+      {
+        themeName: "Shima Rin",
+        author: "Aiko",
+        comment: "",
+        linuxFriendly: true,
+        targetSizes: [32],
+      },
+      32,
+      stubEncodePng
+    );
+    expect(result.fileName).toBe("Shima-Rin-Web.zip");
+    expect(result.demoHtmlContent).toContain("<h1>Shima Rin</h1>");
+  });
 });

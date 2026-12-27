@@ -61,14 +61,19 @@ export function buildSimulatorRoleCacheKey(
   options: ThemeBuildOptions
 ): string {
   if (!item || !item.animation) return "empty";
-  const firstHotspots = item.animation.sizes.map((cs) => {
-    const f = cs.frames[0];
-    return `${cs.nominalSize}:${f?.hotspotX ?? 0},${f?.hotspotY ?? 0}:${cs.frames.length}`;
+  const sizeFingerprints = item.animation.sizes.map((cs) => {
+    const frames = cs.frames
+      .map((f) => `${f.width}x${f.height}@${f.hotspotX},${f.hotspotY}:${f.delayMs}`)
+      .join(";");
+    return `${cs.nominalSize}[${frames}]`;
   });
   return JSON.stringify({
     id: item.id,
     role: item.assignedRole,
-    hot: firstHotspots,
+    src: item.matchSource,
+    fb: Boolean(item.isGeneratedFallback),
+    targetSize: pickSimulatorCursorSize(options.targetSizes, options.linuxFriendly),
+    frames: sizeFingerprints,
     edits: item.animationEdits ?? null,
     scaleOv: item.scalingOverride ?? "follow",
     fx: item.pixelEffects ?? null,

@@ -72,16 +72,16 @@ describe("install-guides", () => {
 
   it("escapes single quotes safely for gsettings and Xresources commands", () => {
     const gnomeCmd = buildQuickInstallCommand("gnome", "Bob's Theme");
-    expect(gnomeCmd).toContain("cursor-theme 'Bob'\\''s Theme'");
+    expect(gnomeCmd).toContain("cursor-theme 'Bob'\\''s-Theme'");
 
     const x11Cmd = buildQuickInstallCommand("x11", "Bob's Theme");
-    expect(x11Cmd).toContain("'Bob'\\''s Theme'");
+    expect(x11Cmd).toContain("'Bob'\\''s-Theme'");
     expect(x11Cmd).toContain("xrdb -merge ~/.Xresources");
   });
 
   it("neutralizes $() command substitution via safeFolderName before quoting", () => {
     const cmd = buildQuickInstallCommand("hyprland", "Foo$(touch /tmp/pwn)");
     expect(cmd).not.toContain("$(");
-    expect(cmd).toContain('cd "Foo-(touch -tmp-pwn)-Linux"');
+    expect(cmd).toContain('cd "Foo-(touch-tmp-pwn)-Linux"');
   });
 });

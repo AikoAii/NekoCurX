@@ -75,7 +75,8 @@ describe("preview-sheet pure layout and metadata builder", () => {
     ];
 
     const data = buildPreviewSheetData(items, baseOptions, "dark");
-    expect(data.fileName).toBe("Shima Rin-Test-preview.png");
+    expect(data.fileName).toBe("Shima-Rin-Test-preview.png");
+    expect(data.themeName).toBe("Shima Rin/Test");
     expect(data.surface).toBe("dark");
     expect(data.palette).toEqual(PREVIEW_SHEET_PALETTES.dark);
     expect(data.layout.cells).toHaveLength(CORE_SLOT_ROLES.length);

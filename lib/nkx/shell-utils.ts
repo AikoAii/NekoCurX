@@ -5,8 +5,10 @@ export function stripIniLineBreaks(value: string): string {
 export function safeFolderName(name: string): string {
   const sanitized = stripIniLineBreaks(name)
     .replace(/[<>:"/\\|?*\x00-\x1f$`]/g, "-")
-    .replace(/^\.+$/, "")
-    .trim();
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/^\.+$/, "");
   if (!sanitized || sanitized === "." || sanitized === "..") {
     return "ConvertedTheme";
   }

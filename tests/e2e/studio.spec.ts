@@ -1535,6 +1535,57 @@ test("PR v1.2-C: Desktop Simulator toggles wallpaper, updates HUD across roles, 
   await sim.locator('[data-sim-role="left_ptr_watch"]').hover();
   await expect(hud).toContainText("left_ptr_watch");
 
+  // Every [data-sim-role] zone (including buttons, aria-disabled, input, paragraph, and child icons/spans)
+  // must resolve a real PNG cursor data URL via getComputedStyle — never overwritten by inline style props.
+  const cursorAudit = await sim.evaluate(() => {
+    const zones = Array.from(document.querySelectorAll<HTMLElement>("[data-sim-role]"));
+    const results = zones.map((el) => {
+      const role = el.getAttribute("data-sim-role") ?? "";
+      const tag = el.tagName;
+      const computed = window.getComputedStyle(el).cursor;
+      const child = el.querySelector<HTMLElement | SVGElement>("svg, span, p");
+      const childComputed = child ? window.getComputedStyle(child).cursor : null;
+      return {
+        role,
+        tag,
+        inlineHasUrl: el.style.cursor.includes("data:image/png"),
+        computedHasUrl: computed.includes("data:image/png"),
+        computed,
+        childHasUrl: childComputed ? childComputed.includes("data:image/png") : true,
+      };
+    });
+    return results;
+  });
+  expect(cursorAudit.length).toBe(20);
+  for (const row of cursorAudit) {
+    expect(row.inlineHasUrl, `${row.role} <${row.tag}> inline cursor`).toBe(true);
+    expect(row.computedHasUrl, `${row.role} <${row.tag}> computed cursor`).toBe(true);
+    expect(row.childHasUrl, `${row.role} <${row.tag}> child inherited cursor`).toBe(true);
+  }
+  const byRole = new Map(cursorAudit.map((r) => [r.role, r.computed]));
+  const distinctCursorUrls = new Set(byRole.values());
+  expect(distinctCursorUrls.size).toBeGreaterThanOrEqual(10);
+  expect(byRole.get("watch")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("fleur")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("xterm")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("up_arrow")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("question_arrow")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("crossed_circle")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("crosshair")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("pencil")).not.toBe(byRole.get("left_ptr"));
+  expect(byRole.get("left_ptr_watch")).not.toBe(byRole.get("left_ptr"));
+  expect(
+    await sim.locator('input[data-sim-role="xterm"]').evaluate((el) => getComputedStyle(el).cursor)
+  ).toContain("data:image/png");
+
+  const ptrBeforeEffects = await sim
+    .locator('[data-sim-role="left_ptr"]')
+    .evaluate((el) => getComputedStyle(el).cursor);
+  const fdBeforeMirror = await sim
+    .locator('[data-sim-role="fd_double_arrow"]')
+    .first()
+    .evaluate((el) => getComputedStyle(el).cursor);
+
   // Hover animated Busy (watch) -> animates frame index > 0
   const watchZone = sim.locator('[data-sim-role="watch"]');
   await watchZone.hover();
@@ -1564,9 +1615,29 @@ test("PR v1.2-C: Desktop Simulator toggles wallpaper, updates HUD across roles, 
   );
   expect(overflow).toBeLessThanOrEqual(0);
 
-  // Return to Playground
+  // Return to Playground, toggle Invert RGB + Left-handed, reopen Desktop Simulator and confirm live cache invalidation
   await page.getByTestId("close-desktop-sim-btn").click();
   await expect(page.getByTestId("css-cursor-playground")).toBeVisible();
+
+  await page.getByText("Normal.ani").first().click();
+  await page.getByTestId("effect-invert-toggle").click();
+  await page.locator("#tab-export").click();
+  await page.getByRole("switch", { name: /Left-handed/i }).click();
+  await page.locator("#tab-inspect").click();
+  await page.getByTestId("open-desktop-sim-btn").click();
+  await expect(sim).toBeVisible();
+
+  const ptrAfterEffects = await sim
+    .locator('[data-sim-role="left_ptr"]')
+    .evaluate((el) => getComputedStyle(el).cursor);
+  const fdAfterMirror = await sim
+    .locator('[data-sim-role="fd_double_arrow"]')
+    .first()
+    .evaluate((el) => getComputedStyle(el).cursor);
+  expect(ptrAfterEffects).toContain("data:image/png");
+  expect(ptrAfterEffects).not.toBe(ptrBeforeEffects);
+  expect(fdAfterMirror).toContain("data:image/png");
+  expect(fdAfterMirror).not.toBe(fdBeforeMirror);
 });
 
 test("PR v1.2-C: Carry-over UI polish — top toast dismisses via X and 375x812 duplicate row keeps select readable with 0px overflow", async ({
@@ -1625,6 +1696,11 @@ test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accor
 
   await page.locator("#tab-export").click();
 
+  // Folder / CLI ID hint appears for spaced display name "Shima Rin"
+  await expect(page.getByTestId("theme-folder-id-hint")).toContainText(
+    "Folder / CLI ID: Shima-Rin"
+  );
+
   // Accordion starts collapsed
   const toggle = page.getByTestId("export-tools-accordion-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -1642,7 +1718,7 @@ test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accor
   const sheetPromise = page.waitForEvent("download");
   await page.getByTestId("preview-sheet-download-btn").click();
   const sheetDl = await sheetPromise;
-  expect(sheetDl.suggestedFilename()).toBe("Shima Rin-preview.png");
+  expect(sheetDl.suggestedFilename()).toBe("Shima-Rin-preview.png");
   const sheetBytes = fs.readFileSync((await sheetDl.path())!);
   expect(Array.from(sheetBytes.subarray(0, 8))).toEqual([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -1652,7 +1728,7 @@ test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accor
   const webPromise = page.waitForEvent("download");
   await page.getByTestId("web-pack-download-btn").click();
   const webDl = await webPromise;
-  expect(webDl.suggestedFilename()).toBe("Shima Rin-Web.zip");
+  expect(webDl.suggestedFilename()).toBe("Shima-Rin-Web.zip");
   const zipBytes = fs.readFileSync((await webDl.path())!);
   const zip = await JSZip.loadAsync(zipBytes);
   const entryNames = Object.keys(zip.files);
@@ -1660,6 +1736,7 @@ test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accor
   expect(entryNames).toContain("cursors-animate.js");
   expect(entryNames).toContain("demo.html");
   expect(entryNames).toContain("README.txt");
+  expect(await zip.file("demo.html")!.async("string")).toContain("<h1>Shima Rin</h1>");
   expect(entryNames).toContain("cursors/left_ptr.png");
   expect(entryNames).toContain("cursors/watch-0.png");
 

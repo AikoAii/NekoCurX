@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/Next.js_15-TypeScript-111318?style=flat-square&labelColor=111318" alt="Next.js 15 & TypeScript" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-v4-2B59FF?style=flat-square&labelColor=111318" alt="Tailwind CSS v4" />
     <img src="https://img.shields.io/badge/Privacy-Client--Side_·_Zero_Uploads-E11D48?style=flat-square&labelColor=111318" alt="Client-Side Zero Uploads" />
-    <img src="https://img.shields.io/badge/Tests-96_Unit%2FInt_·_14_E2E-FFD23F?style=flat-square&labelColor=111318" alt="96 Unit & Integration, 14 E2E Tests" />
+    <img src="https://img.shields.io/badge/Tests-144_Unit%2FInt_·_24_E2E-FFD23F?style=flat-square&labelColor=111318" alt="144 Unit & Integration, 24 E2E Tests" />
   </p>
 
   <p>
@@ -38,16 +38,20 @@
 | :---: | :---: | :---: |
 | ![NekoCurX landing page in light mode](docs/screenshots/hero-light.png) | ![NekoCurX landing page in dark mode](docs/screenshots/hero-dark.png) | ![NekoCurX Export tab showing Pre-flight Check summary, target sizes, and scaling filters](docs/screenshots/workspace-export.png) |
 
+| Slot Board (15 Core Roles) | Desktop Simulator (All 15 Roles Live) |
+| :---: | :---: |
+| ![NekoCurX Slot Board view displaying 15 canonical XCursor role cards with status badges](docs/screenshots/slot-board.png) | ![NekoCurX Desktop Simulator testing 15 live XCursor roles over interactive widgets](docs/screenshots/desktop-sim.png) |
+
 ---
 
 ## Features
 
 - **Direct Import with Pre-Read Guardrails** — Load loose cursor files, recursive folders, or `.zip` archives with built-in size/count checks (`512` files, `16 MB` per file, `50 MB` per `.zip`, `128 MB` total), automatic OS junk filtering (`__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`), clear warnings for `.rar`/`.7z`, and an in-flight **Cancel Import** control.
 - **Full Binary Decoding & Local Forensics** — Parses Windows `.ani` (`RIFF/ACON`) animations (`seq` ordering, per-step `rate` jiffies rounded to ms with `16 ms` floor), `.cur`/`.ico` containers (`32/24/8/4/1-bit` BMP + embedded PNG frames), and `install.inf` (`UTF-8`, `UTF-16LE/BE`, `Windows-1252` with `%key%` substitution). Unreadable files generate a local path-sanitized **Copy report** diagnostic summary (first ≤16 magic header bytes + error codes) with zero uploads.
-- **3-Layer Role Detection, Primary Selection & Search** — Combines `install.inf` mappings, exact filename matches (`Auto`), and normalized multilingual token suggestions across **EN / ID / JP / CN** (`Suggested` badges) covering **15** standard roles and **79** compatibility symlinks (`assets/compat_aliases.json`), alongside always-on role/filename search and **Set as primary** duplicate selection.
-- **HiDPI Scaling, Scale2x & Left-Handed Mirror** — Generate selectable `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** square canvas fitting, **`Scale2x` (EPX 2×)** upscaling with split **Upscale** / **Downscale** filter controls (**Nearest**, **Bilinear**, **Bicubic**), and one-click **Left-handed (mirror)** flipping (`fd_double_arrow ↔ bd_double_arrow`).
-- **Live Animated Inspector, CSS Playground & Undo/Redo** — Animates only the active cursor while keeping list thumbnails static; supports click-to-set hotspot editing, lightweight Undo/Redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`), and live frame-timed CSS `cursor: url(...)` hover playback honoring `prefers-reduced-motion`.
-- **Pre-flight Check, Project Settings v2 & Built-in Demo** — Detects transparent/empty frames, animated `0 ms` / `> 2000 ms` delays, Linux system theme name collisions, duplicate roles, and large uncompressed XCursor payloads (`20 MB` / `30 MB` non-blocking warnings); saves/loads validated Project Settings JSON (`version: 2`, with automatic `v1 → v2` migration); and includes the non-destructive **Shima Rin** demo pack.
+- **3-Layer Role Detection, Slot Board & Batch Actions** — Combines `install.inf` mappings, exact filename matches (`Auto`), and normalized multilingual token suggestions across **EN / ID / JP / CN** (`Suggested` badges) covering **15** standard roles and **79** compatibility symlinks (`assets/compat_aliases.json`), with always-on search, **Set as primary** duplicate selection, a visual **Slot Board** view for all 15 roles, atomic multi-select **Batch Actions** (hotspot nudge, scaling override, pixel effects), and opt-in **Auto-Fill Missing Roles** (`Fallback` badge).
+- **HiDPI Scaling, Scale2x, Dark-Mode Survival & Left-Handed Mirror** — Generate selectable `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** fitting, **`Scale2x` (EPX 2×)** with split **Upscale** / **Downscale** filters (**Nearest**, **Bilinear**, **Bicubic**), per-cursor scaling overrides, **Auto Outline** (`1–2 px`, light/dark/custom clipped inside canvas) + **Invert RGB**, and one-click **Left-handed (mirror)** flipping (`fd_double_arrow ↔ bd_double_arrow`).
+- **Micro-Editor, Desktop Simulator & Undo/Redo** — Animates only the active cursor while keeping list thumbnails static; includes speed presets (`0.5×–2×`), `normal`/`reverse`/`ping-pong` loops, per-frame delay overrides (`≥ 16 ms`) & raw frame exclusion, **Onion-Skin**, union-bbox **Auto-Trim**, click-to-set hotspot editing, lightweight Undo/Redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`), a frame-timed CSS Playground, and a full **Desktop Simulator** testing all 15 roles live (honoring `prefers-reduced-motion`).
+- **Pre-flight Check, Sharing Tools, Settings v3 & Recovery** — Detects transparent/empty frames, animated `0 ms` / `> 2000 ms` delays, Linux system theme name collisions, duplicate roles, and large uncompressed XCursor payloads (`20 MB` / `30 MB` non-blocking warnings); includes a collapsible **Tools & Share** accordion for **Preview Sheet PNG** (`Light`/`Dark`/`Checker`) and **Web Cursor Pack** (`.zip` with `cursors.css`, `cursors-animate.js`, `demo.html`); saves/loads validated Project Settings JSON (`version: 3`, automatic `v1 → v2 → v3` migration); offers opt-in local **IndexedDB Session Recovery** (default `OFF`, 50 MB cap); and ships the non-destructive **Shima Rin** demo pack.
 
 ---
 
@@ -167,7 +171,9 @@ home.pointerCursor = {
 
 ## Privacy & Security
 
-All decoding, scaling, hotspot editing, XCursor 1.0 encoding, diagnostic report generation, and ZIP packaging execute locally in your browser using TypeScript and Web Workers. No cursor files, folder names, or theme metadata are ever transmitted to a server.
+All decoding, scaling, pixel effects, hotspot editing, XCursor 1.0 encoding, Preview Sheet/Web Pack generation, diagnostic reports, and ZIP packaging execute locally in your browser using TypeScript and Web Workers. No cursor files, folder names, or theme metadata are ever transmitted to a server.
+
+Optional **Session Recovery** (under Export → **Tools & Share**) is **OFF by default**. When turned on manually, your active non-demo workspace is saved only inside your browser's local **IndexedDB** (up to 50 MB, Undo stack reset on reload) and is wiped immediately when toggled off.
 
 Verify locally in 3 steps:
 
@@ -179,7 +185,7 @@ Verify locally in 3 steps:
 
 ## Development, Testing & Benchmarks
 
-Requires **Node.js 22+** (`20` Vitest unit/integration test files / `96` tests and `14` Playwright E2E tests).
+Requires **Node.js 22+** (`30` Vitest unit/integration test files / `144` tests and `24` Playwright E2E tests).
 
 ```bash
 npm ci
@@ -191,9 +197,9 @@ npm run dev
 | `npm run dev` | Start Next.js development server on `0.0.0.0:3000` |
 | `npm run typecheck` | Run TypeScript strict type checking (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint (`next lint`) |
-| `npm test` | Run Vitest suite (`20` files / `96` unit & integration tests) |
+| `npm test` | Run Vitest suite (`30` files / `144` unit & integration tests) |
 | `npm run build` | Build static export into `out/` (`output: "export"`) |
-| `npm run test:e2e` | Run `14` Playwright end-to-end tests against `out/` |
+| `npm run test:e2e` | Run `24` Playwright end-to-end tests against `out/` |
 | `bash ./scripts/verify-xcursor-native.sh "MyTheme-Linux.zip"` | Validate an exported archive on Linux (clone-only helper, not bundled in user ZIPs) |
 | `node scripts/bench-pipeline.mjs` | Benchmark decoding and packaging across 10 / 50 / 100 cursor batches |
 
@@ -203,9 +209,9 @@ npm run dev
 .
 ├── app/                # Next.js App Router pages, layout, metadata, icons, global styles
 ├── assets/             # X11/Wayland role & compatibility symlink definitions
-├── components/         # Studio workspace, inspector, export panel, and landing sections
-├── docs/screenshots/   # Current Light/Dark hero and v1.1 workspace previews
-├── hooks/              # Client-side theme state, import pipeline, and snapshot management
+├── components/         # Studio workspace, Slot Board, Desktop Simulator, inspector, export & landing
+├── docs/screenshots/   # Current Light/Dark hero, workspace, Slot Board, and Desktop Simulator previews
+├── hooks/              # Client-side theme state, animated cursor previews, and snapshot management
 ├── lib/                # Pure TypeScript RIFF/ANI/CUR/ICO/XCursor/ZIP engine & guides
 ├── public/             # Brand logo, OpenGraph card, llms.txt, and built-in demo archive
 ├── scripts/            # Static preview server, Linux verification helper, and pipeline benchmark

@@ -30,25 +30,25 @@ const FEATURES = [
   {
     tag: "MAPPING",
     title: "Auto-Map Linux Roles",
-    description: `Match install.inf, filenames, and keywords with ${COMPAT_SYMLINK_COUNT} compatibility symlinks.`,
+    description: `Match install.inf, filenames, and keywords in the 15-role Slot Board with ${COMPAT_SYMLINK_COUNT} symlinks.`,
     icon: GitBranch,
     iconBg:
       "bg-[#dcfce7] text-[#166534] dark:bg-[#143525] dark:text-[#86efac]",
   },
   {
     tag: "SCALING",
-    title: "Sharp HiDPI Sizes",
+    title: "Sharp HiDPI & Effects",
     description:
-      "Generate 24–96px sizes with Scale2x/EPX, Pad/Stretch fit, and Nearest, Bilinear, or Bicubic.",
+      "Generate 24–96px sizes with Scale2x/EPX, Pad/Stretch fit, Auto Outline, and Invert RGB.",
     icon: Layers,
     iconBg:
       "bg-[#ffedd5] text-[#9a3412] dark:bg-[#3b2412] dark:text-[#fdba74]",
   },
   {
     tag: "INSPECT",
-    title: "Fix Click Hotspots",
+    title: "Edit & Simulate Live",
     description:
-      "Step through frames, move hotspot pixels visually, and test animated CSS cursor output.",
+      "Tune speed, loops, Auto-Trim, onion-skin, hotspots, and test all 15 roles in Desktop Simulator.",
     icon: Crosshair,
     iconBg:
       "bg-[#e0f2fe] text-[#075985] dark:bg-[#123347] dark:text-[#7dd3fc]",
@@ -57,7 +57,7 @@ const FEATURES = [
     tag: "EXPORT",
     title: "Ready-to-Install ZIP",
     description:
-      "Export XCursor 1.0 themes with index.theme, extras/, and safe install/uninstall Bash scripts.",
+      "Export XCursor 1.0 ZIPs with install/uninstall scripts, Preview Sheet PNG, and Web Cursor Pack.",
     icon: Package,
     iconBg:
       "bg-[#e2e8f0] text-[#2e3745] dark:bg-[#2a313e] dark:text-[#cbd5e1]",

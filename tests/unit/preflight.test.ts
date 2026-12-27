@@ -215,8 +215,14 @@ describe("runPreflightCheck", () => {
     expect(slowDelay?.files).toEqual(["spin.ani"]);
   });
 
-  it("warns on system theme name collisions including Bibata-*", () => {
-    for (const badName of ["default", "Adwaita", "Breeze_Snow", "Bibata-Modern-Ice"]) {
+  it("warns on system theme name collisions including Bibata-* and space-normalized names", () => {
+    for (const badName of [
+      "default",
+      "Adwaita",
+      "Breeze_Snow",
+      "DMZ White",
+      "Bibata-Modern-Ice",
+    ]) {
       const report = runPreflightCheck([makeItem({})], {
         ...baseOptions,
         themeName: badName,

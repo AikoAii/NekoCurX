@@ -298,6 +298,17 @@ export default function ExportPanel({
             className="w-full rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
             style={{ borderColor: "var(--border-color)" }}
           />
+          {options.themeName.trim() !== safeFolderName(options.themeName) && (
+            <p
+              data-testid="theme-folder-id-hint"
+              className="mt-1 truncate text-[11.5px] font-medium text-[var(--ink-secondary)]"
+            >
+              Folder / CLI ID:{" "}
+              <code className="font-mono font-semibold text-[var(--ink-primary)]">
+                {safeFolderName(options.themeName)}
+              </code>
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

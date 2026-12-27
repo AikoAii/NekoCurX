@@ -2,7 +2,7 @@
 
 > Convert Windows cursor packs (`.ani`, `.cur`, `.ico`, `.zip`) into Linux **XCursor 1.0** themes for X11, Wayland, Hyprland, Flatpak, and NixOS / Immutable systems.
 
-- **Version:** 1.1.0
+- **Version:** 1.2.0
 - **Live App:** https://nekocurx.vercel.app
 - **Source Code:** https://github.com/AikoAii/NekoCurX
 - **License:** MIT
@@ -15,11 +15,11 @@ NekoCurX is a browser-based converter and inspector migrated from the original C
 ## Key Features
 
 - **Binary Parsing:** Decodes Windows `.ani` (RIFF/ACON) animation sequences, jiffy frame delays, `.cur`/`.ico` containers, 32/24/8/4/1-bit BMP frames (including top-down/bottom-up and legacy AND-mask fallback), and embedded PNG frames.
-- **3-Layer Role Detection & Primary Resolution:** Combines `install.inf` (`[Strings]` / `[Strings.*]`, UTF-8, UTF-16LE/BE, Windows-1252 with `%key%` substitution), exact stem matches, and normalized multilingual keyword suggestions (EN/ID/JP/CN) labeled with `Suggested` badges, always-on list search, and explicit **Set as primary** duplicate selection across 15 canonical roles and 79 symlinks (`compat_aliases.json`).
-- **High-DPI Normalization & Transforms:** Generates `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** square fitting, **`Scale2x` (EPX 2×)** upscaling paired with split **Upscale** / **Downscale** filters (**Nearest**, **Bilinear**, **Bicubic**), and a **Left-handed (mirror)** toggle (`fd_double_arrow ↔ bd_double_arrow`).
-- **Animated Inspector, Live CSS Playground & Undo/Redo:** Live animated inspector with backdrop toggles, pixel grid, crosshair reticle, click-to-set hotspot editing, live frame-timed CSS cursor testing (`<= 128px` PNG `data:` URLs honoring `prefers-reduced-motion`), and lightweight Undo/Redo (`Ctrl/Cmd+Z`).
-- **Pre-flight Validation & Local Diagnostics:** Checks empty/100%-transparent frames, `0 ms` animation floors (`16 ms`) and `> 2000 ms` delays, Linux system theme name collisions, duplicate roles, missing core roles, and estimated uncompressed XCursor payload size (`20 MB` / `30 MB` non-blocking warnings), plus a local path-sanitized **Copy report** forensic diagnostic generator for failed files.
-- **Project Settings JSON:** Saves and restores validated theme metadata, role/primary overrides, and per-size hotspots using `version: 2` JSON with automatic `version: 1 → 2` migration.
+- **3-Layer Role Detection, Slot Board & Batch Actions:** Combines `install.inf` (`[Strings]` / `[Strings.*]`, UTF-8, UTF-16LE/BE, Windows-1252 with `%key%` substitution), exact stem matches, and normalized multilingual keyword suggestions (EN/ID/JP/CN) labeled with `Suggested` badges, always-on search, explicit **Set as primary** duplicate selection, a visual 15-role **Slot Board**, atomic multi-select **Batch Actions**, and opt-in **Auto-Fill Missing Roles** (`Fallback` badge) across 15 canonical roles and 79 symlinks (`compat_aliases.json`).
+- **High-DPI Normalization, Dark-Mode Survival & Transforms:** Generates `24`, `32`, `48`, `64`, and optional `96px` sizes with opt-in upscaling, **`Pad` / `Stretch`** square fitting, **`Scale2x` (EPX 2×)** paired with split **Upscale** / **Downscale** filters (**Nearest**, **Bilinear**, **Bicubic**), per-cursor scaling overrides, **Auto Outline** (`1–2 px`, light/dark/custom clipped inside canvas), **Invert RGB**, and **Left-handed (mirror)** flipping (`fd_double_arrow ↔ bd_double_arrow`).
+- **Micro-Editor, Desktop Simulator & Undo/Redo:** Live animated inspector with speed presets (`0.5×–2×`), `normal`/`reverse`/`ping-pong` loops, per-frame delay overrides (`≥ 16 ms`) & raw frame exclusion, **Onion-Skin**, union-bbox **Auto-Trim**, backdrop toggles, pixel grid, click-to-set hotspot editing, frame-timed CSS cursor testing, a full 15-role **Desktop Simulator** (honoring `prefers-reduced-motion`), and lightweight Undo/Redo (`Ctrl/Cmd+Z`).
+- **Pre-flight Validation & Sharing Tools:** Checks empty/100%-transparent frames, `0 ms` animation floors (`16 ms`) and `> 2000 ms` delays, Linux system theme name collisions, duplicate roles, missing core roles, and estimated uncompressed XCursor payload size (`20 MB` / `30 MB` non-blocking warnings); includes a local path-sanitized **Copy report** diagnostic generator plus Export → **Tools & Share** utilities for **Preview Sheet PNG** and **Web Cursor Pack** (`.zip` with `cursors.css`, `cursors-animate.js`, and `demo.html`).
+- **Project Settings JSON v3 & Session Recovery:** Saves and restores validated theme metadata, role/primary overrides, per-size hotspots, animation edits, scaling overrides, and pixel effects using `version: 3` JSON with automatic `v1 → v2 → v3` migration. Optional local **IndexedDB Session Recovery** defaults to `OFF` (50 MB cap, Undo reset on reload).
 - **Web Worker Pipeline & Built-in Demo:** Offloads batch decoding and `.zip` / XCursor encoding off the main thread with progress feedback, cancel control, main-thread fallback, and the bundled **Shima Rin** pixel-art demo (`demo-theme.zip`).
 
 ## Input & Output Formats
@@ -35,7 +35,7 @@ NekoCurX is a browser-based converter and inspector migrated from the original C
 
 ## Privacy
 
-NekoCurX processes every file locally inside the user's browser using client-side TypeScript and Web Workers. No cursor files, folders, error diagnostic reports, or theme metadata are ever uploaded to any server.
+NekoCurX processes every file locally inside the user's browser using client-side TypeScript and Web Workers. No cursor files, folders, error diagnostic reports, or theme metadata are ever uploaded to any server. Optional **Session Recovery** is **OFF by default**; when turned on manually, workspace state is saved solely in the browser's local IndexedDB (up to 50 MB) and cleared immediately when turned off.
 
 ## Compatibility
 

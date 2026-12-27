@@ -9,7 +9,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "privacy-uploads",
     question: "Are my files uploaded anywhere?",
     answer:
-      "No. Conversion runs directly in your browser and files are not uploaded to a server.",
+      "No. Conversion runs directly in your browser and files are not uploaded to a server. Optional Session Recovery (under Export → Tools & Share) is OFF by default; when enabled, your non-demo workspace is stored only in your browser's local IndexedDB (up to 50 MB) and deleted immediately when toggled off.",
   },
   {
     id: "zip-rar-7z",
@@ -36,7 +36,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     question:
       "Which scaling filter should I use: Scale2x, Nearest, Bilinear, or Bicubic?",
     answer:
-      "For pixel-art or retro cursors, pair Scale2x (EPX 2x) or Nearest upscaling with Nearest downscaling to keep crisp pixel edges. Use Bilinear for smooth anti-aliased icons, or Bicubic for illustrated cursors when you want sharper edge definition. Turning on Left-handed (mirror) also flips images horizontally and swaps diagonal resize roles.",
+      "For pixel-art or retro cursors, pair Scale2x (EPX 2x) or Nearest upscaling with Nearest downscaling to keep crisp pixel edges. Use Bilinear for smooth anti-aliased icons, or Bicubic for illustrated cursors when you want sharper edge definition. You can also override scaling per cursor, add a 1–2 px Auto Outline or Invert RGB for dark-mode visibility, and toggle Left-handed (mirror) to flip images and swap diagonal resize roles.",
   },
   {
     id: "hyprland-ignore-adwaita",
@@ -49,7 +49,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "hotspot-offset",
     question: "My clicks feel slightly off after converting. How do I fix the hotspot?",
     answer:
-      "Open the cursor in the Inspect tab, toggle Edit on the preview stage, and click the exact tip or center pixel (or type X/Y coordinates). Re-export the theme archive after adjusting.",
+      "Open the cursor in the Inspect tab, toggle Edit on the preview stage, and click the exact tip or center pixel (or type X/Y coordinates). You can also use onion-skin, batch hotspot nudging, the 15-role Slot Board, and the live Desktop Simulator to verify alignment before re-exporting.",
   },
   {
     id: "extras-install-variants",
@@ -61,7 +61,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "ani-animation-preserved",
     question: "Are .ani animations and frame timings preserved?",
     answer:
-      "Yes. NekoCurX decodes RIFF/ACON animation chunks, honors optional seq frame ordering and per-step rate delays (falling back to the header jifRate or 10 jiffies if unset), converts Windows jiffies (1/60s) to rounded milliseconds with a minimum delay of 16 ms per frame, and writes each delay directly into the XCursor 1.0 binary.",
+      "Yes. NekoCurX decodes RIFF/ACON animation chunks, honors optional seq frame ordering and per-step rate delays (falling back to the header jifRate or 10 jiffies if unset), converts Windows jiffies (1/60s) to rounded milliseconds with a minimum delay of 16 ms per frame, and writes each delay directly into the XCursor 1.0 binary. You can also adjust speed (0.5x–2x), switch loop modes (normal, reverse, ping-pong), override per-frame delays (>= 16 ms), exclude raw frames, and apply union-box Auto-Trim.",
   },
   {
     id: "duplicate-roles",

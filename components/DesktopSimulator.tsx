@@ -251,7 +251,10 @@ export default function DesktopSimulator({
     return basePreviewByRole[logicalRole]?.preview?.cssValue ?? binding.cssFallback;
   };
 
-  const getZoneProps = (logicalRole: string) => {
+  const getZoneProps = (
+    logicalRole: string,
+    extraStyle?: React.CSSProperties
+  ) => {
     const cssValue = getCursorCss(logicalRole);
     const isAnim = logicalRole === hoveredRole && shouldAnimateHovered;
     return {
@@ -259,7 +262,7 @@ export default function DesktopSimulator({
       "data-sim-cursor": cssValue,
       "data-sim-anim-frame": logicalRole === hoveredRole ? String(animFrameIdx) : "0",
       "data-sim-animating": isAnim ? "true" : "false",
-      style: { cursor: cssValue } as React.CSSProperties,
+      style: { ...extraStyle, cursor: cssValue } as React.CSSProperties,
       onFocus: () => setHoveredRole(logicalRole),
     };
   };
@@ -456,21 +459,16 @@ export default function DesktopSimulator({
       {/* Interactive Desktop Canvas */}
       <div
         data-sim-wallpaper={wallpaper}
-        data-sim-role="left_ptr"
-        data-sim-cursor={getCursorCss("left_ptr")}
-        data-sim-anim-frame={hoveredRole === "left_ptr" ? String(animFrameIdx) : "0"}
-        data-sim-animating={hoveredRole === "left_ptr" && shouldAnimateHovered ? "true" : "false"}
-        onPointerOver={handleStagePointerOver}
-        onPointerLeave={() => setHoveredRole("left_ptr")}
-        className="relative grid min-h-[420px] grid-cols-1 gap-4 overflow-hidden p-4 lg:grid-cols-12"
-        style={{
-          cursor: getCursorCss("left_ptr"),
+        {...getZoneProps("left_ptr", {
           backgroundColor: isDark ? "#161b24" : "#eef2f7",
           backgroundImage: isDark
             ? "radial-gradient(#2b3444 1.25px, transparent 1.25px)"
             : "radial-gradient(#cbd5e1 1.25px, transparent 1.25px)",
           backgroundSize: "18px 18px",
-        }}
+        })}
+        onPointerOver={handleStagePointerOver}
+        onPointerLeave={() => setHoveredRole("left_ptr")}
+        className="relative grid min-h-[420px] grid-cols-1 gap-4 overflow-hidden p-4 lg:grid-cols-12"
       >
         {/* Left Column: Action Widgets & Status Controls */}
         <div className="z-10 flex flex-col gap-3 lg:col-span-5">
@@ -500,27 +498,25 @@ export default function DesktopSimulator({
               </button>
               <button
                 type="button"
-                {...getZoneProps("up_arrow")}
-                className="inline-flex h-8 items-center gap-1 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
-                style={{
+                {...getZoneProps("up_arrow", {
                   borderColor: isDark ? "#475569" : "#111318",
                   backgroundColor: isDark ? "#273040" : "#f1f5f9",
                   color: isDark ? "#f3f5f8" : "#111318",
-                }}
+                })}
+                className="inline-flex h-8 items-center gap-1 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
               >
                 <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                 Alt Select
               </button>
               <button
                 type="button"
-                {...getZoneProps("question_arrow")}
-                aria-label="Help cursor preview"
-                className="inline-flex h-8 items-center gap-1 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
-                style={{
+                {...getZoneProps("question_arrow", {
                   borderColor: isDark ? "#475569" : "#111318",
                   backgroundColor: isDark ? "#273040" : "#f1f5f9",
                   color: isDark ? "#f3f5f8" : "#111318",
-                }}
+                })}
+                aria-label="Help cursor preview"
+                className="inline-flex h-8 items-center gap-1 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
               >
                 <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 Help
@@ -531,39 +527,36 @@ export default function DesktopSimulator({
               <button
                 type="button"
                 aria-disabled="true"
-                {...getZoneProps("crossed_circle")}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border-[1.5px] border-dashed px-2.5 text-xs font-semibold"
-                style={{
+                {...getZoneProps("crossed_circle", {
                   borderColor: isDark ? "#fda4af" : "#9f1239",
                   backgroundColor: isDark ? "#3f1d24" : "#ffe4e6",
                   color: isDark ? "#fda4af" : "#9f1239",
-                }}
+                })}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border-[1.5px] border-dashed px-2.5 text-xs font-semibold"
               >
                 <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                 Forbidden Drop
               </button>
               <div
-                {...getZoneProps("watch")}
-                tabIndex={0}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
-                style={{
+                {...getZoneProps("watch", {
                   borderColor: isDark ? "#475569" : "#111318",
                   backgroundColor: isDark ? "#273040" : "#e2e8f0",
                   color: isDark ? "#f3f5f8" : "#111318",
-                }}
+                })}
+                tabIndex={0}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
               >
                 <Loader2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Busy (watch)
               </div>
               <div
-                {...getZoneProps("left_ptr_watch")}
-                tabIndex={0}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
-                style={{
+                {...getZoneProps("left_ptr_watch", {
                   borderColor: isDark ? "#475569" : "#111318",
                   backgroundColor: isDark ? "#273040" : "#e2e8f0",
                   color: isDark ? "#f3f5f8" : "#111318",
-                }}
+                })}
+                tabIndex={0}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border-[1.5px] px-2.5 text-xs font-semibold"
               >
                 Working
               </div>
@@ -574,7 +567,12 @@ export default function DesktopSimulator({
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              {...getZoneProps("crosshair")}
+              {...getZoneProps("crosshair", {
+                borderColor: isDark ? "#475569" : "#111318",
+                backgroundColor: isDark ? "#1f2633" : "#ffffff",
+                color: isDark ? "#f3f5f8" : "#111318",
+                boxShadow: isDark ? "3px 3px 0 #090c12" : "3px 3px 0 #111318",
+              })}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const dx = Math.round(e.clientX - (rect.left + rect.width / 2));
@@ -582,12 +580,6 @@ export default function DesktopSimulator({
                 setHitPoint({ dx, dy });
               }}
               className="relative flex h-28 flex-col items-center justify-center gap-1 rounded-[10px] border-2 p-2 text-center"
-              style={{
-                borderColor: isDark ? "#475569" : "#111318",
-                backgroundColor: isDark ? "#1f2633" : "#ffffff",
-                color: isDark ? "#f3f5f8" : "#111318",
-                boxShadow: isDark ? "3px 3px 0 #090c12" : "3px 3px 0 #111318",
-              }}
             >
               <span
                 aria-hidden="true"
@@ -608,10 +600,7 @@ export default function DesktopSimulator({
 
             <button
               type="button"
-              {...getZoneProps("pencil")}
-              onClick={() => setSketchActive((v) => !v)}
-              className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-[10px] border-2 border-dashed p-2 text-center"
-              style={{
+              {...getZoneProps("pencil", {
                 borderColor: isDark ? "#475569" : "#111318",
                 backgroundColor: sketchActive
                   ? isDark
@@ -622,7 +611,9 @@ export default function DesktopSimulator({
                   : "#ffffff",
                 color: isDark ? "#f3f5f8" : "#111318",
                 boxShadow: isDark ? "3px 3px 0 #090c12" : "3px 3px 0 #111318",
-              }}
+              })}
+              onClick={() => setSketchActive((v) => !v)}
+              className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-[10px] border-2 border-dashed p-2 text-center"
             >
               <Pencil className="h-5 w-5" aria-hidden="true" />
               <span className="text-[11px] font-bold">Sketch Pad</span>
@@ -699,18 +690,17 @@ export default function DesktopSimulator({
             {/* Draggable Window Titlebar (fleur) */}
             <div
               data-testid="sim-window-titlebar"
-              {...getZoneProps("fleur")}
+              {...getZoneProps("fleur", {
+                borderColor: isDark ? "#475569" : "#111318",
+                backgroundColor: isDark ? "#273040" : "#e2e8f0",
+                color: isDark ? "#f3f5f8" : "#111318",
+                touchAction: "none",
+              })}
               onPointerDown={handleTitlePointerDown}
               onPointerMove={handleTitlePointerMove}
               onPointerUp={handleTitlePointerUp}
               onPointerCancel={handleTitlePointerUp}
               className="flex select-none items-center justify-between gap-2 rounded-t-[8px] border-b-2 px-3 py-2"
-              style={{
-                borderColor: isDark ? "#475569" : "#111318",
-                backgroundColor: isDark ? "#273040" : "#e2e8f0",
-                color: isDark ? "#f3f5f8" : "#111318",
-                touchAction: "none",
-              }}
             >
               <div className="flex items-center gap-1.5 text-xs font-bold">
                 <Move className="h-3.5 w-3.5" aria-hidden="true" />
@@ -726,13 +716,12 @@ export default function DesktopSimulator({
             {/* Window Interior: Text Select & Input (xterm) + Resize Guide */}
             <div className="space-y-3 p-3.5">
               <div
-                {...getZoneProps("xterm")}
-                className="rounded-[7px] border p-2.5 text-xs leading-relaxed"
-                style={{
+                {...getZoneProps("xterm", {
                   borderColor: isDark ? "#475569" : "#cbd5e1",
                   backgroundColor: isDark ? "#161b24" : "#f8fafc",
                   color: isDark ? "#cbd5e1" : "#334155",
-                }}
+                })}
+                className="rounded-[7px] border p-2.5 text-xs leading-relaxed"
               >
                 <p className="font-semibold" style={{ color: isDark ? "#f3f5f8" : "#111318" }}>
                   Selectable paragraph
@@ -747,13 +736,12 @@ export default function DesktopSimulator({
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 aria-label="Test text cursor input"
-                {...getZoneProps("xterm")}
-                className="w-full rounded-[7px] border-[1.5px] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-[#2b59ff]"
-                style={{
+                {...getZoneProps("xterm", {
                   borderColor: isDark ? "#475569" : "#111318",
                   backgroundColor: isDark ? "#161b24" : "#ffffff",
                   color: isDark ? "#f3f5f8" : "#111318",
-                }}
+                })}
+                className="w-full rounded-[7px] border-[1.5px] px-2.5 py-1.5 text-xs font-medium outline-none focus:border-[#2b59ff]"
               />
 
               <div

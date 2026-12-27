@@ -133,7 +133,7 @@ describe("full theme conversion pipeline", () => {
 
     // Re-read generated ZIP archive
     const zip = await JSZip.loadAsync(await summary.zipBlob.arrayBuffer());
-    const root = "Neko Test-Linux";
+    const root = "Neko-Test-Linux";
 
     // No empty extras/ folder created when extraCount === 0
     expect(
@@ -195,7 +195,14 @@ describe("full theme conversion pipeline", () => {
   it("sanitizes unsafe folder names and deduplicates extras/", async () => {
     expect(safeFolderName("..")).toBe("ConvertedTheme");
     expect(safeFolderName(".")).toBe("ConvertedTheme");
-    expect(safeFolderName("My $(Theme)")).toBe("My -(Theme)");
+    expect(safeFolderName("   ---   ")).toBe("ConvertedTheme");
+    expect(safeFolderName("- .. -")).toBe("ConvertedTheme");
+    expect(safeFolderName("Shima Rin")).toBe("Shima-Rin");
+    expect(safeFolderName("  Shima   Rin  ")).toBe("Shima-Rin");
+    expect(safeFolderName("---Shima--Rin---")).toBe("Shima-Rin");
+    expect(safeFolderName("Breeze_Snow")).toBe("Breeze_Snow");
+    expect(safeFolderName("My $(Theme)")).toBe("My-(Theme)");
+    expect(safeFolderName("Bob's Cursor")).toBe("Bob's-Cursor");
 
     const cur = await readCursorBytes(
       buildBmp32Cur(createSolidRgba(16, 16, 1, 2, 3, 255), 16, 16)
@@ -234,7 +241,9 @@ describe("full theme conversion pipeline", () => {
       linuxFriendly: false,
     });
     expect(summary.extras).toEqual(["spark", "spark_2"]);
-    expect(summary.installScriptContent).toContain("THEME_NAME='It'\\''s -(Safe)'");
+    expect(summary.indexThemeContent).toContain("Name=It's $(Safe)");
+    expect(summary.installScriptContent).toContain("THEME_NAME='It'\\''s-(Safe)'");
+    expect(summary.uninstallScriptContent).toContain("THEME_NAME='It'\\''s-(Safe)'");
   });
 
   it.skipIf(!hasBash)(
@@ -272,7 +281,8 @@ describe("full theme conversion pipeline", () => {
         const xdgDataHome = path.join(tmpRoot, "xdg");
         const iconsDir = path.join(xdgDataHome, "icons");
         const backupRoot = path.join(iconsDir, ".nekocurx-backups");
-        const destDir = path.join(iconsDir, themeName);
+        const installId = safeFolderName(themeName);
+        const destDir = path.join(iconsDir, installId);
         fs.mkdirSync(srcDir, { recursive: true });
         fs.mkdirSync(xdgDataHome, { recursive: true });
 
@@ -367,7 +377,7 @@ describe("full theme conversion pipeline", () => {
 
         const backups = fs.readdirSync(backupRoot);
         expect(backups).toHaveLength(1);
-        expect(backups[0]).toMatch(/^It's A Theme-\d{8}-\d{6}$/);
+        expect(backups[0]).toMatch(/^It's-A-Theme-\d{8}-\d{6}$/);
         expect(
           fs.readFileSync(path.join(backupRoot, backups[0], "OLD_MARKER"), "utf8")
         ).toBe("keep-me");
@@ -389,7 +399,7 @@ describe("full theme conversion pipeline", () => {
         expect(fs.existsSync(destDir)).toBe(true);
 
         // 8. --restore-backup restores newest backup (handles collision suffix & newer timestamps)
-        const olderSyntheticBackup = path.join(backupRoot, `${themeName}-20200101-000000`);
+        const olderSyntheticBackup = path.join(backupRoot, `${installId}-20200101-000000`);
         fs.mkdirSync(olderSyntheticBackup, { recursive: true });
         fs.writeFileSync(path.join(olderSyntheticBackup, "OLD_MARKER"), "too-old");
 

@@ -183,7 +183,7 @@ export default function SiteFooter({
               className="rounded border-[1.5px] bg-[var(--accent-note)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#111318] tabular-nums"
               style={{ borderColor: "var(--border-color)" }}
             >
-              v1.1.0
+              v1.2.0
             </span>
           </div>
           <div>
