@@ -1094,6 +1094,60 @@ export function useCursorTheme() {
     [commitHistoryState]
   );
 
+  const handleAnimationEditChange = useCallback(
+    (
+      id: string,
+      nextEdits: LoadedCursorItem["animationEdits"],
+      coalesceKey?: string | null
+    ) => {
+      let changed = false;
+      const nextItems = itemsRef.current.map((item) => {
+        if (item.id !== id) return item;
+        changed = true;
+        return {
+          ...item,
+          animationEdits: nextEdits,
+        };
+      });
+      if (!changed) return;
+
+      itemsRef.current = nextItems;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(nextItems);
+      commitHistoryState(
+        nextItems,
+        primaryByRoleRef.current,
+        optionsRef.current,
+        coalesceKey ? `animEdit:${id}:${coalesceKey}` : null
+      );
+    },
+    [commitHistoryState]
+  );
+
+  const handleScalingOverrideChange = useCallback(
+    (id: string, override: NonNullable<LoadedCursorItem["scalingOverride"]>) => {
+      let changed = false;
+      const nextItems = itemsRef.current.map((item) => {
+        if (item.id !== id) return item;
+        if ((item.scalingOverride ?? "follow") === override) return item;
+        changed = true;
+        return {
+          ...item,
+          scalingOverride: override,
+        };
+      });
+      if (!changed) return;
+
+      itemsRef.current = nextItems;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(nextItems);
+      commitHistoryState(nextItems, primaryByRoleRef.current, optionsRef.current);
+    },
+    [commitHistoryState]
+  );
+
   const handleRemoveItem = useCallback(
     (id: string) => {
       const nextItems = itemsRef.current.filter((item) => item.id !== id);
@@ -1295,6 +1349,8 @@ export function useCursorTheme() {
     handleRestoreWorkspace,
     handleRoleChange,
     handleHotspotChange,
+    handleAnimationEditChange,
+    handleScalingOverrideChange,
     handleRemoveItem,
     handleClearAll,
     handleExportSettings,

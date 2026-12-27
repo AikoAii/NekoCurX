@@ -1219,4 +1219,78 @@ test("PR v1.1-C: Immediate single XCursor download after hotspot edit uses fresh
   expect(found32Hotspot).toEqual([15, 19]);
 });
 
+test("PR v1.2-A: Animation micro-editor, onion skin, Auto-Trim hotspot round-trip, scaling override, and Undo/Redo", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
 
+  await page.getByRole("button", { name: /Try Demo/i }).first().click();
+  await expect(page.locator('[data-cursor-row="true"]').first()).toBeVisible();
+
+  // Select an animated cursor in the Shima Rin demo (Working / Busy)
+  const animRow = page
+    .locator('[data-cursor-select="true"]')
+    .filter({ hasText: /\.ani/i })
+    .first();
+  await animRow.click();
+  await expect(page.getByTestId("animation-editor-controls")).toBeVisible();
+
+  // Scaling filter override
+  const scalingSelect = page.getByTestId("inspector-scaling-override");
+  await scalingSelect.selectOption("nearest");
+  await expect(scalingSelect).toHaveValue("nearest");
+
+  // Speed & Loop mode
+  await page.getByTestId("anim-speed-2").click();
+  await expect(page.getByTestId("anim-speed-2")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await page.getByTestId("anim-loop-ping-pong").click();
+  await expect(page.getByTestId("anim-loop-ping-pong")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+
+  // Onion skin toggle pauses playback and activates data-onion-skin
+  await page.getByTestId("anim-onionskin-toggle").click();
+  await expect(page.locator("#panel-inspect canvas")).toHaveAttribute(
+    "data-onion-skin",
+    "true"
+  );
+
+  // Exclude 1 raw frame then restore it
+  await page.getByTestId("anim-exclude-frame").click();
+  const restoreBtn = page.locator('[data-testid^="anim-restore-frame-"]').first();
+  await expect(restoreBtn).toBeVisible();
+  await restoreBtn.click();
+  await expect(page.locator('[data-testid^="anim-restore-frame-"]')).toHaveCount(0);
+
+  // Toggle Auto-Trim, edit hotspot, toggle Auto-Trim off and verify hotspot is valid
+  await page.getByTestId("anim-autotrim-toggle").click();
+  await expect(page.getByTestId("anim-autotrim-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await page.getByRole("button", { name: /^Edit$/i }).click();
+  const canvasBox = await page.locator("#panel-inspect canvas").boundingBox();
+  expect(canvasBox).toBeTruthy();
+  await page.mouse.click(
+    canvasBox!.x + canvasBox!.width * 0.5,
+    canvasBox!.y + canvasBox!.height * 0.5
+  );
+  const trimmedCoords = await page.getByTestId("inspector-coords").textContent();
+  await page.getByTestId("anim-autotrim-toggle").click();
+  const untrimmedCoords = await page.getByTestId("inspector-coords").textContent();
+  expect(trimmedCoords).toContain("hot (");
+  expect(untrimmedCoords).toContain("hot (");
+  expect(untrimmedCoords).not.toContain("Trimmed");
+
+  // Undo restores Auto-Trim state
+  await page.getByRole("button", { name: /Undo last edit/i }).click();
+  await expect(page.getByTestId("anim-autotrim-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+});

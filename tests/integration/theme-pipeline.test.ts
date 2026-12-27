@@ -668,4 +668,115 @@ describe("full theme conversion pipeline", () => {
     ).toBe(true);
     expect(summary.extras).toContain("diaga");
   });
+
+  it("exports XCursor binary matching effective-pipeline for ping-pong, speed, excluded frames, autoTrim, and scalingOverride", async () => {
+    const mkFrame = (r: number, delayMs: number) => {
+      const px = new Uint8ClampedArray(48 * 48 * 4);
+      for (let y = 8; y < 32; y++) {
+        for (let x = 8; x < 32; x++) {
+          const i = (y * 48 + x) * 4;
+          px[i] = r;
+          px[i + 1] = 150;
+          px[i + 2] = 60;
+          px[i + 3] = 255;
+        }
+      }
+      return {
+        width: 48,
+        height: 48,
+        hotspotX: 10,
+        hotspotY: 11,
+        delayMs,
+        rgbaPixels: px,
+      };
+    };
+
+    const editedItem: LoadedCursorItem = {
+      id: "anim-edit-1",
+      fileName: "Busy.ani",
+      relativePath: "Busy.ani",
+      fileSize: 2048,
+      status: "parsed",
+      rawSizes: [48],
+      detectedRole: "watch",
+      assignedRole: "watch",
+      matchSource: "filename",
+      isExtra: false,
+      scalingOverride: "nearest",
+      animationEdits: {
+        speedMultiplier: 2,
+        loopMode: "ping-pong",
+        excludedFrameIndices: [1],
+        autoTrim: true,
+      },
+      animation: {
+        sourceFormat: "ANI",
+        jifRate: 6,
+        sizes: [
+          {
+            nominalSize: 48,
+            frames: [
+              mkFrame(10, 100),
+              mkFrame(80, 100), // excluded
+              mkFrame(150, 120),
+              mkFrame(220, 80),
+            ],
+          },
+        ],
+      },
+    };
+
+    const summary = await buildThemeArchive([editedItem], {
+      themeName: "AnimEditsTest",
+      comment: "",
+      author: "",
+      linuxFriendly: true,
+      targetSizes: [24],
+      allowUpscaling: false,
+    });
+
+    const zip = await JSZip.loadAsync(await summary.zipBlob.arrayBuffer());
+    const xcurBytes = await zip
+      .file("AnimEditsTest-Linux/cursors/watch")!
+      .async("uint8array");
+    const view = new DataView(
+      xcurBytes.buffer,
+      xcurBytes.byteOffset,
+      xcurBytes.byteLength
+    );
+    expect(String.fromCharCode(...xcurBytes.slice(0, 4))).toBe("Xcur");
+    const ntoc = view.getUint32(12, true);
+    // Active raw indices [0, 2, 3] -> ping-pong [0, 2, 3, 2] => 4 image chunks
+    expect(ntoc).toBe(4);
+    const delays: number[] = [];
+    const dims: Array<[number, number]> = [];
+    const hotspots: Array<[number, number]> = [];
+    for (let i = 0; i < ntoc; i++) {
+      const tocPos = 16 + i * 12;
+      const chunkPos = view.getUint32(tocPos + 8, true);
+      const w = view.getUint32(chunkPos + 16, true);
+      const h = view.getUint32(chunkPos + 20, true);
+      const hx = view.getUint32(chunkPos + 24, true);
+      const hy = view.getUint32(chunkPos + 28, true);
+      const delay = view.getUint32(chunkPos + 32, true);
+      dims.push([w, h]);
+      hotspots.push([hx, hy]);
+      delays.push(delay);
+    }
+    expect(dims).toEqual([
+      [24, 24],
+      [24, 24],
+      [24, 24],
+      [24, 24],
+    ]);
+    // hotspot (10,11) - trim offset (8,8) = (2,3)
+    expect(hotspots).toEqual([
+      [2, 3],
+      [2, 3],
+      [2, 3],
+      [2, 3],
+    ]);
+    // speedMultiplier 2 on raw delays [100, 120, 80, 120]
+    expect(delays).toEqual([50, 60, 40, 60]);
+  });
 });

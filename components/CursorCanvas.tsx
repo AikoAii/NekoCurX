@@ -13,8 +13,16 @@ interface CursorCanvasProps {
   pixelated?: boolean;
   interactiveHotspot?: boolean;
   onHotspotPick?: (x: number, y: number) => void;
+  onionSkin?: boolean;
+  prevFrame?: CursorFrame | null;
+  nextFrame?: CursorFrame | null;
   className?: string;
 }
+
+const ONION_PREV_TINT = "#2b59ff";
+const ONION_NEXT_TINT = "#e11d48";
+const ONION_PREV_ALPHA = 0.28;
+const ONION_NEXT_ALPHA = 0.24;
 
 const frameImageDataCache = new WeakMap<CursorFrame, ImageData>();
 
@@ -33,6 +41,43 @@ function getFrameImageData(frame: CursorFrame): ImageData {
   return imageData;
 }
 
+function renderFrameToCanvas(
+  target: HTMLCanvasElement,
+  frame: CursorFrame
+): void {
+  if (target.width !== frame.width) target.width = frame.width;
+  if (target.height !== frame.height) target.height = frame.height;
+  const ctx = target.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, target.width, target.height);
+  ctx.putImageData(getFrameImageData(frame), 0, 0);
+}
+
+function drawTintedGhost(
+  destCtx: CanvasRenderingContext2D,
+  ghostCanvas: HTMLCanvasElement,
+  frame: CursorFrame,
+  tintColor: string,
+  alpha: number,
+  destW: number,
+  destH: number
+): void {
+  renderFrameToCanvas(ghostCanvas, frame);
+  const ghostCtx = ghostCanvas.getContext("2d");
+  if (!ghostCtx) return;
+  ghostCtx.save();
+  ghostCtx.globalCompositeOperation = "source-in";
+  ghostCtx.fillStyle = tintColor;
+  ghostCtx.fillRect(0, 0, ghostCanvas.width, ghostCanvas.height);
+  ghostCtx.restore();
+
+  destCtx.save();
+  destCtx.globalAlpha = alpha;
+  destCtx.imageSmoothingEnabled = false;
+  destCtx.drawImage(ghostCanvas, 0, 0, destW, destH);
+  destCtx.restore();
+}
+
 function getSafeIndex(index: number, length: number): number {
   if (length <= 0) return 0;
   return ((Math.trunc(index) % length) + length) % length;
@@ -47,9 +92,13 @@ export default function CursorCanvas({
   pixelated = false,
   interactiveHotspot = false,
   onHotspotPick,
+  onionSkin = false,
+  prevFrame = null,
+  nextFrame = null,
   className,
 }: CursorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const internalIndexRef = useRef(0);
   const draggingHotspotRef = useRef(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -69,6 +118,11 @@ export default function CursorCanvas({
   const shouldPlay = isPlaying && frames.length > 1 && !prefersReducedMotion;
   const safeActiveIndex = getSafeIndex(activeFrameIndex, frames.length);
   const currentFrame = frames.length ? frames[safeActiveIndex] : null;
+  const showOnion =
+    Boolean(onionSkin) &&
+    !shouldPlay &&
+    frames.length > 1 &&
+    Boolean(prevFrame || nextFrame);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -77,16 +131,54 @@ export default function CursorCanvas({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const draw = (frame: CursorFrame, idx: number) => {
+    const draw = (frame: CursorFrame, idx: number, withOnion: boolean) => {
       if (canvas.width !== frame.width) canvas.width = frame.width;
       if (canvas.height !== frame.height) canvas.height = frame.height;
-      ctx.putImageData(getFrameImageData(frame), 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (withOnion && typeof document !== "undefined") {
+        if (!scratchCanvasRef.current) {
+          scratchCanvasRef.current = document.createElement("canvas");
+        }
+        const scratch = scratchCanvasRef.current;
+        if (prevFrame) {
+          drawTintedGhost(
+            ctx,
+            scratch,
+            prevFrame,
+            ONION_PREV_TINT,
+            ONION_PREV_ALPHA,
+            canvas.width,
+            canvas.height
+          );
+        }
+        if (nextFrame && nextFrame !== prevFrame) {
+          drawTintedGhost(
+            ctx,
+            scratch,
+            nextFrame,
+            ONION_NEXT_TINT,
+            ONION_NEXT_ALPHA,
+            canvas.width,
+            canvas.height
+          );
+        }
+        renderFrameToCanvas(scratch, frame);
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(scratch, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      } else {
+        ctx.putImageData(getFrameImageData(frame), 0, 0);
+      }
+
       canvas.dataset.frameIndex = String(idx);
     };
 
     if (!shouldPlay) {
       internalIndexRef.current = safeActiveIndex;
-      draw(frames[safeActiveIndex], safeActiveIndex);
+      draw(frames[safeActiveIndex], safeActiveIndex, showOnion);
       return;
     }
 
@@ -97,7 +189,7 @@ export default function CursorCanvas({
       if (cancelled) return;
       const idx = getSafeIndex(internalIndexRef.current, frames.length);
       const frame = frames[idx];
-      draw(frame, idx);
+      draw(frame, idx, false);
       internalIndexRef.current = (idx + 1) % frames.length;
       const delay = Math.max(MIN_FRAME_DELAY_MS, frame.delayMs || 100);
       timeoutId = setTimeout(tick, delay);
@@ -112,7 +204,7 @@ export default function CursorCanvas({
         timeoutId = null;
       }
     };
-  }, [frames, safeActiveIndex, shouldPlay]);
+  }, [frames, safeActiveIndex, shouldPlay, showOnion, prevFrame, nextFrame]);
 
   const hotspotFrame = shouldPlay ? frames[0] : currentFrame;
 
@@ -175,6 +267,7 @@ export default function CursorCanvas({
       <canvas
         ref={canvasRef}
         data-playing={shouldPlay ? "true" : "false"}
+        data-onion-skin={showOnion ? "true" : "false"}
         className={cn(
           "h-full w-full select-none",
           pixelated && "[image-rendering:pixelated]"

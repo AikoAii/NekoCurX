@@ -720,6 +720,12 @@ export default function NekoCurXStudio() {
                             mirrorLeftHanded={theme.options.mirrorLeftHanded}
                             togglePlaySignal={togglePlaySignal}
                             onHotspotChange={theme.handleHotspotChange}
+                            onAnimationEditChange={
+                              theme.handleAnimationEditChange
+                            }
+                            onScalingOverrideChange={
+                              theme.handleScalingOverrideChange
+                            }
                             onNotify={showToast}
                           />
                         </motion.div>

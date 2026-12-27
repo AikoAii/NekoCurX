@@ -207,4 +207,45 @@ describe("workspace-history (metadata-only snapshots without pixel duplication)"
     expect(redone.items[0].animation!.sizes[0].frames[0].rgbaPixels).toBe(a.pixels);
     expect(redone.options.mirrorLeftHanded).toBe(true);
   });
+
+  it("restores animationEdits and scalingOverride via Undo/Redo without cloning rgbaPixels", () => {
+    const a = makeItemWithPixels("a", "left_ptr");
+    const pool = new Map<string, LoadedCursorItem>([["a", a.item]]);
+    const initial = captureHistoryState([a.item], {}, baseOptions);
+
+    const editedItem: LoadedCursorItem = {
+      ...a.item,
+      scalingOverride: "nearest",
+      animationEdits: {
+        speedMultiplier: 1.5,
+        loopMode: "ping-pong",
+        excludedFrameIndices: [1],
+        frameDelayOverrides: { 0: 45 },
+        autoTrim: true,
+      },
+    };
+    const afterEdit = captureHistoryState([editedItem], {}, baseOptions);
+    expect(historyFingerprint(afterEdit)).not.toBe(historyFingerprint(initial));
+
+    let stack = createUndoStack(initial);
+    stack = pushUndoState(stack, afterEdit);
+
+    stack = undo(stack);
+    const undone = applyHistoryState(stack.present, pool, baseOptions);
+    expect(undone.items[0].animationEdits).toBeUndefined();
+    expect(undone.items[0].scalingOverride).toBe("follow");
+    expect(undone.items[0].animation!.sizes[0].frames[0].rgbaPixels).toBe(a.pixels);
+
+    stack = redo(stack);
+    const redone = applyHistoryState(stack.present, pool, baseOptions);
+    expect(redone.items[0].scalingOverride).toBe("nearest");
+    expect(redone.items[0].animationEdits).toEqual({
+      speedMultiplier: 1.5,
+      loopMode: "ping-pong",
+      excludedFrameIndices: [1],
+      frameDelayOverrides: { 0: 45 },
+      autoTrim: true,
+    });
+    expect(redone.items[0].animation!.sizes[0].frames[0].rgbaPixels).toBe(a.pixels);
+  });
 });

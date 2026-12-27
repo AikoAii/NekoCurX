@@ -1,9 +1,8 @@
 import JSZip from "jszip";
 import { compatAliases, sanitizeExtraName } from "./detector";
+import { resolveEffectiveCursorAnimation } from "./effective-pipeline";
 import { resolvePrimaryItemsByRole } from "./role-matcher";
 import { safeFolderName, shQuote, stripIniLineBreaks } from "./shell-utils";
-import { mapRoleForHandedness } from "./transforms";
-import { normalizeCursorAnimation } from "./types";
 import { buildUninstallScript } from "./uninstall-script";
 import { writeXcursor } from "./xcursor-writer";
 import type {
@@ -239,13 +238,6 @@ export async function buildThemeArchive(
   const mirrorLeftHanded = Boolean(options.mirrorLeftHanded);
   const fitMode = options.fitMode ?? "pad";
   const allowUpscaling = Boolean(options.allowUpscaling);
-  const downscaleAlgorithm =
-    options.downscaleAlgorithm ??
-    (options.scaleAlgorithm === "scale2x"
-      ? "bilinear"
-      : options.scaleAlgorithm ?? "bilinear");
-  const upscaleAlgorithm =
-    options.upscaleAlgorithm ?? options.scaleAlgorithm ?? "bilinear";
 
   const parsedItems = items.filter((i) => i.status === "parsed" && i.animation);
   const dupResolution = resolvePrimaryItemsByRole(
@@ -265,26 +257,15 @@ export async function buildThemeArchive(
   for (const item of parsedItems) {
     if (!item.animation) continue;
 
-    const normalized = normalizeCursorAnimation(
-      item.animation,
-      options.linuxFriendly,
-      downscaleAlgorithm,
-      {
-        targetSizes: options.targetSizes,
-        fitMode,
-        allowUpscaling,
-        upscaleAlgorithm,
-        downscaleAlgorithm,
-        mirrorLeftHanded,
-      }
-    );
-    const xcursorBytes = writeXcursor(normalized);
+    const effective = resolveEffectiveCursorAnimation(item, options);
+    if (!effective) continue;
+    const xcursorBytes = writeXcursor(effective.animation);
 
     if (!item.isExtra && item.assignedRole && item.assignedRole !== "extras") {
       const logicalRole = item.assignedRole;
       const isPrimaryWinner =
         dupResolution.primaryItemIdByRole.get(logicalRole) === item.id;
-      const role = mapRoleForHandedness(logicalRole, mirrorLeftHanded);
+      const role = effective.role;
       if (!isPrimaryWinner || cursorsSet.has(role)) {
         // Non-primary duplicates move to extras/ deterministically with unique suffix
         const fallbackName = reserveDuplicateExtraName(

@@ -1,8 +1,11 @@
+import { cloneAnimationEdits } from "./animation-edits";
 import type {
+  AnimationEditSettings,
   DownscaleAlgorithm,
   FitMode,
   LoadedCursorItem,
   ScaleAlgorithm,
+  ScalingOverride,
   TargetCursorSize,
   ThemeBuildOptions,
 } from "./types";
@@ -14,6 +17,8 @@ export interface ItemMetaSnapshot {
   matchReason?: string;
   /** nominalSize -> { x, y } hotspot coordinates (numbers only — never pixel buffers) */
   hotspots: Record<number, { x: number; y: number }>;
+  animationEdits?: AnimationEditSettings;
+  scalingOverride?: ScalingOverride;
 }
 
 export interface WorkspaceHistoryOptions {
@@ -98,6 +103,12 @@ export function captureHistoryState(
       matchSource: item.matchSource,
       matchReason: item.matchReason,
       hotspots,
+      ...(item.animationEdits
+        ? { animationEdits: cloneAnimationEdits(item.animationEdits) }
+        : {}),
+      ...(item.scalingOverride && item.scalingOverride !== "follow"
+        ? { scalingOverride: item.scalingOverride }
+        : {}),
     };
   }
 
@@ -168,6 +179,8 @@ export function applyHistoryState(
       matchSource: meta.matchSource,
       matchReason: meta.matchReason,
       animation,
+      animationEdits: cloneAnimationEdits(meta.animationEdits),
+      scalingOverride: meta.scalingOverride ?? "follow",
     });
   }
 
@@ -215,6 +228,8 @@ export function historyFingerprint(state: WorkspaceHistoryState): string {
                 const h = m.hotspots[Number(s)];
                 return [s, h.x, h.y];
               }),
+            m.animationEdits ?? null,
+            m.scalingOverride ?? "follow",
           ]
         : [id];
     }),

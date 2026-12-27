@@ -1,7 +1,12 @@
+import {
+  getActiveRawFrameIndices,
+  normalizeAnimationEdits,
+} from "./animation-edits";
 import { compatAliases } from "./detector";
+import { inspectEffectiveSizesForPreflight } from "./effective-pipeline";
 import { resolvePrimaryItemsByRole } from "./role-matcher";
 import { safeFolderName } from "./shell-utils";
-import type { CursorFrame, LoadedCursorItem, ThemeBuildOptions } from "./types";
+import type { LoadedCursorItem, ThemeBuildOptions } from "./types";
 
 export const PREFLIGHT_WARN_BYTES = 20 * 1024 * 1024;
 export const PREFLIGHT_STRONG_WARN_BYTES = 30 * 1024 * 1024;
@@ -53,22 +58,6 @@ export interface PreflightReport {
   issues: PreflightIssue[];
 }
 
-function getLegacyDesiredSizes(maxSize: number): number[] {
-  if (maxSize >= 128) return [32, 48, 64];
-  if (maxSize >= 64) return [32, 48];
-  if (maxSize >= 48) return [32];
-  return [];
-}
-
-function isFrameFullyTransparent(frame: CursorFrame): boolean {
-  const px = frame.rgbaPixels;
-  if (!px || px.length < 4) return true;
-  for (let i = 3; i < px.length; i += 4) {
-    if (px[i] > 0) return false;
-  }
-  return true;
-}
-
 function isSystemThemeNameCollision(rawName: string): boolean {
   const trimmed = rawName.trim().toLowerCase();
   const safe = safeFolderName(rawName).toLowerCase();
@@ -89,54 +78,9 @@ export function estimateUncompressedXcursorBytes(
   options: ThemeBuildOptions
 ): number {
   let total = 0;
-
   for (const item of validItems) {
-    const sizes = item.animation?.sizes ?? [];
-    if (sizes.length === 0) continue;
-
-    const sourceNominals = new Set<number>();
-    let maxSize = 0;
-    let bestFrameCount = 0;
-
-    for (const sz of sizes) {
-      const first = sz.frames[0];
-      if (!first) continue;
-      const computedNominal = Math.max(first.width, first.height);
-      sourceNominals.add(computedNominal);
-      if (computedNominal > maxSize) {
-        maxSize = computedNominal;
-        bestFrameCount = sz.frames.length;
-      }
-
-      if (options.linuxFriendly) {
-        total += computedNominal * computedNominal * 4 * sz.frames.length;
-      } else {
-        for (const frame of sz.frames) {
-          total += frame.width * frame.height * 4;
-        }
-      }
-    }
-
-    if (options.linuxFriendly && bestFrameCount > 0) {
-      const desiredSizes =
-        options.targetSizes !== undefined
-          ? Array.from(
-              new Set(
-                options.targetSizes
-                  .map((s) => Math.round(s))
-                  .filter((s) => Number.isFinite(s) && s > 0)
-              )
-            ).sort((a, b) => a - b)
-          : getLegacyDesiredSizes(maxSize);
-
-      for (const ds of desiredSizes) {
-        if (sourceNominals.has(ds)) continue;
-        if (ds > maxSize && !options.allowUpscaling) continue;
-        total += ds * ds * 4 * bestFrameCount;
-      }
-    }
+    total += inspectEffectiveSizesForPreflight(item, options).estimatedBytes;
   }
-
   return total;
 }
 
@@ -208,31 +152,51 @@ export function runPreflightCheck(
     let hasSlowDelay = false;
     const emptyFrameIndices: number[] = [];
 
-    for (const sz of item.animation?.sizes ?? []) {
-      const isAnimated = sz.frames.length > 1;
-      for (let fIdx = 0; fIdx < sz.frames.length; fIdx++) {
-        const frame = sz.frames[fIdx];
-        if (frame.width > 128 || frame.height > 128) hasOversized = true;
-        if (frame.width !== frame.height) hasNonSquare = true;
-        if (
-          frame.hotspotX < 0 ||
-          frame.hotspotY < 0 ||
-          frame.hotspotX >= frame.width ||
-          frame.hotspotY >= frame.height
-        ) {
-          hasClampedHotspot = true;
+    const edits = normalizeAnimationEdits(item.animationEdits);
+    const inspected = inspectEffectiveSizesForPreflight(item, options);
+
+    for (const szInfo of inspected.sizes) {
+      if (szInfo.effectiveWidth > 128 || szInfo.effectiveHeight > 128) {
+        hasOversized = true;
+      }
+      if (szInfo.effectiveWidth !== szInfo.effectiveHeight) {
+        hasNonSquare = true;
+      }
+      if (szInfo.hasOutOfBoundsHotspot) {
+        hasClampedHotspot = true;
+      }
+      for (const rawIdx of szInfo.emptyActiveRawFrameIndices) {
+        totalTransparentFrames++;
+        if (!emptyFrameIndices.includes(rawIdx)) {
+          emptyFrameIndices.push(rawIdx);
         }
-        if (isFrameFullyTransparent(frame)) {
-          totalTransparentFrames++;
-          if (!emptyFrameIndices.includes(fIdx)) {
-            emptyFrameIndices.push(fIdx);
-          }
-        }
-        if (isAnimated && frame.delayMs === 0) {
-          hasZeroDelayAnim = true;
-        }
-        if (frame.delayMs > 2000) {
+      }
+      for (const delay of szInfo.effectiveDelaysMs) {
+        if (delay > 2000) {
           hasSlowDelay = true;
+        }
+      }
+    }
+
+    // Preserve ZERO_DELAY_ANIMATION info notice when an active raw animated frame has 0 ms
+    // source delay with no explicit override (export enforces the 16 ms floor).
+    for (const rawSize of item.animation?.sizes ?? []) {
+      const activeRawIndices = getActiveRawFrameIndices(
+        rawSize.frames.length,
+        edits.excludedFrameIndices
+      );
+      const isAnimatedOutput =
+        activeRawIndices.length > 1 ||
+        (edits.loopMode === "ping-pong" && activeRawIndices.length > 2);
+      if (!isAnimatedOutput) continue;
+      for (const rawIdx of activeRawIndices) {
+        const frame = rawSize.frames[rawIdx];
+        if (
+          frame &&
+          frame.delayMs === 0 &&
+          edits.frameDelayOverrides?.[rawIdx] === undefined
+        ) {
+          hasZeroDelayAnim = true;
         }
       }
     }

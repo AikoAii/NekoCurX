@@ -12,18 +12,23 @@ import {
   Play,
 } from "lucide-react";
 import type {
+  AnimationEditSettings,
   DownscaleAlgorithm,
   FitMode,
   LoadedCursorItem,
   ScaleAlgorithm,
+  ScalingOverride,
   TargetCursorSize,
 } from "@/lib/nkx/types";
-import { normalizeCursorAnimation } from "@/lib/nkx/scaler";
-import { mapRoleForHandedness } from "@/lib/nkx/transforms";
+import {
+  mapDisplayPointToRawHotspot,
+  resolveEffectiveCursorAnimation,
+} from "@/lib/nkx/effective-pipeline";
 import { getSymlinksForRole, sanitizeExtraName } from "@/lib/nkx/detector";
 import { getRoleDescription, getRoleLabel } from "@/lib/nkx/role-labels";
 import { summarizeFrameTiming } from "@/lib/nkx/frame-timing";
 import { inspectXcursorHeader, writeXcursor } from "@/lib/nkx/xcursor-writer";
+import AnimationEditorControls from "./AnimationEditorControls";
 import CursorCanvas from "./CursorCanvas";
 import CssCursorPlayground from "./CssCursorPlayground";
 import { cn } from "@/lib/utils";
@@ -45,6 +50,12 @@ interface CursorInspectorProps {
     hotspotX: number,
     hotspotY: number
   ) => void;
+  onAnimationEditChange?: (
+    itemId: string,
+    nextEdits: AnimationEditSettings | undefined,
+    coalesceKey?: string | null
+  ) => void;
+  onScalingOverrideChange?: (itemId: string, override: ScalingOverride) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
@@ -68,9 +79,48 @@ export default function CursorInspector({
   mirrorLeftHanded = false,
   togglePlaySignal = 0,
   onHotspotChange,
+  onAnimationEditChange,
+  onScalingOverrideChange,
   onNotify,
 }: CursorInspectorProps) {
+  const [selectedSize, setSelectedSize] = useState<number | null>(null);
+  const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
+  const [showHotspot, setShowHotspot] = useState(true);
+  const [editHotspot, setEditHotspot] = useState(false);
+  const [onionSkin, setOnionSkin] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [frameIndex, setFrameIndex] = useState(0);
+
+  const effective = useMemo(() => {
+    if (!item?.animation) return null;
+    return resolveEffectiveCursorAnimation(item, {
+      themeName: "",
+      comment: "",
+      author: "",
+      linuxFriendly,
+      scaleAlgorithm,
+      targetSizes,
+      fitMode,
+      allowUpscaling,
+      upscaleAlgorithm,
+      downscaleAlgorithm,
+      mirrorLeftHanded,
+    });
+  }, [
+    item,
+    linuxFriendly,
+    scaleAlgorithm,
+    targetSizes,
+    fitMode,
+    allowUpscaling,
+    upscaleAlgorithm,
+    downscaleAlgorithm,
+    mirrorLeftHanded,
+  ]);
+
+  const normalized = effective?.animation ?? null;
   const effectiveDownscaleAlgo: DownscaleAlgorithm =
+    effective?.scaling.downscaleAlgorithm ??
     downscaleAlgorithm ??
     (scaleAlgorithm === "nearest" ||
     scaleAlgorithm === "bicubic" ||
@@ -78,17 +128,11 @@ export default function CursorInspector({
       ? scaleAlgorithm
       : "bilinear");
   const effectiveUpscaleAlgo: ScaleAlgorithm =
-    upscaleAlgorithm ?? scaleAlgorithm;
+    effective?.scaling.upscaleAlgorithm ?? upscaleAlgorithm ?? scaleAlgorithm;
 
-  const [selectedSize, setSelectedSize] = useState<number | null>(null);
-  const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
-  const [showHotspot, setShowHotspot] = useState(true);
-  const [editHotspot, setEditHotspot] = useState(false);
   const [pixelated, setPixelated] = useState(
     effectiveDownscaleAlgo === "nearest"
   );
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [frameIndex, setFrameIndex] = useState(0);
 
   useEffect(() => {
     setPixelated(effectiveDownscaleAlgo === "nearest");
@@ -100,42 +144,18 @@ export default function CursorInspector({
     }
   }, [togglePlaySignal]);
 
-  const normalized = useMemo(() => {
-    if (!item?.animation) return null;
-    return normalizeCursorAnimation(
-      item.animation,
-      linuxFriendly,
-      effectiveDownscaleAlgo,
-      {
-        targetSizes,
-        fitMode,
-        allowUpscaling,
-        upscaleAlgorithm: effectiveUpscaleAlgo,
-        downscaleAlgorithm: effectiveDownscaleAlgo,
-        mirrorLeftHanded,
-      }
-    );
-  }, [
-    item,
-    linuxFriendly,
-    effectiveDownscaleAlgo,
-    effectiveUpscaleAlgo,
-    targetSizes,
-    fitMode,
-    allowUpscaling,
-    mirrorLeftHanded,
-  ]);
-
   const rawSizeSet = useMemo(
     () => new Set(item?.rawSizes ?? []),
     [item?.rawSizes]
   );
 
+  // Reset playback state when switching to a different cursor item
   useEffect(() => {
     if (!normalized || normalized.sizes.length === 0) {
       setSelectedSize(null);
       setFrameIndex(0);
       setIsPlaying(true);
+      setOnionSkin(false);
       return;
     }
     const preferred =
@@ -144,7 +164,22 @@ export default function CursorInspector({
     setSelectedSize(preferred.nominalSize);
     setFrameIndex(0);
     setIsPlaying(preferred.frames.length > 1);
-  }, [item?.id, normalized?.sizes.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [item?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep selectedSize valid when Auto-Trim or targetSizes change available sizes
+  useEffect(() => {
+    if (!normalized || normalized.sizes.length === 0) return;
+    if (
+      selectedSize !== null &&
+      normalized.sizes.some((s) => s.nominalSize === selectedSize)
+    ) {
+      return;
+    }
+    const preferred =
+      normalized.sizes.find((s) => s.nominalSize === 64) ??
+      normalized.sizes[normalized.sizes.length - 1];
+    setSelectedSize(preferred.nominalSize);
+  }, [normalized, selectedSize]);
 
   const activeSizeObj = useMemo(() => {
     if (!normalized || normalized.sizes.length === 0) return null;
@@ -200,7 +235,7 @@ export default function CursorInspector({
     };
   }, [normalized]);
 
-  if (!item || !normalized || !activeSizeObj) {
+  if (!item || !effective || !normalized || !activeSizeObj) {
     return (
       <div className="flex min-h-[320px] flex-col items-center justify-center p-8 text-center">
         <div
@@ -223,11 +258,25 @@ export default function CursorInspector({
   const frames = activeSizeObj.frames;
   const safeFrameIdx = frames.length > 0 ? frameIndex % frames.length : 0;
   const activeFrame = frames[safeFrameIdx];
+  const prevFrame =
+    frames.length > 1
+      ? frames[(safeFrameIdx - 1 + frames.length) % frames.length]
+      : null;
+  const nextFrame =
+    frames.length > 1 ? frames[(safeFrameIdx + 1) % frames.length] : null;
   const isAnimated = frames.length > 1;
   const timingSummary = summarizeFrameTiming(frames, safeFrameIdx);
-  const mappedRole = item.isExtra
-    ? "extras"
-    : mapRoleForHandedness(item.assignedRole, mirrorLeftHanded);
+  const activeSizeMeta = effective.sizeMetaByNominal[activeSizeObj.nominalSize];
+  const activeRawFrameIdx = activeSizeMeta?.rawFrameIndices[safeFrameIdx] ?? 0;
+  const rawSourceSize =
+    item.animation?.sizes.find(
+      (s) => s.nominalSize === activeSizeMeta?.rawNominalSize
+    ) ?? item.animation?.sizes[0];
+  const rawFrameCount = rawSourceSize?.frames.length ?? frames.length;
+  const activeRawFrameDelayMs =
+    rawSourceSize?.frames[activeRawFrameIdx]?.delayMs ?? activeFrame.delayMs;
+
+  const mappedRole = effective.role;
   const humanRoleLabel = getRoleLabel(mappedRole);
   const roleDescription = getRoleDescription(mappedRole);
   const roleLabel = item.isExtra
@@ -238,11 +287,13 @@ export default function CursorInspector({
   const activeOrigin =
     activeSizeObj.origin ??
     (rawSizeSet.has(activeSizeObj.nominalSize) ? "original" : "downscaled");
+  const overrideTag =
+    effective.scaling.effectiveOverride !== "follow" ? " (item)" : "";
   const activeFilterSummary = !linuxFriendly
     ? ""
     : allowUpscaling
-    ? `↑${effectiveUpscaleAlgo} · ↓${effectiveDownscaleAlgo}`
-    : effectiveDownscaleAlgo;
+    ? `↑${effectiveUpscaleAlgo} · ↓${effectiveDownscaleAlgo}${overrideTag}`
+    : `${effectiveDownscaleAlgo}${overrideTag}`;
   const effectivePixelated =
     pixelated ||
     (activeOrigin === "upscaled" && effectiveUpscaleAlgo === "scale2x");
@@ -273,6 +324,11 @@ export default function CursorInspector({
   };
 
   const applyHotspot = (hx: number, hy: number) => {
+    if (activeSizeMeta) {
+      const mapped = mapDisplayPointToRawHotspot(activeSizeMeta, hx, hy);
+      onHotspotChange(item.id, mapped.sourceNominalSize, mapped.x, mapped.y);
+      return;
+    }
     const clampedX = Math.max(
       0,
       Math.min(Math.round(hx), Math.max(0, activeFrame.width - 1))
@@ -346,6 +402,9 @@ export default function CursorInspector({
           pixelated={effectivePixelated}
           interactiveHotspot={editHotspot}
           onHotspotPick={applyHotspot}
+          onionSkin={onionSkin}
+          prevFrame={prevFrame}
+          nextFrame={nextFrame}
         />
 
         {/* Coordinate Readout */}
@@ -355,7 +414,9 @@ export default function CursorInspector({
           style={{ borderColor: "var(--border-color)" }}
         >
           {activeFrame.width}×{activeFrame.height} · hot ({activeFrame.hotspotX},{" "}
-          {activeFrame.hotspotY}){mirrorLeftHanded ? " · Mirrored" : ""}
+          {activeFrame.hotspotY})
+          {activeSizeMeta?.wasTrimmed ? " · Trimmed" : ""}
+          {mirrorLeftHanded ? " · Mirrored" : ""}
         </div>
 
         {editHotspot && (
@@ -664,6 +725,40 @@ export default function CursorInspector({
           </div>
         </div>
       )}
+
+      {/* Animation Edits & Per-Cursor Scaling Override */}
+      <AnimationEditorControls
+        linuxFriendly={linuxFriendly}
+        scalingOverride={item.scalingOverride ?? "follow"}
+        onScalingOverrideChange={(override) =>
+          onScalingOverrideChange?.(item.id, override)
+        }
+        rawFrameCount={rawFrameCount}
+        activeRawFrameIndex={activeRawFrameIdx}
+        activeRawFrameDelayMs={activeRawFrameDelayMs}
+        effectiveFrameCount={frames.length}
+        animationEdits={item.animationEdits}
+        onionSkin={onionSkin}
+        wasTrimmed={Boolean(activeSizeMeta?.wasTrimmed)}
+        trimSkippedAllTransparent={Boolean(
+          activeSizeMeta?.trimSkippedAllTransparent
+        )}
+        trimmedDimensionsLabel={
+          activeSizeMeta
+            ? `${activeSizeMeta.trimWidth}×${activeSizeMeta.trimHeight}`
+            : undefined
+        }
+        onToggleOnionSkin={() => {
+          setOnionSkin((prev) => {
+            const next = !prev;
+            if (next) setIsPlaying(false);
+            return next;
+          });
+        }}
+        onAnimationEditChange={(nextEdits, coalesceKey) => {
+          onAnimationEditChange?.(item.id, nextEdits, coalesceKey);
+        }}
+      />
 
       {/* Live CSS Cursor Playground */}
       <CssCursorPlayground

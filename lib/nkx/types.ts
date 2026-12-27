@@ -6,8 +6,23 @@ export const DEFAULT_TARGET_SIZES: TargetCursorSize[] = [24, 32, 48, 64];
 
 export type DownscaleAlgorithm = "bilinear" | "nearest" | "bicubic";
 export type ScaleAlgorithm = DownscaleAlgorithm | "scale2x";
+export type ScalingOverride = "follow" | ScaleAlgorithm;
+export type LoopMode = "normal" | "reverse" | "ping-pong";
 export type FitMode = "pad" | "stretch";
 export type SizeOrigin = "original" | "downscaled" | "upscaled";
+
+export interface AnimationEditSettings {
+  /** Playback speed multiplier (default 1, clamped 0.25..4) */
+  speedMultiplier: number;
+  /** Effective frame order mode (default "normal") */
+  loopMode: LoopMode;
+  /** Excluded frame indices always referencing raw source frame order (0-based) */
+  excludedFrameIndices: number[];
+  /** Optional per-raw-frame delay overrides in milliseconds (min 16ms enforced when animated) */
+  frameDelayOverrides?: Record<number, number>;
+  /** Trim transparent outer padding using a shared union bounding box across active frames */
+  autoTrim: boolean;
+}
 
 export interface CursorFrame {
   width: number;
@@ -65,6 +80,10 @@ export interface LoadedCursorItem {
   matchReason?: string;
   /** True if placed into extras/ instead of cursors/ */
   isExtra: boolean;
+  /** Non-destructive animation micro-editor settings */
+  animationEdits?: AnimationEditSettings;
+  /** Per-cursor scaling filter override ("follow" defers to theme export options) */
+  scalingOverride?: ScalingOverride;
 }
 
 export interface ThemeBuildOptions {
