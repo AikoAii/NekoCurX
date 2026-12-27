@@ -8,8 +8,12 @@ import {
   normalizeAnimationEdits,
   type TrimOffsetInfo,
 } from "./animation-edits";
+import {
+  applyPixelEffectsToAnimation,
+  isDefaultPixelEffects,
+} from "./pixel-effects";
 import { normalizeCursorAnimation } from "./scaler";
-import { mapRoleForHandedness } from "./transforms";
+import { mapRoleForHandedness, mirrorFrameHorizontal } from "./transforms";
 import type {
   CursorAnimation,
   DownscaleAlgorithm,
@@ -63,7 +67,7 @@ export interface EffectiveCursorResult {
     animationEdits: boolean;
     autoTrimmed: boolean;
     scalingOverride: ScalingOverride;
-    pixelEffectsHook: false;
+    pixelEffects: boolean;
     mirrored: boolean;
   };
 }
@@ -172,6 +176,7 @@ export function resolveEffectiveCursorAnimation(
   const mirrorLeftHanded = Boolean(options.mirrorLeftHanded);
   const scaling = resolveEffectiveScalingOptions(options, item.scalingOverride);
   const hasAnimEdits = !isDefaultAnimationEdits(item.animationEdits);
+  const hasPixelEffects = !isDefaultPixelEffects(item.pixelEffects);
 
   // Stage 1: Non-destructive animation micro-edits
   const editedSizes = [];
@@ -252,8 +257,8 @@ export function resolveEffectiveCursorAnimation(
     }
   }
 
-  // Stage 2 + Stage 4: Scaling & horizontal mirroring
-  const normalized = normalizeCursorAnimation(
+  // Stage 2: Per-item scaling (mirror deferred until after Stage 3 Pixel Effects)
+  const scaled = normalizeCursorAnimation(
     stage1Animation,
     options.linuxFriendly,
     scaling.downscaleAlgorithm,
@@ -263,12 +268,26 @@ export function resolveEffectiveCursorAnimation(
       allowUpscaling: scaling.allowUpscaling,
       upscaleAlgorithm: scaling.upscaleAlgorithm,
       downscaleAlgorithm: scaling.downscaleAlgorithm,
-      mirrorLeftHanded,
+      mirrorLeftHanded: false,
     }
   );
 
-  // Stage 3 (reserved hook for v1.2-B Pixel Effects: Auto Outline / Invert RGB)
-  // Intentionally a pass-through in v1.2-A.
+  // Stage 3: Pixel Effects (Invert RGB -> Auto Outline clipped inside canvas)
+  // Running after scaling keeps 1-2px outline thickness consistent across 24-96px targets.
+  const effected = hasPixelEffects
+    ? applyPixelEffectsToAnimation(scaled, item.pixelEffects)
+    : scaled;
+
+  // Stage 4: Handedness Mirror
+  const normalized: CursorAnimation = mirrorLeftHanded
+    ? {
+        ...effected,
+        sizes: effected.sizes.map((cs) => ({
+          ...cs,
+          frames: cs.frames.map((frame) => mirrorFrameHorizontal(frame)),
+        })),
+      }
+    : effected;
 
   const sizeMetaByNominal: Record<number, EffectiveSizeMeta> = {};
   for (const cs of normalized.sizes) {
@@ -312,7 +331,7 @@ export function resolveEffectiveCursorAnimation(
       animationEdits: hasAnimEdits,
       autoTrimmed: anyAutoTrimmed,
       scalingOverride: scaling.effectiveOverride,
-      pixelEffectsHook: false,
+      pixelEffects: hasPixelEffects,
       mirrored: mirrorLeftHanded,
     },
   };

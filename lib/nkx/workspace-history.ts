@@ -1,9 +1,11 @@
 import { cloneAnimationEdits } from "./animation-edits";
+import { clonePixelEffects } from "./pixel-effects";
 import type {
   AnimationEditSettings,
   DownscaleAlgorithm,
   FitMode,
   LoadedCursorItem,
+  PixelEffectSettings,
   ScaleAlgorithm,
   ScalingOverride,
   TargetCursorSize,
@@ -19,6 +21,7 @@ export interface ItemMetaSnapshot {
   hotspots: Record<number, { x: number; y: number }>;
   animationEdits?: AnimationEditSettings;
   scalingOverride?: ScalingOverride;
+  pixelEffects?: PixelEffectSettings;
 }
 
 export interface WorkspaceHistoryOptions {
@@ -109,6 +112,9 @@ export function captureHistoryState(
       ...(item.scalingOverride && item.scalingOverride !== "follow"
         ? { scalingOverride: item.scalingOverride }
         : {}),
+      ...(item.pixelEffects
+        ? { pixelEffects: clonePixelEffects(item.pixelEffects) }
+        : {}),
     };
   }
 
@@ -181,6 +187,7 @@ export function applyHistoryState(
       animation,
       animationEdits: cloneAnimationEdits(meta.animationEdits),
       scalingOverride: meta.scalingOverride ?? "follow",
+      pixelEffects: clonePixelEffects(meta.pixelEffects),
     });
   }
 
@@ -230,6 +237,7 @@ export function historyFingerprint(state: WorkspaceHistoryState): string {
               }),
             m.animationEdits ?? null,
             m.scalingOverride ?? "follow",
+            m.pixelEffects ?? null,
           ]
         : [id];
     }),

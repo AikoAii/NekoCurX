@@ -117,7 +117,7 @@ describe("effective-pipeline", () => {
     expect(res!.appliedStages.autoTrimmed).toBe(true);
     expect(res!.appliedStages.mirrored).toBe(true);
     expect(res!.appliedStages.scalingOverride).toBe("nearest");
-    expect(res!.appliedStages.pixelEffectsHook).toBe(false);
+    expect(res!.appliedStages.pixelEffects).toBe(false);
 
     // 3 active frames in ping-pong -> [0, 1, 2, 1]
     const size16 = res!.animation.sizes.find((s) => s.nominalSize === 16)!;
@@ -167,5 +167,68 @@ describe("effective-pipeline", () => {
     // trim -> (3, 2); pad -> (3, 6); scale 2x -> (6, 12); mirror 32 -> (25, 12)
     const mapped = mapDisplayPointToRawHotspot(meta32, 25, 12);
     expect(mapped).toEqual({ x: 9, y: 12, sourceNominalSize: 32 });
+  });
+
+  it("applies pixelEffects at Stage 3 AFTER scaling (1px stays 1px at 24px and 64px) and BEFORE horizontal mirror", () => {
+    const item = makeSolidItem(
+      32,
+      32,
+      { x0: 4, y0: 10, x1: 10, y1: 20 },
+      {
+        pixelEffects: {
+          invertRgb: true,
+          outlineMode: "light",
+          outlineColor: "#FFFFFF",
+          outlineWidth: 1,
+          outlineConnectivity: 4,
+        },
+      }
+    );
+
+    const res = resolveEffectiveCursorAnimation(item, {
+      ...baseOptions,
+      mirrorLeftHanded: true,
+      targetSizes: [24, 64],
+      allowUpscaling: true,
+      downscaleAlgorithm: "nearest",
+      upscaleAlgorithm: "nearest",
+    });
+    expect(res).not.toBeNull();
+    expect(res!.appliedStages.pixelEffects).toBe(true);
+    expect(res!.appliedStages.mirrored).toBe(true);
+
+    const checkOutlineWidth1 = (nominal: number) => {
+      const frame = res!.animation.sizes.find(
+        (s) => s.nominalSize === nominal
+      )!.frames[0];
+      const px = (x: number, y: number) => {
+        const i = (y * frame.width + x) * 4;
+        return [
+          frame.rgbaPixels[i],
+          frame.rgbaPixels[i + 1],
+          frame.rgbaPixels[i + 2],
+          frame.rgbaPixels[i + 3],
+        ];
+      };
+      // Original solid box is on the left side (x <= 10/32); after mirror it sits on the right side
+      const midY = Math.floor(frame.height / 2);
+      const isWhiteOutline = (c: number[]) =>
+        c[0] === 255 && c[1] === 255 && c[2] === 255 && c[3] === 255;
+      // Find leftmost non-transparent pixel on midY (must be the 1px white outline)
+      let leftX = -1;
+      for (let x = 0; x < frame.width; x++) {
+        if (px(x, midY)[3] > 0) {
+          leftX = x;
+          break;
+        }
+      }
+      expect(leftX).toBeGreaterThan(frame.width / 2);
+      expect(isWhiteOutline(px(leftX, midY))).toBe(true);
+      // Next pixel inward should be inverted foreground (NOT white outline)
+      expect(isWhiteOutline(px(leftX + 1, midY))).toBe(false);
+    };
+
+    checkOutlineWidth1(24);
+    checkOutlineWidth1(64);
   });
 });

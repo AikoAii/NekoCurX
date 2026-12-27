@@ -426,4 +426,38 @@ describe("runPreflightCheck", () => {
     const dupStale = withStale.issues.find((i) => i.code === "DUPLICATE_ROLE");
     expect(dupStale?.message).toContain("First.cur");
   });
+
+  it("counts fallback roles as mapped, clears missingCoreRoles, and emits one FALLBACK_ROLES info issue", () => {
+    const coreItems = [
+      "left_ptr",
+      "hand2",
+      "xterm",
+      "watch",
+      "left_ptr_watch",
+      "fleur",
+      "sb_h_double_arrow",
+      "sb_v_double_arrow",
+      "crosshair",
+      "crossed_circle",
+    ].map((role, idx) =>
+      makeItem({
+        id: idx === 0 ? "real-ptr" : `fallback:${role}`,
+        fileName: idx === 0 ? "Normal.cur" : `${role} (fallback)`,
+        assignedRole: role,
+        matchSource: idx === 0 ? "filename" : "fallback",
+        isGeneratedFallback: idx !== 0,
+      })
+    );
+
+    const report = runPreflightCheck(coreItems, baseOptions);
+    expect(report.missingCoreRoles).toEqual([]);
+    expect(report.fallbackCount).toBe(9);
+    expect(report.mappedCount).toBe(10);
+    const fbIssue = report.issues.find((i) => i.code === "FALLBACK_ROLES");
+    expect(fbIssue?.severity).toBe("info");
+    expect(fbIssue?.files).toHaveLength(9);
+    expect(report.issues.some((i) => i.code === "MISSING_CORE_ROLES")).toBe(
+      false
+    );
+  });
 });

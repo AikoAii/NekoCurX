@@ -16,6 +16,7 @@ import type {
   DownscaleAlgorithm,
   FitMode,
   LoadedCursorItem,
+  PixelEffectSettings,
   ScaleAlgorithm,
   ScalingOverride,
   TargetCursorSize,
@@ -56,6 +57,11 @@ interface CursorInspectorProps {
     coalesceKey?: string | null
   ) => void;
   onScalingOverrideChange?: (itemId: string, override: ScalingOverride) => void;
+  onPixelEffectsChange?: (
+    itemId: string,
+    nextEffects: PixelEffectSettings | undefined,
+    coalesceKey?: string | null
+  ) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
@@ -81,6 +87,7 @@ export default function CursorInspector({
   onHotspotChange,
   onAnimationEditChange,
   onScalingOverrideChange,
+  onPixelEffectsChange,
   onNotify,
 }: CursorInspectorProps) {
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
@@ -738,6 +745,7 @@ export default function CursorInspector({
         activeRawFrameDelayMs={activeRawFrameDelayMs}
         effectiveFrameCount={frames.length}
         animationEdits={item.animationEdits}
+        pixelEffects={item.pixelEffects}
         onionSkin={onionSkin}
         wasTrimmed={Boolean(activeSizeMeta?.wasTrimmed)}
         trimSkippedAllTransparent={Boolean(
@@ -758,6 +766,13 @@ export default function CursorInspector({
         onAnimationEditChange={(nextEdits, coalesceKey) => {
           onAnimationEditChange?.(item.id, nextEdits, coalesceKey);
         }}
+        onPixelEffectsChange={
+          onPixelEffectsChange
+            ? (nextEffects, coalesceKey) => {
+                onPixelEffectsChange(item.id, nextEffects, coalesceKey);
+              }
+            : undefined
+        }
       />
 
       {/* Live CSS Cursor Playground */}

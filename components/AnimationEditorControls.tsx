@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Scissors,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import {
   ANIMATION_SPEED_PRESETS,
@@ -15,9 +16,18 @@ import {
   toggleExcludedFrameIndex,
 } from "@/lib/nkx/animation-edits";
 import {
+  OUTLINE_DARK_COLOR,
+  OUTLINE_LIGHT_COLOR,
+  isDefaultPixelEffects,
+  normalizePixelEffects,
+  sanitizeHexColor,
+} from "@/lib/nkx/pixel-effects";
+import {
   MIN_FRAME_DELAY_MS,
   type AnimationEditSettings,
   type LoopMode,
+  type OutlineMode,
+  type PixelEffectSettings,
   type ScalingOverride,
 } from "@/lib/nkx/types";
 import { cn } from "@/lib/utils";
@@ -31,6 +41,7 @@ interface AnimationEditorControlsProps {
   activeRawFrameDelayMs: number;
   effectiveFrameCount: number;
   animationEdits?: AnimationEditSettings;
+  pixelEffects?: PixelEffectSettings;
   onionSkin: boolean;
   wasTrimmed: boolean;
   trimSkippedAllTransparent: boolean;
@@ -38,6 +49,10 @@ interface AnimationEditorControlsProps {
   onToggleOnionSkin: () => void;
   onAnimationEditChange: (
     nextEdits: AnimationEditSettings | undefined,
+    coalesceKey?: string | null
+  ) => void;
+  onPixelEffectsChange?: (
+    nextEffects: PixelEffectSettings | undefined,
     coalesceKey?: string | null
   ) => void;
 }
@@ -66,16 +81,31 @@ export default function AnimationEditorControls({
   activeRawFrameDelayMs,
   effectiveFrameCount,
   animationEdits,
+  pixelEffects,
   onionSkin,
   wasTrimmed,
   trimSkippedAllTransparent,
   trimmedDimensionsLabel,
   onToggleOnionSkin,
   onAnimationEditChange,
+  onPixelEffectsChange,
 }: AnimationEditorControlsProps) {
   const edits = normalizeAnimationEdits(animationEdits);
+  const effects = normalizePixelEffects(pixelEffects);
   const hasEdits = !isDefaultAnimationEdits(edits);
+  const hasEffects = !isDefaultPixelEffects(effects);
   const showAnimationEditor = rawFrameCount > 1 || hasEdits;
+
+  const emitEffects = (
+    patch: Partial<PixelEffectSettings>,
+    coalesceKey?: string | null
+  ) => {
+    const merged = normalizePixelEffects({ ...effects, ...patch });
+    onPixelEffectsChange?.(
+      isDefaultPixelEffects(merged) ? undefined : merged,
+      coalesceKey ?? null
+    );
+  };
 
   const excluded = edits.excludedFrameIndices.filter(
     (idx) => idx >= 0 && idx < rawFrameCount
@@ -174,6 +204,173 @@ export default function AnimationEditorControls({
           ))}
         </select>
       </div>
+
+      {/* Dark-Mode Survival Effects (Invert RGB + Auto Outline) */}
+      {onPixelEffectsChange && (
+        <div
+          className="space-y-2.5 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-3"
+          style={{ borderColor: "var(--border-color)" }}
+          data-testid="pixel-effects-controls"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-link)]" />
+              Effects
+            </span>
+            {hasEffects && (
+              <button
+                type="button"
+                data-testid="effect-reset"
+                onClick={() => onPixelEffectsChange(undefined, null)}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-link)] hover:bg-[var(--accent-soft)]"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="effect-invert-toggle"
+              aria-pressed={effects.invertRgb}
+              onClick={() =>
+                emitEffects({ invertRgb: !effects.invertRgb }, null)
+              }
+              className={cn(
+                "neo-btn-sm inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap px-2.5 text-[11.5px] font-semibold",
+                effects.invertRgb
+                  ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                  : "bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
+              )}
+              title="Invert R/G/B channels before outline while keeping alpha intact"
+            >
+              Invert RGB
+            </button>
+
+            <select
+              aria-label="Auto Outline mode"
+              data-testid="effect-outline-mode"
+              value={effects.outlineMode}
+              onChange={(e) => {
+                const mode = e.target.value as OutlineMode;
+                emitEffects(
+                  {
+                    outlineMode: mode,
+                    outlineColor:
+                      mode === "dark"
+                        ? OUTLINE_DARK_COLOR
+                        : mode === "light"
+                        ? OUTLINE_LIGHT_COLOR
+                        : effects.outlineColor,
+                  },
+                  null
+                );
+              }}
+              className="h-8 min-w-0 flex-1 rounded-md border-[1.5px] bg-[var(--bg-surface)] px-2 text-xs font-semibold text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              style={{ borderColor: "var(--border-color)" }}
+            >
+              <option value="none">Outline: None</option>
+              <option value="light">Outline: Light (#FFF)</option>
+              <option value="dark">Outline: Dark (#111)</option>
+              <option value="custom">Outline: Custom</option>
+            </select>
+          </div>
+
+          {effects.outlineMode !== "none" && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div
+                className="inline-flex rounded-md border-[1.5px] bg-[var(--bg-surface)] p-0.5"
+                style={{ borderColor: "var(--border-color)" }}
+                role="group"
+                aria-label="Outline width"
+              >
+                {([1, 2] as const).map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    data-testid={`effect-outline-width-${w}`}
+                    aria-pressed={effects.outlineWidth === w}
+                    onClick={() => emitEffects({ outlineWidth: w }, null)}
+                    className={cn(
+                      "rounded px-2 py-0.5 font-mono font-semibold",
+                      effects.outlineWidth === w
+                        ? "bg-[var(--accent)] text-white"
+                        : "text-[var(--ink-primary)] hover:bg-[var(--accent-soft)]"
+                    )}
+                  >
+                    {w}px
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="inline-flex rounded-md border-[1.5px] bg-[var(--bg-surface)] p-0.5"
+                style={{ borderColor: "var(--border-color)" }}
+                role="group"
+                aria-label="Outline connectivity"
+              >
+                {([4, 8] as const).map((conn) => (
+                  <button
+                    key={conn}
+                    type="button"
+                    data-testid={`effect-outline-conn-${conn}`}
+                    aria-pressed={effects.outlineConnectivity === conn}
+                    onClick={() =>
+                      emitEffects({ outlineConnectivity: conn }, null)
+                    }
+                    className={cn(
+                      "rounded px-2 py-0.5 font-mono font-semibold",
+                      effects.outlineConnectivity === conn
+                        ? "bg-[var(--accent)] text-white"
+                        : "text-[var(--ink-primary)] hover:bg-[var(--accent-soft)]"
+                    )}
+                  >
+                    {conn}-way
+                  </button>
+                ))}
+              </div>
+
+              {effects.outlineMode === "custom" && (
+                <label className="ml-auto inline-flex items-center gap-1.5 font-mono font-semibold text-[var(--ink-primary)]">
+                  <input
+                    type="color"
+                    aria-label="Custom outline color"
+                    data-testid="effect-outline-color"
+                    value={sanitizeHexColor(
+                      effects.outlineColor,
+                      OUTLINE_LIGHT_COLOR
+                    )}
+                    onChange={(e) =>
+                      emitEffects(
+                        {
+                          outlineColor: sanitizeHexColor(
+                            e.target.value,
+                            OUTLINE_LIGHT_COLOR
+                          ),
+                        },
+                        "outlineColor"
+                      )
+                    }
+                    className="h-6 w-7 cursor-pointer rounded border border-[var(--border-color)] bg-transparent p-0"
+                  />
+                  <span className="text-[10.5px]">
+                    {effects.outlineColor}
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {effects.outlineMode !== "none" && edits.autoTrim && (
+            <p className="text-[11px] leading-snug text-[var(--ink-secondary)]">
+              Outline touching trimmed canvas edges is clipped inside original
+              bounds.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Animation Micro-Editor (visible for multi-frame cursors or active edits) */}
       {showAnimationEditor && (

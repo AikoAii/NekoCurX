@@ -26,8 +26,10 @@ import { safeFolderName } from "@/lib/nkx/theme-builder";
 import { XCURSOR_FORMAT_NOTE } from "@/lib/install-guides";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { buildThemeArchiveAsync } from "@/lib/nkx/worker-client";
+import type { AutoFillStrategy } from "@/lib/nkx/auto-fill";
 import PreflightReportPanel from "./PreflightReportPanel";
 import ExportSuccessBanner from "./ExportSuccessBanner";
+import ExportToolsAccordion from "./ExportToolsAccordion";
 import { cn } from "@/lib/utils";
 
 interface ExportPanelProps {
@@ -38,6 +40,8 @@ interface ExportPanelProps {
   onBuilt: (summary: BuiltThemeSummary | null) => void;
   onExportSettings?: () => { ok: true; fileName: string };
   onImportSettings?: (file: File) => Promise<ImportSettingsOutcome>;
+  onAutoFillMissingRoles?: (strategy: AutoFillStrategy) => void;
+  onClearFallbackRoles?: () => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
@@ -85,6 +89,8 @@ export default function ExportPanel({
   onBuilt,
   onExportSettings,
   onImportSettings,
+  onAutoFillMissingRoles,
+  onClearFallbackRoles,
   onNotify,
 }: ExportPanelProps) {
   const [isBuilding, setIsBuilding] = useState(false);
@@ -686,6 +692,17 @@ export default function ExportPanel({
         failedItems={failedItems}
         onCopied={(msg) => onNotify?.(msg, "info")}
       />
+
+      {/* Opt-In Tools & Share Accordion (collapsed by default) */}
+      {(onAutoFillMissingRoles || onClearFallbackRoles) && (
+        <ExportToolsAccordion
+          missingStandardCount={preflight.missingCoreRoles.length}
+          fallbackCount={preflight.fallbackCount}
+          hasValidCursors={preflight.validCount > 0}
+          onAutoFill={(strategy) => onAutoFillMissingRoles?.(strategy)}
+          onClearFallback={() => onClearFallbackRoles?.()}
+        />
+      )}
 
       {buildError && (
         <div

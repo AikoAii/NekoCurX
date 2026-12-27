@@ -1294,3 +1294,143 @@ test("PR v1.2-A: Animation micro-editor, onion skin, Auto-Trim hotspot round-tri
     "true"
   );
 });
+
+test("PR v1.2-B: Invert RGB + Auto Outline syncs CssCursorPlayground and downloads valid XCursor", async ({
+  page,
+}) => {
+  const { buildBmp32Cur } = await import("../helpers/fixtures");
+  const px = new Uint8ClampedArray(32 * 32 * 4);
+  for (let y = 10; y < 22; y++) {
+    for (let x = 10; x < 22; x++) {
+      const i = (y * 32 + x) * 4;
+      px[i] = 10;
+      px[i + 1] = 20;
+      px[i + 2] = 30;
+      px[i + 3] = 255;
+    }
+  }
+  const curBytes = Buffer.from(buildBmp32Cur(px, 32, 32, { hotspotX: 10, hotspotY: 10 }));
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curBytes },
+  ]);
+  await page.getByText("Normal.cur").first().click();
+
+  const playground = page.locator("[data-cursor-css]");
+  const beforeCss = await playground.getAttribute("data-cursor-css");
+  expect(beforeCss).toBeTruthy();
+
+  await page.getByTestId("effect-invert-toggle").click();
+  await expect(page.getByTestId("effect-invert-toggle")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("effect-outline-mode").selectOption("light");
+  await page.getByTestId("effect-outline-width-1").click();
+
+  await expect
+    .poll(async () => playground.getAttribute("data-cursor-css"))
+    .not.toBe(beforeCss);
+
+  // Download single XCursor and verify valid header
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^XCursor$/i }).click();
+  const download = await downloadPromise;
+  const dlPath = await download.path();
+  const bytes = fs.readFileSync(dlPath!);
+  expect(bytes.subarray(0, 4).toString("ascii")).toBe("Xcur");
+});
+
+test("PR v1.2-B: Multi-select checkbox, atomic Batch Actions (Nudge + Apply effect), and 1x Undo", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32, {
+      hotspotX: 4,
+      hotspotY: 4,
+    })
+  );
+  const curB = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 22, 163, 74, 255), 32, 32, {
+      hotspotX: 6,
+      hotspotY: 6,
+    })
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+    { name: "Link.cur", mimeType: "application/octet-stream", buffer: curB },
+  ]);
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
+
+  // Check both rows via sibling checkboxes
+  await page.getByLabel("Select Normal.cur").check();
+  await page.getByLabel("Select Link.cur").check();
+  await expect(page.getByTestId("batch-action-bar")).toContainText("2 selected");
+
+  // Nudge raw hotspot X +1px (single Undo step)
+  await page.getByTestId("batch-nudge-right").click();
+  await page.getByText("Normal.cur").first().click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await expect(page.getByTestId("inspector-coords")).toContainText("hot (5, 4)");
+
+  // Undo restores Normal.cur hotspot in 1 step
+  await page.getByRole("button", { name: /Undo last edit/i }).click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await expect(page.getByTestId("inspector-coords")).toContainText("hot (4, 4)");
+
+  // Apply scaling + pixel effect atomically
+  await page.getByTestId("batch-apply-toggle").click();
+  await page.getByTestId("batch-scaling-select").selectOption("nearest");
+  await page.getByTestId("batch-effect-select").selectOption("outline-light");
+  await page.getByTestId("batch-apply-confirm").click();
+
+  await expect(page.getByTestId("inspector-scaling-override")).toHaveValue("nearest");
+  await expect(page.getByTestId("effect-outline-mode")).toHaveValue("light");
+
+  // 1x Undo reverts BOTH scaling override and outline effect
+  await page.getByRole("button", { name: /Undo last edit/i }).click();
+  await expect(page.getByTestId("inspector-scaling-override")).toHaveValue("follow");
+  await expect(page.getByTestId("effect-outline-mode")).toHaveValue("none");
+});
+
+test("PR v1.2-B: Partial pack + Tools & Share accordion Fill missing roles -> Fallback badge -> Clear fallback & Undo", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32)
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+  ]);
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+
+  await page.locator("#tab-export").click();
+
+  // Accordion is collapsed by default
+  await expect(page.getByTestId("export-tools-accordion-panel")).toHaveCount(0);
+  await page.getByTestId("export-tools-accordion-toggle").click();
+  await expect(page.getByTestId("export-tools-accordion-panel")).toBeVisible();
+  await expect(page.getByTestId("export-tools-accordion-panel")).toContainText("9 core missing");
+
+  // Fill missing roles (Smart)
+  await page.getByTestId("autofill-run-btn").click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await expect(page.getByTestId("export-tools-accordion-panel")).toContainText("0 core missing");
+  await expect(page.locator('[data-cursor-row="true"]').filter({ hasText: "Fallback" })).toHaveCount(14);
+
+  // Clear fallback removes the 14 generated items; 1x Undo restores them
+  await page.getByTestId("autofill-clear-btn").click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+  await page.getByRole("button", { name: /Undo last edit/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+});

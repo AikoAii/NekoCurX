@@ -608,6 +608,7 @@ export default function NekoCurXStudio() {
                     statusMessage={theme.statusMessage}
                     decodeProgress={theme.decodeProgress}
                     scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
+                    mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
                     onFilterChange={theme.setFilterMode}
                     onFocusItem={theme.setSelectedId}
                     onSelectItem={(id) => {
@@ -618,6 +619,63 @@ export default function NekoCurXStudio() {
                     onRoleChange={theme.handleRoleChange}
                     onSetPrimary={theme.handleSetPrimary}
                     onRemoveItem={theme.handleRemoveItem}
+                    onBatchNudgeHotspots={(ids, dx, dy) => {
+                      const count = theme.handleBatchNudgeHotspots(ids, dx, dy);
+                      if (count > 0) {
+                        showToast(
+                          `Nudged hotspot on ${count} cursor${count === 1 ? "" : "s"}`,
+                          "info"
+                        );
+                      }
+                    }}
+                    onBatchRemoveUnmapped={(ids, count) => {
+                      setConfirmState({
+                        title: `Remove ${count} unmapped cursor${count === 1 ? "" : "s"}?`,
+                        description:
+                          "Selected unmapped cursors will be removed from the workspace. You can restore them with 1× Undo.",
+                        confirmLabel: "Remove unmapped",
+                        onConfirm: () => {
+                          setConfirmState(null);
+                          const removed = theme.handleBatchRemoveUnmapped(ids);
+                          if (removed > 0) {
+                            showToast(
+                              `Removed ${removed} unmapped cursor${removed === 1 ? "" : "s"}`,
+                              "info"
+                            );
+                          }
+                        },
+                      });
+                    }}
+                    onBatchResetRoles={(ids, count) => {
+                      setConfirmState({
+                        title: `Reset roles for ${count} cursor${count === 1 ? "" : "s"}?`,
+                        description:
+                          "Selected cursors will revert to their auto-detected roles (or unmapped if none matched). You can restore previous assignments with 1× Undo.",
+                        confirmLabel: "Reset roles",
+                        onConfirm: () => {
+                          setConfirmState(null);
+                          const changed = theme.handleBatchResetRoles(ids);
+                          if (changed > 0) {
+                            showToast(
+                              `Reset ${changed} role${changed === 1 ? "" : "s"}`,
+                              "info"
+                            );
+                          }
+                        },
+                      });
+                    }}
+                    onBatchApplyScalingEffect={(ids, patch) => {
+                      const changed = theme.handleBatchApplyScalingEffect(
+                        ids,
+                        patch
+                      );
+                      if (changed > 0) {
+                        showToast(
+                          `Updated ${changed} cursor${changed === 1 ? "" : "s"}`,
+                          "success"
+                        );
+                      }
+                    }}
                     onSelectFolder={() => folderInputRef.current?.click()}
                     onCancelImport={handleCancelImport}
                   />
@@ -726,6 +784,7 @@ export default function NekoCurXStudio() {
                             onScalingOverrideChange={
                               theme.handleScalingOverrideChange
                             }
+                            onPixelEffectsChange={theme.handlePixelEffectsChange}
                             onNotify={showToast}
                           />
                         </motion.div>
@@ -749,6 +808,38 @@ export default function NekoCurXStudio() {
                             onBuilt={theme.setBuiltSummary}
                             onExportSettings={theme.handleExportSettings}
                             onImportSettings={theme.handleImportSettings}
+                            onAutoFillMissingRoles={(strategy) => {
+                              const res = theme.handleAutoFillMissingRoles(strategy);
+                              if (res.addedItems.length === 0) {
+                                showToast(
+                                  res.skippedCount > 0
+                                    ? "No matching theme cursors to borrow"
+                                    : "All standard roles are already mapped",
+                                  "info"
+                                );
+                              } else {
+                                const parts: string[] = [];
+                                if (res.borrowedCount > 0) {
+                                  parts.push(`${res.borrowedCount} borrowed`);
+                                }
+                                if (res.geometricCount > 0) {
+                                  parts.push(`${res.geometricCount} procedural`);
+                                }
+                                showToast(
+                                  `Added ${res.addedItems.length} fallback role${res.addedItems.length === 1 ? "" : "s"} (${parts.join(", ")})`,
+                                  "success"
+                                );
+                              }
+                            }}
+                            onClearFallbackRoles={() => {
+                              const removed = theme.handleClearFallbackRoles();
+                              if (removed > 0) {
+                                showToast(
+                                  `Cleared ${removed} fallback role${removed === 1 ? "" : "s"}`,
+                                  "info"
+                                );
+                              }
+                            }}
                             onNotify={showToast}
                           />
                         </motion.div>

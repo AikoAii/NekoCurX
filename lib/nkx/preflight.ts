@@ -50,6 +50,7 @@ export interface PreflightReport {
   failedCount: number;
   mappedCount: number;
   suggestedCount: number;
+  fallbackCount: number;
   extraCount: number;
   estimatedSymlinks: number;
   estimatedBytes: number;
@@ -124,6 +125,7 @@ export function runPreflightCheck(
   const nonSquareFiles: string[] = [];
   const clampedHotspotFiles: string[] = [];
   const suggestedFiles: string[] = [];
+  const fallbackFiles: string[] = [];
   const transparentFiles: string[] = [];
   const transparentDetails: string[] = [];
   let totalTransparentFrames = 0;
@@ -140,6 +142,8 @@ export function runPreflightCheck(
       roleToFiles.set(item.assignedRole, list);
       if (item.matchSource === "suggested") {
         suggestedFiles.push(item.fileName);
+      } else if (item.matchSource === "fallback") {
+        fallbackFiles.push(item.assignedRole);
       }
     } else {
       extraCount++;
@@ -244,6 +248,15 @@ export function runPreflightCheck(
       code: "SUGGESTED_MAPPINGS",
       message: `${suggestedFiles.length} cursor${suggestedFiles.length === 1 ? "" : "s"} mapped automatically via keyword matching. Please review the Suggested badges.`,
       files: suggestedFiles,
+    });
+  }
+
+  if (fallbackFiles.length > 0) {
+    issues.push({
+      severity: "info",
+      code: "FALLBACK_ROLES",
+      message: `${fallbackFiles.length} missing role${fallbackFiles.length === 1 ? "" : "s"} filled via opt-in Fallback (borrowed or procedural).`,
+      files: fallbackFiles,
     });
   }
 
@@ -399,6 +412,7 @@ export function runPreflightCheck(
     failedCount: failedItems.length,
     mappedCount: roleToFiles.size,
     suggestedCount: suggestedFiles.length,
+    fallbackCount: fallbackFiles.length,
     extraCount,
     estimatedSymlinks,
     estimatedBytes,

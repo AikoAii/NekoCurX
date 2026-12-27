@@ -24,6 +24,21 @@ export interface AnimationEditSettings {
   autoTrim: boolean;
 }
 
+export type OutlineMode = "none" | "light" | "dark" | "custom";
+
+export interface PixelEffectSettings {
+  /** Invert R/G/B while preserving original alpha channel (runs BEFORE outline) */
+  invertRgb: boolean;
+  /** Outline preset mode (default "none") */
+  outlineMode: OutlineMode;
+  /** Valid 6-digit hex color used when outlineMode !== "none" */
+  outlineColor: string;
+  /** Outline stroke width in effective pixels (clipped inside canvas bounds) */
+  outlineWidth: 1 | 2;
+  /** Neighbor connectivity for outline dilation */
+  outlineConnectivity: 4 | 8;
+}
+
 export interface CursorFrame {
   width: number;
   height: number;
@@ -74,9 +89,9 @@ export interface LoadedCursorItem {
   detectedRole?: string;
   /** User-selected or detected role ("extras" if unmapped) */
   assignedRole: string;
-  /** Whether mapped via install.inf, exact filename, token suggestion, or manual override */
-  matchSource: "inf" | "filename" | "suggested" | "manual" | "unmapped";
-  /** Human-readable reason when mapped via Layer-3 token/keyword matching */
+  /** Whether mapped via install.inf, exact filename, token suggestion, manual override, or opt-in fallback */
+  matchSource: "inf" | "filename" | "suggested" | "manual" | "fallback" | "unmapped";
+  /** Human-readable reason when mapped via Layer-3 token/keyword matching or auto-fill fallback */
   matchReason?: string;
   /** True if placed into extras/ instead of cursors/ */
   isExtra: boolean;
@@ -84,6 +99,12 @@ export interface LoadedCursorItem {
   animationEdits?: AnimationEditSettings;
   /** Per-cursor scaling filter override ("follow" defers to theme export options) */
   scalingOverride?: ScalingOverride;
+  /** Non-destructive dark-mode survival pixel effects (invert RGB + auto outline) */
+  pixelEffects?: PixelEffectSettings;
+  /** True when synthesized or borrowed via opt-in Fill missing roles */
+  isGeneratedFallback?: boolean;
+  /** Provenance label shown for fallback items (e.g. "Borrowed from left_ptr" or "Procedural fallback") */
+  fallbackSourceLabel?: string;
 }
 
 export interface ThemeBuildOptions {

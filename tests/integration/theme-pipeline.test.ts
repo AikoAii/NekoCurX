@@ -11,6 +11,7 @@ import {
 } from "@/lib/nkx/detector";
 import { readCursorBytes } from "@/lib/nkx/reader";
 import { buildThemeArchive, safeFolderName } from "@/lib/nkx/theme-builder";
+import { AUTO_FILL_ROLES, generateFallbackItems } from "@/lib/nkx/auto-fill";
 import { inspectXcursorHeader } from "@/lib/nkx/xcursor-writer";
 import type { LoadedCursorItem } from "@/lib/nkx/types";
 import { buildAni, buildBmp32Cur, createSolidRgba } from "../helpers/fixtures";
@@ -778,5 +779,83 @@ describe("full theme conversion pipeline", () => {
     ]);
     // speedMultiplier 2 on raw delays [100, 120, 80, 120]
     expect(delays).toEqual([50, 60, 40, 60]);
+  });
+
+  it("exports all 15 valid XCursor files when partial pack uses Auto-Fill smart plus invertRgb and Auto Outline", async () => {
+    const px = new Uint8ClampedArray(32 * 32 * 4);
+    for (let y = 10; y < 22; y++) {
+      for (let x = 10; x < 22; x++) {
+        const i = (y * 32 + x) * 4;
+        px[i] = 10;
+        px[i + 1] = 20;
+        px[i + 2] = 30;
+        px[i + 3] = 255;
+      }
+    }
+    const baseItem: LoadedCursorItem = {
+      id: "partial-ptr",
+      fileName: "Normal.cur",
+      relativePath: "Normal.cur",
+      fileSize: px.byteLength,
+      status: "parsed",
+      rawSizes: [32],
+      detectedRole: "left_ptr",
+      assignedRole: "left_ptr",
+      matchSource: "filename",
+      isExtra: false,
+      pixelEffects: {
+        invertRgb: true,
+        outlineMode: "light",
+        outlineColor: "#FFFFFF",
+        outlineWidth: 1,
+        outlineConnectivity: 4,
+      },
+      animation: {
+        sourceFormat: "CUR",
+        sizes: [
+          {
+            nominalSize: 32,
+            frames: [
+              {
+                width: 32,
+                height: 32,
+                hotspotX: 10,
+                hotspotY: 10,
+                delayMs: 0,
+                rgbaPixels: px,
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const filled = generateFallbackItems([baseItem], "smart");
+    expect(filled.addedItems).toHaveLength(14);
+    const allItems = [baseItem, ...filled.addedItems];
+
+    const summary = await buildThemeArchive(allItems, {
+      themeName: "FilledEffectsTest",
+      comment: "PR v1.2-B test",
+      author: "",
+      inherits: "Adwaita",
+      linuxFriendly: true,
+      targetSizes: [32],
+      allowUpscaling: false,
+    });
+
+    expect(summary.cursorCount).toBe(15);
+    expect(summary.indexThemeContent).toContain("Inherits=Adwaita");
+
+    const zip = await JSZip.loadAsync(await summary.zipBlob.arrayBuffer());
+    const root = "FilledEffectsTest-Linux";
+    for (const role of AUTO_FILL_ROLES) {
+      const entry = zip.file(`${root}/cursors/${role}`);
+      expect(entry, `Missing exported cursor for ${role}`).toBeTruthy();
+      const bytes = await entry!.async("uint8array");
+      const header = inspectXcursorHeader(bytes);
+      expect(header.valid, `Invalid XCursor header for ${role}`).toBe(true);
+      expect(header.sizes).toEqual([32]);
+    }
   });
 });

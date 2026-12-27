@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   FileText,
@@ -20,6 +20,8 @@ import {
   getRoleDescription,
   matchesRoleQuery,
 } from "@/lib/nkx/role-labels";
+import type { BatchScalingEffectPatch } from "@/lib/nkx/batch-actions";
+import BatchActionBar from "./BatchActionBar";
 import CursorCanvas from "./CursorCanvas";
 import { cn } from "@/lib/utils";
 
@@ -42,12 +44,20 @@ interface CursorListPaneProps {
   statusMessage?: string | null;
   decodeProgress: PipelineProgress | null;
   scaleAlgorithm?: ScaleAlgorithm;
+  mirrorLeftHanded?: boolean;
   onFilterChange: (mode: FilterMode) => void;
   onSelectItem: (id: string) => void;
   onFocusItem?: (id: string) => void;
   onRoleChange: (id: string, role: string) => void;
   onSetPrimary?: (role: string, itemId: string) => void;
   onRemoveItem: (id: string) => void;
+  onBatchNudgeHotspots?: (selectedIds: ReadonlySet<string>, dx: number, dy: number) => void;
+  onBatchRemoveUnmapped?: (selectedIds: ReadonlySet<string>, count: number) => void;
+  onBatchResetRoles?: (selectedIds: ReadonlySet<string>, count: number) => void;
+  onBatchApplyScalingEffect?: (
+    selectedIds: ReadonlySet<string>,
+    patch: BatchScalingEffectPatch
+  ) => void;
   onSelectFolder: () => void;
   onCancelImport?: () => void;
 }
@@ -56,7 +66,7 @@ const EXTRAS_EXPLANATION =
   "Unmapped cursors are saved in extras/ inside the ZIP and are not assigned to standard Linux roles automatically.";
 
 function getMappingBadge(item: LoadedCursorItem): {
-  label: "Auto" | "Suggested" | "Manual" | "Unmapped";
+  label: "Auto" | "Suggested" | "Manual" | "Fallback" | "Unmapped";
   title: string;
   className: string;
 } {
@@ -102,6 +112,16 @@ function getMappingBadge(item: LoadedCursorItem): {
         "border-[#115e59]/35 bg-[#ccfbf1] text-[#115e59] dark:border-[#5eead4]/40 dark:bg-[#134e4a] dark:text-[#5eead4]",
     };
   }
+  if (item.matchSource === "fallback") {
+    return {
+      label: "Fallback",
+      title: item.fallbackSourceLabel
+        ? `Fallback: ${item.fallbackSourceLabel}`
+        : item.matchReason ?? "Opt-in fallback cursor for missing role",
+      className:
+        "border-[#3730a3]/35 bg-[#e0e7ff] text-[#3730a3] dark:border-[#c7d2fe]/40 dark:bg-[#312e81] dark:text-[#c7d2fe]",
+    };
+  }
   return {
     label: "Unmapped",
     title: "Unmapped — saved in extras/ inside the ZIP",
@@ -123,21 +143,60 @@ export default function CursorListPane({
   statusMessage,
   decodeProgress,
   scaleAlgorithm = "bilinear",
+  mirrorLeftHanded = false,
   onFilterChange,
   onSelectItem,
   onFocusItem,
   onRoleChange,
   onSetPrimary,
   onRemoveItem,
+  onBatchNudgeHotspots,
+  onBatchRemoveUnmapped,
+  onBatchResetRoles,
+  onBatchApplyScalingEffect,
   onSelectFolder,
   onCancelImport,
 }: CursorListPaneProps) {
   const [query, setQuery] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const selectBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const sourceItems = allItems ?? items;
+  const hasBatchSupport = Boolean(
+    onBatchNudgeHotspots ||
+      onBatchRemoveUnmapped ||
+      onBatchResetRoles ||
+      onBatchApplyScalingEffect
+  );
+
+  // Prune selection automatically whenever items are deleted, cleared, or undone
+  const validItemIdKey = useMemo(
+    () =>
+      sourceItems
+        .filter((i) => i.status === "parsed")
+        .map((i) => i.id)
+        .join("\0"),
+    [sourceItems]
+  );
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validSet = new Set(validItemIdKey ? validItemIdKey.split("\0") : []);
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [validItemIdKey]);
 
   const dupResolution = useMemo(
-    () => resolvePrimaryItemsByRole(allItems ?? items, primaryByRole),
-    [allItems, items, primaryByRole]
+    () => resolvePrimaryItemsByRole(sourceItems, primaryByRole),
+    [sourceItems, primaryByRole]
   );
 
   const visibleItems = useMemo(() => {
@@ -155,6 +214,37 @@ export default function CursorListPane({
       return matchesRoleQuery(i.assignedRole, trimmed);
     });
   }, [items, query]);
+
+  const visibleParsedIds = useMemo(
+    () => visibleItems.filter((i) => i.status === "parsed").map((i) => i.id),
+    [visibleItems]
+  );
+
+  const selectedUnmappedCount = useMemo(() => {
+    if (selectedIds.size === 0) return 0;
+    let count = 0;
+    for (const item of sourceItems) {
+      if (
+        selectedIds.has(item.id) &&
+        (item.isExtra || item.assignedRole === "extras")
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }, [selectedIds, sourceItems]);
+
+  const toggleItemChecked = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
 
   const progressRatio =
     decodeProgress && decodeProgress.total > 0
@@ -312,6 +402,28 @@ export default function CursorListPane({
         </p>
       )}
 
+      {/* Batch Action Bar (visible when 1+ rows checked) */}
+      {hasBatchSupport && selectedIds.size > 0 && (
+        <BatchActionBar
+          selectedCount={selectedIds.size}
+          visibleCount={visibleParsedIds.length}
+          selectedUnmappedCount={selectedUnmappedCount}
+          mirrorLeftHanded={mirrorLeftHanded}
+          onSelectAllFiltered={() => setSelectedIds(new Set(visibleParsedIds))}
+          onClearSelection={() => setSelectedIds(new Set())}
+          onNudgeHotspot={(dx, dy) => onBatchNudgeHotspots?.(selectedIds, dx, dy)}
+          onRemoveUnmapped={() =>
+            onBatchRemoveUnmapped?.(new Set(selectedIds), selectedUnmappedCount)
+          }
+          onResetRoles={() =>
+            onBatchResetRoles?.(new Set(selectedIds), selectedIds.size)
+          }
+          onApplyScalingEffect={(patch) =>
+            onBatchApplyScalingEffect?.(selectedIds, patch)
+          }
+        />
+      )}
+
       {/* Read / Decode Progress + Cancel */}
       {isLoading && (
         <div
@@ -400,22 +512,33 @@ export default function CursorListPane({
                     />
                   )}
 
-                  {/* Select cursor button (sibling to <select> and remove button) */}
-                  <button
-                    ref={(el) => {
-                      if (el) {
-                        selectBtnRefs.current.set(item.id, el);
-                      } else {
-                        selectBtnRefs.current.delete(item.id);
-                      }
-                    }}
-                    type="button"
-                    data-cursor-select="true"
-                    aria-current={isSelected ? "true" : undefined}
-                    onClick={() => onSelectItem(item.id)}
-                    onKeyDown={(e) => handleListKeyDown(e, idx)}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
-                  >
+                  {/* Checkbox + Select cursor button (siblings in DOM so ArrowUp/Down/Home/End stay intact) */}
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    {hasBatchSupport && item.status === "parsed" && (
+                      <input
+                        type="checkbox"
+                        data-cursor-checkbox="true"
+                        aria-label={`Select ${item.fileName}`}
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleItemChecked(item.id)}
+                        className="h-4 w-4 shrink-0 cursor-pointer rounded border-[1.5px] border-[var(--border-color)] accent-[var(--accent)]"
+                      />
+                    )}
+                    <button
+                      ref={(el) => {
+                        if (el) {
+                          selectBtnRefs.current.set(item.id, el);
+                        } else {
+                          selectBtnRefs.current.delete(item.id);
+                        }
+                      }}
+                      type="button"
+                      data-cursor-select="true"
+                      aria-current={isSelected ? "true" : undefined}
+                      onClick={() => onSelectItem(item.id)}
+                      onKeyDown={(e) => handleListKeyDown(e, idx)}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    >
                     {/* Thumbnail */}
                     <span
                       className={cn(
@@ -493,7 +616,8 @@ export default function CursorListPane({
                         </span>
                       )}
                     </span>
-                  </button>
+                    </button>
+                  </div>
 
                   {/* Controls (outside the select button in the DOM) */}
                   {item.status === "parsed" && (

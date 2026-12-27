@@ -4,8 +4,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   BuiltThemeSummary,
   LoadedCursorItem,
+  PixelEffectSettings,
   ThemeBuildOptions,
 } from "@/lib/nkx/types";
+import {
+  clearFallbackRoles,
+  generateFallbackItems,
+  type AutoFillResult,
+  type AutoFillStrategy,
+} from "@/lib/nkx/auto-fill";
+import {
+  applyScalingAndEffectsToSelected,
+  nudgeSelectedHotspots,
+  removeUnmappedItems,
+  resetSelectedRoles,
+  type BatchScalingEffectPatch,
+} from "@/lib/nkx/batch-actions";
 import {
   decodeInfBytes,
   detectCursorRole,
@@ -1148,6 +1162,203 @@ export function useCursorTheme() {
     [commitHistoryState]
   );
 
+  const handlePixelEffectsChange = useCallback(
+    (
+      id: string,
+      nextEffects: PixelEffectSettings | undefined,
+      coalesceKey?: string | null
+    ) => {
+      let changed = false;
+      const nextItems = itemsRef.current.map((item) => {
+        if (item.id !== id) return item;
+        changed = true;
+        return {
+          ...item,
+          pixelEffects: nextEffects,
+        };
+      });
+      if (!changed) return;
+
+      itemsRef.current = nextItems;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(nextItems);
+      commitHistoryState(
+        nextItems,
+        primaryByRoleRef.current,
+        optionsRef.current,
+        coalesceKey ? `pixelFx:${id}:${coalesceKey}` : null
+      );
+    },
+    [commitHistoryState]
+  );
+
+  const handleBatchNudgeHotspots = useCallback(
+    (selectedIds: ReadonlySet<string>, dx: number, dy: number): number => {
+      const result = nudgeSelectedHotspots(
+        itemsRef.current,
+        primaryByRoleRef.current,
+        selectedIds,
+        dx,
+        dy
+      );
+      if (result.changedCount === 0) return 0;
+
+      itemsRef.current = result.items;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(result.items);
+      commitHistoryState(
+        result.items,
+        result.primaryByRole,
+        optionsRef.current
+      );
+      return result.changedCount;
+    },
+    [commitHistoryState]
+  );
+
+  const handleBatchRemoveUnmapped = useCallback(
+    (selectedIds?: ReadonlySet<string>): number => {
+      const result = removeUnmappedItems(
+        itemsRef.current,
+        primaryByRoleRef.current,
+        selectedIds
+      );
+      if (result.changedCount === 0) return 0;
+
+      // Intentionally retain removed items in itemPoolRef so 1× Undo restores them cleanly
+      itemsRef.current = result.items;
+      primaryByRoleRef.current = result.primaryByRole;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(result.items);
+      setPrimaryByRole(result.primaryByRole);
+      setSelectedId((prev) =>
+        prev && result.items.some((i) => i.id === prev)
+          ? prev
+          : result.items[0]?.id ?? null
+      );
+      commitHistoryState(
+        result.items,
+        result.primaryByRole,
+        optionsRef.current
+      );
+      return result.changedCount;
+    },
+    [commitHistoryState]
+  );
+
+  const handleBatchResetRoles = useCallback(
+    (selectedIds: ReadonlySet<string>): number => {
+      const result = resetSelectedRoles(
+        itemsRef.current,
+        primaryByRoleRef.current,
+        selectedIds
+      );
+      if (result.changedCount === 0) return 0;
+
+      const changedPrimary =
+        result.primaryByRole !== primaryByRoleRef.current;
+      itemsRef.current = result.items;
+      primaryByRoleRef.current = result.primaryByRole;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(result.items);
+      if (changedPrimary) {
+        setPrimaryByRole(result.primaryByRole);
+      }
+      commitHistoryState(
+        result.items,
+        result.primaryByRole,
+        optionsRef.current
+      );
+      return result.changedCount;
+    },
+    [commitHistoryState]
+  );
+
+  const handleBatchApplyScalingEffect = useCallback(
+    (
+      selectedIds: ReadonlySet<string>,
+      patch: BatchScalingEffectPatch
+    ): number => {
+      const result = applyScalingAndEffectsToSelected(
+        itemsRef.current,
+        primaryByRoleRef.current,
+        selectedIds,
+        patch
+      );
+      if (result.changedCount === 0) return 0;
+
+      itemsRef.current = result.items;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(result.items);
+      commitHistoryState(
+        result.items,
+        result.primaryByRole,
+        optionsRef.current
+      );
+      return result.changedCount;
+    },
+    [commitHistoryState]
+  );
+
+  const handleAutoFillMissingRoles = useCallback(
+    (strategy: AutoFillStrategy = "smart"): AutoFillResult => {
+      const result = generateFallbackItems(itemsRef.current, strategy);
+      if (result.addedItems.length === 0) {
+        return result;
+      }
+
+      // Store generated fallback items by reference in itemPoolRef for exact 1× Undo/Redo
+      for (const added of result.addedItems) {
+        itemPoolRef.current.set(added.id, added);
+      }
+
+      const nextItems = [...itemsRef.current, ...result.addedItems];
+      itemsRef.current = nextItems;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(nextItems);
+      commitHistoryState(
+        nextItems,
+        primaryByRoleRef.current,
+        optionsRef.current
+      );
+      return result;
+    },
+    [commitHistoryState]
+  );
+
+  const handleClearFallbackRoles = useCallback((): number => {
+    const result = clearFallbackRoles(
+      itemsRef.current,
+      primaryByRoleRef.current
+    );
+    if (result.removedCount === 0) return 0;
+
+    // Keep fallback items in itemPoolRef so 1× Undo restores them cleanly
+    itemsRef.current = result.items;
+    primaryByRoleRef.current = result.primaryByRole;
+    setBuiltSummary(null);
+    setHasManualEdits(true);
+    setItems(result.items);
+    setPrimaryByRole(result.primaryByRole);
+    setSelectedId((prev) =>
+      prev && result.items.some((i) => i.id === prev)
+        ? prev
+        : result.items[0]?.id ?? null
+    );
+    commitHistoryState(
+      result.items,
+      result.primaryByRole,
+      optionsRef.current
+    );
+    return result.removedCount;
+  }, [commitHistoryState]);
+
   const handleRemoveItem = useCallback(
     (id: string) => {
       const nextItems = itemsRef.current.filter((item) => item.id !== id);
@@ -1351,6 +1562,13 @@ export function useCursorTheme() {
     handleHotspotChange,
     handleAnimationEditChange,
     handleScalingOverrideChange,
+    handlePixelEffectsChange,
+    handleBatchNudgeHotspots,
+    handleBatchRemoveUnmapped,
+    handleBatchResetRoles,
+    handleBatchApplyScalingEffect,
+    handleAutoFillMissingRoles,
+    handleClearFallbackRoles,
     handleRemoveItem,
     handleClearAll,
     handleExportSettings,
