@@ -100,6 +100,15 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["--btn-github / #ffffff", light["--btn-github"], "#ffffff"],
       ["--code-comment / --code-bg", light["--code-comment"], light["--code-bg"]],
       ["Edit hotspot active (#e11d48 / #ffffff)", "#e11d48", "#ffffff"],
+      ["SlotBoard Empty badge (--ink-secondary / --bg-subtle)", light["--ink-secondary"], light["--bg-subtle"]],
+      ["SlotBoard swap hint (--accent-warn-ink / --accent-warn)", light["--accent-warn-ink"], light["--accent-warn"]],
+      ["DesktopSim Light HUD primary (#111318 / #f8fafc)", "#111318", "#f8fafc"],
+      ["DesktopSim Light HUD secondary (#334155 / #f8fafc)", "#334155", "#f8fafc"],
+      ["DesktopSim Light wallpaper secondary (#334155 / #eef2f7)", "#334155", "#eef2f7"],
+      ["DesktopSim Light window secondary (#334155 / #ffffff)", "#334155", "#ffffff"],
+      ["DesktopSim Light mirrored pill (#78350f / #fef3c7)", "#78350f", "#fef3c7"],
+      ["DesktopSim Light forbidden pill (#9f1239 / #ffe4e6)", "#9f1239", "#ffe4e6"],
+      ["Toast dismiss button (--ink-primary / --bg-surface)", light["--ink-primary"], light["--bg-surface"]],
     ];
 
     for (const [label, fg, bg] of pairs) {
@@ -149,6 +158,16 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["--support-bg / #ffffff", dark["--support-bg"], "#ffffff"],
       ["--btn-github / #ffffff", dark["--btn-github"], "#ffffff"],
       ["--code-comment / --code-bg", dark["--code-comment"], dark["--code-bg"]],
+      ["SlotBoard Empty badge (--ink-secondary / --bg-subtle)", dark["--ink-secondary"], dark["--bg-subtle"]],
+      ["SlotBoard swap hint (--accent-warn-ink / --accent-warn)", dark["--accent-warn-ink"], dark["--accent-warn"]],
+      ["DesktopSim Dark HUD primary (#f3f5f8 / #1e2532)", "#f3f5f8", "#1e2532"],
+      ["DesktopSim Dark HUD secondary (#cbd5e1 / #1e2532)", "#cbd5e1", "#1e2532"],
+      ["DesktopSim Dark wallpaper secondary (#cbd5e1 / #161b24)", "#cbd5e1", "#161b24"],
+      ["DesktopSim Dark window secondary (#cbd5e1 / #1f2633)", "#cbd5e1", "#1f2633"],
+      ["DesktopSim Dark window header (#cbd5e1 / #273040)", "#cbd5e1", "#273040"],
+      ["DesktopSim Dark mirrored pill (#fde68a / #451a03)", "#fde68a", "#451a03"],
+      ["DesktopSim Dark forbidden pill (#fda4af / #3f1d24)", "#fda4af", "#3f1d24"],
+      ["Toast dismiss button (--ink-primary / --bg-surface)", dark["--ink-primary"], dark["--bg-surface"]],
     ];
 
     for (const [label, fg, bg] of pairs) {

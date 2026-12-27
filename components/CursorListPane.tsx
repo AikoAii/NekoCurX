@@ -621,7 +621,45 @@ export default function CursorListPane({
 
                   {/* Controls (outside the select button in the DOM) */}
                   {item.status === "parsed" && (
-                    <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-1.5 pl-14 sm:justify-end sm:pl-0">
+                    <div className="flex min-w-0 w-full flex-col gap-1.5 sm:w-auto sm:shrink-0 sm:flex-row sm:items-center sm:justify-end">
+                      <div className="flex min-w-0 w-full items-center gap-1.5 sm:w-auto">
+                        <select
+                          aria-label={`Linux XCursor role for ${item.fileName}`}
+                          title={getRoleDescription(
+                            item.isExtra ? "extras" : item.assignedRole
+                          )}
+                          value={item.isExtra ? "extras" : item.assignedRole}
+                          onChange={(e) => onRoleChange(item.id, e.target.value)}
+                          className={cn(
+                            "min-w-0 flex-1 truncate rounded-[7px] border-[1.5px] px-2.5 py-1.5 text-xs font-semibold outline-none transition-colors duration-100 sm:w-[196px] sm:flex-none sm:px-2",
+                            item.isExtra
+                              ? "border-[var(--border-color)] bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]"
+                              : isSelected
+                              ? "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                              : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] focus:border-[var(--border-color)] focus:bg-[var(--bg-surface)] focus:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          {linuxCursorRoles.map((role) => (
+                            <option key={role} value={role}>
+                              {formatRoleOptionLabel(role)}
+                            </option>
+                          ))}
+                          <option value="extras">
+                            Extra — extras/{sanitizeExtraName(item.fileName)}
+                          </option>
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => onRemoveItem(item.id)}
+                          aria-label={`Remove ${item.fileName}`}
+                          className="shrink-0 rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
+                          title="Remove cursor"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
                       {isDuplicate && !isPrimaryWinner && onSetPrimary && (
                         <button
                           type="button"
@@ -630,46 +668,11 @@ export default function CursorListPane({
                           }
                           aria-label={`Set ${item.fileName} as primary for ${item.assignedRole}`}
                           title={`Export ${item.fileName} as the primary cursor for ${item.assignedRole}`}
-                          className="shrink-0 whitespace-nowrap rounded-[7px] border-[1.5px] border-[var(--border-color)] bg-[var(--bg-btn-secondary)] px-2 py-1 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-note)] hover:text-[#111318]"
+                          className="inline-flex h-7 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-[7px] border-[1.5px] border-[var(--border-color)] bg-[var(--bg-btn-secondary)] px-2.5 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-note)] hover:text-[#111318] sm:order-first sm:w-auto"
                         >
                           Set as primary
                         </button>
                       )}
-                      <select
-                        aria-label={`Linux XCursor role for ${item.fileName}`}
-                        title={getRoleDescription(
-                          item.isExtra ? "extras" : item.assignedRole
-                        )}
-                        value={item.isExtra ? "extras" : item.assignedRole}
-                        onChange={(e) => onRoleChange(item.id, e.target.value)}
-                        className={cn(
-                          "min-w-0 flex-1 truncate rounded-[7px] border-[1.5px] px-2 py-1 text-xs font-semibold outline-none transition-colors duration-100 sm:w-[196px] sm:flex-none sm:py-1.5",
-                          item.isExtra
-                            ? "border-[var(--border-color)] bg-[var(--accent-warn)] text-[var(--accent-warn-ink)]"
-                            : isSelected
-                            ? "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
-                            : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] focus:border-[var(--border-color)] focus:bg-[var(--bg-surface)] focus:text-[var(--ink-primary)]"
-                        )}
-                      >
-                        {linuxCursorRoles.map((role) => (
-                          <option key={role} value={role}>
-                            {formatRoleOptionLabel(role)}
-                          </option>
-                        ))}
-                        <option value="extras">
-                          Extra — extras/{sanitizeExtraName(item.fileName)}
-                        </option>
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.id)}
-                        aria-label={`Remove ${item.fileName}`}
-                        className="shrink-0 rounded-md p-1.5 text-[var(--ink-secondary)] opacity-75 transition-colors hover:bg-[#ffe4e6] hover:text-[#be123c] hover:opacity-100 group-hover:opacity-100 dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af]"
-                        title="Remove cursor"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
                   )}
                 </li>

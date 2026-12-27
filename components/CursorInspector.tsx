@@ -63,6 +63,7 @@ interface CursorInspectorProps {
     coalesceKey?: string | null
   ) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
+  onOpenDesktopSim?: () => void;
 }
 
 type BackdropMode = "mist" | "solid-light" | "checker-dark" | "grid";
@@ -89,6 +90,7 @@ export default function CursorInspector({
   onScalingOverrideChange,
   onPixelEffectsChange,
   onNotify,
+  onOpenDesktopSim,
 }: CursorInspectorProps) {
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
@@ -787,6 +789,7 @@ export default function CursorInspector({
         }
         roleName={roleLabel}
         onCopied={(msg) => onNotify?.(msg, "success")}
+        onOpenDesktopSim={onOpenDesktopSim}
       />
 
       {/* XCursor Binary Spec (debounced 200ms with fixed-height row to prevent layout shift) */}

@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AlertTriangle, Loader2, Upload, X } from "lucide-react";
+import {
+  AlertTriangle,
+  LayoutGrid,
+  List,
+  Loader2,
+  Monitor,
+  Upload,
+  X,
+} from "lucide-react";
 import { useCursorTheme } from "@/hooks/useCursorTheme";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
 import { ACCEPT_FILES } from "@/lib/site";
@@ -18,13 +26,17 @@ import SiteFooter from "./SiteFooter";
 import WorkspaceBar from "./WorkspaceBar";
 import CursorListPane from "./CursorListPane";
 import CursorInspector from "./CursorInspector";
+import DesktopSimulator from "./DesktopSimulator";
 import ExportPanel from "./ExportPanel";
+import SlotBoard from "./SlotBoard";
 import ToastNotification, { type ToastItem } from "./ToastNotification";
 import ConfirmDialog from "./ConfirmDialog";
 import { cn } from "@/lib/utils";
 
 type RightTab = "inspect" | "export";
 type MobileTab = "list" | "inspect" | "export";
+type LeftView = "list" | "slots";
+type PreviewMode = "playground" | "desktop-sim";
 
 interface PendingConfirmAction {
   title: string;
@@ -38,6 +50,8 @@ export default function NekoCurXStudio() {
   const [isDragging, setIsDragging] = useState(false);
   const [rightTab, setRightTab] = useState<RightTab>("inspect");
   const [mobileTab, setMobileTab] = useState<MobileTab>("list");
+  const [leftView, setLeftView] = useState<LeftView>("list");
+  const [previewMode, setPreviewMode] = useState<PreviewMode>("playground");
   const [guideTab, setGuideTab] = useState<InstallGuideTabId>("hyprland");
   const [togglePlaySignal, setTogglePlaySignal] = useState(0);
   const [toast, setToast] = useState<ToastItem | null>(null);
@@ -171,6 +185,8 @@ export default function NekoCurXStudio() {
       theme.handleClearAll();
       setRightTab("inspect");
       setMobileTab("list");
+      setLeftView("list");
+      setPreviewMode("playground");
       if (scrollTargetId) {
         setTimeout(() => {
           document
@@ -228,6 +244,7 @@ export default function NekoCurXStudio() {
     }
     setRightTab("inspect");
     setMobileTab("list");
+    setPreviewMode("playground");
     window.scrollTo({ top: 0, behavior: "smooth" });
     showToast(
       hadUserWorkspace
@@ -240,6 +257,7 @@ export default function NekoCurXStudio() {
     theme.handleRestoreWorkspace();
     setRightTab("inspect");
     setMobileTab("list");
+    setPreviewMode("playground");
     window.scrollTo({ top: 0, behavior: "smooth" });
     showToast("Returned to your workspace", "info");
   }, [theme, showToast]);
@@ -527,6 +545,7 @@ export default function NekoCurXStudio() {
               />
 
               {/* Mobile 3-view switcher (< 1024px) */}
+              {previewMode !== "desktop-sim" && (
               <div
                 role="tablist"
                 aria-label="Workspace views"
@@ -584,10 +603,78 @@ export default function NekoCurXStudio() {
                   );
                 })}
               </div>
+              )}
+
+              {/* Full-width Desktop Simulator vs Balanced 2-Column Workspace */}
+              {previewMode === "desktop-sim" ? (
+                <DesktopSimulator
+                  items={theme.items}
+                  primaryByRole={theme.primaryByRole}
+                  options={exportOptions}
+                  onClose={() => setPreviewMode("playground")}
+                  onNotify={showToast}
+                />
+              ) : (
+              <>
+              {/* Compact Workspace View Toggle (List | Slot Board + Desktop Sim shortcut) */}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  role="tablist"
+                  aria-label="Cursor organizer view"
+                  className="inline-flex items-center gap-1 rounded-[9px] border-[1.5px] bg-[var(--bg-surface)] p-1"
+                  style={{ borderColor: "var(--border-color)" }}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="view-toggle-list"
+                    aria-selected={leftView === "list"}
+                    onClick={() => setLeftView("list")}
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold transition-colors",
+                      leftView === "list"
+                        ? "bg-[var(--accent-note)] text-[#111318]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" aria-hidden="true" />
+                    List
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="view-toggle-slots"
+                    aria-selected={leftView === "slots"}
+                    onClick={() => {
+                      setLeftView("slots");
+                      setMobileTab("list");
+                    }}
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold transition-colors",
+                      leftView === "slots"
+                        ? "bg-[var(--accent-note)] text-[#111318]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                    )}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                    Slot Board
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="workspace-desktop-sim-btn"
+                  onClick={() => setPreviewMode("desktop-sim")}
+                  className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-note)] hover:text-[#111318]"
+                >
+                  <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                  Desktop Sim
+                </button>
+              </div>
 
               {/* Balanced 2-Column Workspace */}
               <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-                {/* Left: Scrollable Cursor List */}
+                {/* Left: Scrollable Cursor List or 15-Role Slot Board */}
                 <div
                   id="mobile-panel-list"
                   className={cn(
@@ -595,90 +682,114 @@ export default function NekoCurXStudio() {
                     mobileTab === "list" ? "block" : "hidden"
                   )}
                 >
-                  <CursorListPane
-                    items={theme.filteredItems}
-                    allItems={theme.items}
-                    selectedId={theme.selectedItem?.id ?? null}
-                    filterMode={theme.filterMode}
-                    counts={theme.counts}
-                    duplicateRoles={duplicateRolesSet}
-                    primaryByRole={theme.primaryByRole}
-                    infFileName={theme.infFileName}
-                    isLoading={theme.isLoading}
-                    statusMessage={theme.statusMessage}
-                    decodeProgress={theme.decodeProgress}
-                    scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
-                    mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
-                    onFilterChange={theme.setFilterMode}
-                    onFocusItem={theme.setSelectedId}
-                    onSelectItem={(id) => {
-                      theme.setSelectedId(id);
-                      setRightTab("inspect");
-                      setMobileTab("inspect");
-                    }}
-                    onRoleChange={theme.handleRoleChange}
-                    onSetPrimary={theme.handleSetPrimary}
-                    onRemoveItem={theme.handleRemoveItem}
-                    onBatchNudgeHotspots={(ids, dx, dy) => {
-                      const count = theme.handleBatchNudgeHotspots(ids, dx, dy);
-                      if (count > 0) {
-                        showToast(
-                          `Nudged hotspot on ${count} cursor${count === 1 ? "" : "s"}`,
-                          "info"
+                  {leftView === "slots" ? (
+                    <SlotBoard
+                      items={theme.items}
+                      selectedId={theme.selectedItem?.id ?? null}
+                      primaryByRole={theme.primaryByRole}
+                      linuxFriendly={theme.options.linuxFriendly}
+                      scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
+                      targetSizes={theme.options.targetSizes}
+                      fitMode={theme.options.fitMode}
+                      allowUpscaling={theme.options.allowUpscaling}
+                      upscaleAlgorithm={theme.options.upscaleAlgorithm}
+                      downscaleAlgorithm={theme.options.downscaleAlgorithm}
+                      mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
+                      onSelectItem={(id) => {
+                        theme.setSelectedId(id);
+                        setRightTab("inspect");
+                        setMobileTab("inspect");
+                      }}
+                      onRoleChange={theme.handleRoleChange}
+                      onSetPrimary={theme.handleSetPrimary}
+                      onNotify={showToast}
+                    />
+                  ) : (
+                    <CursorListPane
+                      items={theme.filteredItems}
+                      allItems={theme.items}
+                      selectedId={theme.selectedItem?.id ?? null}
+                      filterMode={theme.filterMode}
+                      counts={theme.counts}
+                      duplicateRoles={duplicateRolesSet}
+                      primaryByRole={theme.primaryByRole}
+                      infFileName={theme.infFileName}
+                      isLoading={theme.isLoading}
+                      statusMessage={theme.statusMessage}
+                      decodeProgress={theme.decodeProgress}
+                      scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
+                      mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
+                      onFilterChange={theme.setFilterMode}
+                      onFocusItem={theme.setSelectedId}
+                      onSelectItem={(id) => {
+                        theme.setSelectedId(id);
+                        setRightTab("inspect");
+                        setMobileTab("inspect");
+                      }}
+                      onRoleChange={theme.handleRoleChange}
+                      onSetPrimary={theme.handleSetPrimary}
+                      onRemoveItem={theme.handleRemoveItem}
+                      onBatchNudgeHotspots={(ids, dx, dy) => {
+                        const count = theme.handleBatchNudgeHotspots(ids, dx, dy);
+                        if (count > 0) {
+                          showToast(
+                            `Nudged hotspot on ${count} cursor${count === 1 ? "" : "s"}`,
+                            "info"
+                          );
+                        }
+                      }}
+                      onBatchRemoveUnmapped={(ids, count) => {
+                        setConfirmState({
+                          title: `Remove ${count} unmapped cursor${count === 1 ? "" : "s"}?`,
+                          description:
+                            "Selected unmapped cursors will be removed from the workspace. You can restore them with 1× Undo.",
+                          confirmLabel: "Remove unmapped",
+                          onConfirm: () => {
+                            setConfirmState(null);
+                            const removed = theme.handleBatchRemoveUnmapped(ids);
+                            if (removed > 0) {
+                              showToast(
+                                `Removed ${removed} unmapped cursor${removed === 1 ? "" : "s"}`,
+                                "info"
+                              );
+                            }
+                          },
+                        });
+                      }}
+                      onBatchResetRoles={(ids, count) => {
+                        setConfirmState({
+                          title: `Reset roles for ${count} cursor${count === 1 ? "" : "s"}?`,
+                          description:
+                            "Selected cursors will revert to their auto-detected roles (or unmapped if none matched). You can restore previous assignments with 1× Undo.",
+                          confirmLabel: "Reset roles",
+                          onConfirm: () => {
+                            setConfirmState(null);
+                            const changed = theme.handleBatchResetRoles(ids);
+                            if (changed > 0) {
+                              showToast(
+                                `Reset ${changed} role${changed === 1 ? "" : "s"}`,
+                                "info"
+                              );
+                            }
+                          },
+                        });
+                      }}
+                      onBatchApplyScalingEffect={(ids, patch) => {
+                        const changed = theme.handleBatchApplyScalingEffect(
+                          ids,
+                          patch
                         );
-                      }
-                    }}
-                    onBatchRemoveUnmapped={(ids, count) => {
-                      setConfirmState({
-                        title: `Remove ${count} unmapped cursor${count === 1 ? "" : "s"}?`,
-                        description:
-                          "Selected unmapped cursors will be removed from the workspace. You can restore them with 1× Undo.",
-                        confirmLabel: "Remove unmapped",
-                        onConfirm: () => {
-                          setConfirmState(null);
-                          const removed = theme.handleBatchRemoveUnmapped(ids);
-                          if (removed > 0) {
-                            showToast(
-                              `Removed ${removed} unmapped cursor${removed === 1 ? "" : "s"}`,
-                              "info"
-                            );
-                          }
-                        },
-                      });
-                    }}
-                    onBatchResetRoles={(ids, count) => {
-                      setConfirmState({
-                        title: `Reset roles for ${count} cursor${count === 1 ? "" : "s"}?`,
-                        description:
-                          "Selected cursors will revert to their auto-detected roles (or unmapped if none matched). You can restore previous assignments with 1× Undo.",
-                        confirmLabel: "Reset roles",
-                        onConfirm: () => {
-                          setConfirmState(null);
-                          const changed = theme.handleBatchResetRoles(ids);
-                          if (changed > 0) {
-                            showToast(
-                              `Reset ${changed} role${changed === 1 ? "" : "s"}`,
-                              "info"
-                            );
-                          }
-                        },
-                      });
-                    }}
-                    onBatchApplyScalingEffect={(ids, patch) => {
-                      const changed = theme.handleBatchApplyScalingEffect(
-                        ids,
-                        patch
-                      );
-                      if (changed > 0) {
-                        showToast(
-                          `Updated ${changed} cursor${changed === 1 ? "" : "s"}`,
-                          "success"
-                        );
-                      }
-                    }}
-                    onSelectFolder={() => folderInputRef.current?.click()}
-                    onCancelImport={handleCancelImport}
-                  />
+                        if (changed > 0) {
+                          showToast(
+                            `Updated ${changed} cursor${changed === 1 ? "" : "s"}`,
+                            "success"
+                          );
+                        }
+                      }}
+                      onSelectFolder={() => folderInputRef.current?.click()}
+                      onCancelImport={handleCancelImport}
+                    />
+                  )}
                 </div>
 
                 {/* Right: Sticky Tabbed Panel (Inspect | Export) */}
@@ -786,6 +897,7 @@ export default function NekoCurXStudio() {
                             }
                             onPixelEffectsChange={theme.handlePixelEffectsChange}
                             onNotify={showToast}
+                            onOpenDesktopSim={() => setPreviewMode("desktop-sim")}
                           />
                         </motion.div>
                       ) : (
@@ -848,6 +960,8 @@ export default function NekoCurXStudio() {
                   </div>
                 </aside>
               </div>
+              </>
+              )}
             </div>
           )}
         </main>

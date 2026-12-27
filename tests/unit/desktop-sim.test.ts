@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildSimulatorRoleCacheKey,
+  pickSimulatorCursorSize,
+  resolveSimulatorRoleBindings,
+} from "@/lib/nkx/desktop-sim";
+import type { LoadedCursorItem, ThemeBuildOptions } from "@/lib/nkx/types";
+
+function makeItem(
+  id: string,
+  fileName: string,
+  assignedRole: string,
+  matchSource: LoadedCursorItem["matchSource"] = "filename",
+  extras: Partial<LoadedCursorItem> = {}
+): LoadedCursorItem {
+  return {
+    id,
+    fileName,
+    relativePath: fileName,
+    fileSize: 128,
+    status: "parsed",
+    rawSizes: [32],
+    assignedRole,
+    matchSource,
+    isExtra: assignedRole === "extras",
+    animation: {
+      sourceFormat: "CUR",
+      sizes: [
+        {
+          nominalSize: 32,
+          frames: [
+            {
+              width: 32,
+              height: 32,
+              hotspotX: 1,
+              hotspotY: 2,
+              delayMs: 100,
+              rgbaPixels: new Uint8ClampedArray(32 * 32 * 4),
+            },
+          ],
+        },
+      ],
+    },
+    ...extras,
+  };
+}
+
+const baseOptions: ThemeBuildOptions = {
+  themeName: "SimTest",
+  comment: "",
+  author: "",
+  linuxFriendly: true,
+  scaleAlgorithm: "bilinear",
+  targetSizes: [24, 32, 48, 64],
+  fitMode: "pad",
+  allowUpscaling: false,
+  mirrorLeftHanded: false,
+};
+
+describe("desktop-sim", () => {
+  it("picks browser-safe cursor sizes <= 64px preferring 32px", () => {
+    expect(pickSimulatorCursorSize([24, 32, 48, 64], true)).toBe(32);
+    expect(pickSimulatorCursorSize([24, 48, 96], true)).toBe(48);
+    expect(pickSimulatorCursorSize([96], true)).toBe(32);
+    expect(pickSimulatorCursorSize([24, 48], false)).toBe(32);
+  });
+
+  it("changes cache key only for the mutated item", () => {
+    const itemA = makeItem("a", "Normal.cur", "left_ptr");
+    const itemB = makeItem("b", "Link.cur", "hand2");
+    const itemBMutated = makeItem("b", "Link.cur", "hand2", "filename", {
+      pixelEffects: {
+        invertRgb: true,
+        outlineMode: "light",
+        outlineColor: "#ffffff",
+        outlineWidth: 1,
+        outlineConnectivity: 8,
+      },
+    });
+
+    const keyA1 = buildSimulatorRoleCacheKey(itemA, baseOptions);
+    const keyA2 = buildSimulatorRoleCacheKey(itemA, baseOptions);
+    const keyB1 = buildSimulatorRoleCacheKey(itemB, baseOptions);
+    const keyB2 = buildSimulatorRoleCacheKey(itemBMutated, baseOptions);
+
+    expect(keyA1).toBe(keyA2);
+    expect(keyB1).not.toBe(keyB2);
+  });
+
+  it("honors primaryByRole and left-handed diagonal swap on bd_double_arrow / fd_double_arrow", () => {
+    const items = [
+      makeItem("p1", "Ptr1.cur", "left_ptr", "filename"),
+      makeItem("p2", "Ptr2.cur", "left_ptr", "manual"),
+      makeItem("fd", "DiagNWSE.cur", "fd_double_arrow", "filename"),
+      makeItem("bd", "DiagNESW.cur", "bd_double_arrow", "filename"),
+    ];
+
+    const normal = resolveSimulatorRoleBindings(items, { left_ptr: "p2" }, baseOptions);
+    expect(normal.left_ptr.item?.id).toBe("p2");
+    expect(normal.left_ptr.sourceLabel).toBe("Manual");
+    expect(normal.fd_double_arrow.item?.id).toBe("fd");
+    expect(normal.bd_double_arrow.item?.id).toBe("bd");
+    expect(normal.pencil.item).toBeNull();
+    expect(normal.pencil.sourceLabel).toBe("Missing");
+
+    const mirrored = resolveSimulatorRoleBindings(
+      items,
+      { left_ptr: "p2" },
+      { ...baseOptions, mirrorLeftHanded: true }
+    );
+    expect(mirrored.bd_double_arrow.sourceRole).toBe("fd_double_arrow");
+    expect(mirrored.bd_double_arrow.item?.id).toBe("fd");
+    expect(mirrored.fd_double_arrow.sourceRole).toBe("bd_double_arrow");
+    expect(mirrored.fd_double_arrow.item?.id).toBe("bd");
+  });
+});

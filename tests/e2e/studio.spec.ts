@@ -1434,3 +1434,181 @@ test("PR v1.2-B: Partial pack + Tools & Share accordion Fill missing roles -> Fa
   await page.getByRole("button", { name: /Undo last edit/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 });
+
+test("PR v1.2-C: Slot Board renders 15 roles, assigns empty slots + Undo, resolves duplicates, and shows left-handed swap hints", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32));
+  const curB = Buffer.from(buildBmp32Cur(createSolidRgba(32, 32, 234, 179, 8, 255), 32, 32));
+  const curC = Buffer.from(buildBmp32Cur(createSolidRgba(32, 32, 22, 163, 74, 255), 32, 32));
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+    { name: "NormalCopy.cur", mimeType: "application/octet-stream", buffer: curB },
+    { name: "ExtraSpark.cur", mimeType: "application/octet-stream", buffer: curC },
+  ]);
+
+  // Move NormalCopy.cur to left_ptr to create a duplicate conflict
+  await page.getByLabel("Linux XCursor role for NormalCopy.cur").selectOption("left_ptr");
+
+  // Switch List -> Slot Board
+  await page.getByTestId("view-toggle-slots").click();
+  const board = page.getByTestId("slot-board");
+  await expect(board).toBeVisible();
+  await expect(board.locator('[data-slot-card="true"]')).toHaveCount(15);
+  await expect(board.locator('[data-slot-status="empty"]')).toHaveCount(14);
+  await expect(board.locator('[data-slot-role="left_ptr"]')).toContainText("Duplicate (2)");
+
+  // Inline Set as primary inside Slot Board
+  await board
+    .locator('[data-slot-role="left_ptr"]')
+    .getByRole("button", { name: /Set .* as primary/i })
+    .click();
+  await expect(board.locator('[data-slot-role="left_ptr"]')).toContainText("NormalCopy.cur");
+
+  // Click-to-assign picker on empty hand2 slot -> assigns ExtraSpark.cur
+  await board.locator('[data-slot-assign="hand2"]').click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("dialog").getByText("ExtraSpark.cur").click();
+  await expect(board.locator('[data-slot-role="hand2"]')).toHaveAttribute(
+    "data-slot-status",
+    "manual"
+  );
+  await expect(board.locator('[data-slot-status="empty"]')).toHaveCount(13);
+
+  // Undo reverts hand2 assignment
+  await page.getByRole("button", { name: /Undo last edit/i }).click();
+  await expect(board.locator('[data-slot-role="hand2"]')).toHaveAttribute(
+    "data-slot-status",
+    "empty"
+  );
+
+  // Enable Left-handed mirroring -> diagonal resize cards show swap hints
+  await page.locator("#tab-export").click();
+  await page.getByRole("switch", { name: /Left-handed/i }).click();
+  await expect(board.locator('[data-slot-role="fd_double_arrow"]')).toContainText(
+    "exports as bd_double_arrow"
+  );
+  await expect(board.locator('[data-slot-role="bd_double_arrow"]')).toContainText(
+    "exports as fd_double_arrow"
+  );
+});
+
+test("PR v1.2-C: Desktop Simulator toggles wallpaper, updates HUD across roles, animates .ani on hover, stops under reduced motion, and clamps drag", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+
+  // Open full-width Desktop Simulator via Playground button
+  await page.getByTestId("open-desktop-sim-btn").click();
+  const sim = page.getByTestId("desktop-simulator");
+  await expect(sim).toBeVisible();
+
+  // Independent Light/Dark wallpaper toggle
+  await page.getByTestId("sim-wallpaper-dark").click();
+  await expect(sim.locator("[data-sim-wallpaper]")).toHaveAttribute(
+    "data-sim-wallpaper",
+    "dark"
+  );
+  await page.getByTestId("sim-wallpaper-light").click();
+  await expect(sim.locator("[data-sim-wallpaper]")).toHaveAttribute(
+    "data-sim-wallpaper",
+    "light"
+  );
+
+  // Hover interactive zones -> HUD updates cleanly
+  const hud = page.getByTestId("desktop-sim-hud");
+  await sim.locator('[data-sim-role="hand2"]').first().hover();
+  await expect(hud).toContainText("hand2");
+  await sim.locator('input[data-sim-role="xterm"]').hover();
+  await expect(hud).toContainText("xterm");
+  await sim.locator('[data-sim-role="crossed_circle"]').hover();
+  await expect(hud).toContainText("crossed_circle");
+  await sim.locator('[data-sim-role="left_ptr_watch"]').hover();
+  await expect(hud).toContainText("left_ptr_watch");
+
+  // Hover animated Busy (watch) -> animates frame index > 0
+  const watchZone = sim.locator('[data-sim-role="watch"]');
+  await watchZone.hover();
+  await expect(watchZone).toHaveAttribute("data-sim-animating", "true");
+  await expect
+    .poll(
+      async () => Number((await watchZone.getAttribute("data-sim-anim-frame")) ?? "0"),
+      { timeout: 2500 }
+    )
+    .toBeGreaterThan(0);
+
+  // prefers-reduced-motion stops simulator animation
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(watchZone).toHaveAttribute("data-sim-animating", "false");
+
+  // Drag titlebar far right -> stays clamped inside container without overflow
+  const titlebar = page.getByTestId("sim-window-titlebar");
+  const tbBox = await titlebar.boundingBox();
+  expect(tbBox).toBeTruthy();
+  await page.mouse.move(tbBox!.x + 40, tbBox!.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(tbBox!.x + 800, tbBox!.y + 300, { steps: 6 });
+  await page.mouse.up();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  // Return to Playground
+  await page.getByTestId("close-desktop-sim-btn").click();
+  await expect(page.getByTestId("css-cursor-playground")).toBeVisible();
+});
+
+test("PR v1.2-C: Carry-over UI polish — top toast dismisses via X and 375x812 duplicate row keeps select readable with 0px overflow", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32));
+  const curB = Buffer.from(buildBmp32Cur(createSolidRgba(32, 32, 234, 179, 8, 255), 32, 32));
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  // Load demo triggers top-anchored toast right under sticky header
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  const statusToast = page.locator('[role="status"][aria-live="polite"]').last();
+  await expect(statusToast).toBeVisible();
+  const toastBox = await statusToast.boundingBox();
+  expect(toastBox).toBeTruthy();
+  expect(toastBox!.y).toBeGreaterThanOrEqual(68);
+  expect(toastBox!.y).toBeLessThan(160);
+
+  // Dismiss via X button
+  await statusToast.getByRole("button", { name: /Dismiss notification/i }).click();
+  await expect(statusToast.getByRole("button", { name: /Dismiss notification/i })).toHaveCount(0);
+
+  // Mobile 375x812 duplicate row readability + 0px overflow
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+    { name: "NormalCopy.cur", mimeType: "application/octet-stream", buffer: curB },
+  ]);
+  await page.getByLabel("Linux XCursor role for NormalCopy.cur").selectOption("left_ptr");
+
+  const dupSelect = page.getByLabel("Linux XCursor role for NormalCopy.cur");
+  const selBox = await dupSelect.boundingBox();
+  expect(selBox).toBeTruthy();
+  expect(selBox!.width).toBeGreaterThanOrEqual(200);
+
+  const mobileOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(0);
+});
+
