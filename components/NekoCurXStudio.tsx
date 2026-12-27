@@ -13,6 +13,15 @@ import {
 } from "lucide-react";
 import { useCursorTheme } from "@/hooks/useCursorTheme";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
+import {
+  renderPreviewSheetPng,
+  triggerBlobDownload,
+  type PreviewSheetSurface,
+} from "@/lib/nkx/preview-sheet";
+import {
+  buildWebCursorPack,
+  type WebCursorSize,
+} from "@/lib/nkx/web-cursor-pack";
 import { ACCEPT_FILES } from "@/lib/site";
 import StudioHeader from "./StudioHeader";
 import EmptyStateHero from "./EmptyStateHero";
@@ -29,6 +38,7 @@ import CursorInspector from "./CursorInspector";
 import DesktopSimulator from "./DesktopSimulator";
 import ExportPanel from "./ExportPanel";
 import SlotBoard from "./SlotBoard";
+import SessionRestoreBanner from "./SessionRestoreBanner";
 import ToastNotification, { type ToastItem } from "./ToastNotification";
 import ConfirmDialog from "./ConfirmDialog";
 import { cn } from "@/lib/utils";
@@ -266,6 +276,65 @@ export default function NekoCurXStudio() {
     theme.handleCancelImport();
     showToast("Import cancelled", "info");
   }, [theme, showToast]);
+
+  const handleExportPreviewSheet = useCallback(
+    async (surface: PreviewSheetSurface) => {
+      try {
+        const res = await renderPreviewSheetPng(
+          theme.items,
+          exportOptions,
+          surface
+        );
+        triggerBlobDownload(res.blob, res.fileName);
+        showToast(`Downloaded ${res.fileName}`, "success");
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : "Could not render preview sheet PNG",
+          "info"
+        );
+      }
+    },
+    [exportOptions, showToast, theme.items]
+  );
+
+  const handleExportWebCursorPack = useCallback(
+    async (sizePx: WebCursorSize) => {
+      try {
+        const res = await buildWebCursorPack(
+          theme.items,
+          exportOptions,
+          sizePx
+        );
+        triggerBlobDownload(res.zipBlob, res.fileName);
+        showToast(`Exported ${res.fileName} (${sizePx}px)`, "success");
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : "Could not build web cursor pack",
+          "info"
+        );
+      }
+    },
+    [exportOptions, showToast, theme.items]
+  );
+
+  const handleRestorePersisted = useCallback(async () => {
+    const ok = await theme.handleRestorePersistedSession();
+    if (ok) {
+      setRightTab("inspect");
+      setMobileTab("list");
+      setPreviewMode("playground");
+      showToast("Saved session restored (Undo reset)", "info");
+    } else {
+      showToast("Could not restore saved session", "info");
+    }
+  }, [showToast, theme]);
+
+  const handleDiscardPersisted = useCallback(async () => {
+    await theme.handleDiscardPersistedSession();
+    showToast("Saved session discarded", "info");
+  }, [showToast, theme]);
 
   const handleClearAll = useCallback(() => {
     requestLeaveWorkspace({ actionLabel: "Clear workspace" });
@@ -514,6 +583,14 @@ export default function NekoCurXStudio() {
 
           {theme.items.length === 0 ? (
             <>
+              {theme.savedSessionMeta && (
+                <SessionRestoreBanner
+                  meta={theme.savedSessionMeta}
+                  isRestoring={theme.isRestoringSession}
+                  onRestore={handleRestorePersisted}
+                  onDiscard={handleDiscardPersisted}
+                />
+              )}
               <EmptyStateHero
                 isDragging={isDragging}
                 onSelectFolder={() => folderInputRef.current?.click()}
@@ -951,6 +1028,26 @@ export default function NekoCurXStudio() {
                                   "info"
                                 );
                               }
+                            }}
+                            onExportPreviewSheet={handleExportPreviewSheet}
+                            onExportWebCursorPack={handleExportWebCursorPack}
+                            rememberSession={theme.rememberSession}
+                            sessionByteSize={theme.sessionByteSize}
+                            sessionWarning={theme.sessionWarning}
+                            hasSavedSession={theme.hasPersistedSession}
+                            onToggleRememberSession={(enabled) => {
+                              theme.handleToggleRememberSession(enabled);
+                              showToast(
+                                enabled
+                                  ? "Local session recovery enabled"
+                                  : "Session recovery off — local copy cleared",
+                                "info"
+                              );
+                            }}
+                            onClearSavedSession={() => {
+                              void theme.handleClearSavedSession().then(() => {
+                                showToast("Saved session cleared", "info");
+                              });
                             }}
                             onNotify={showToast}
                           />

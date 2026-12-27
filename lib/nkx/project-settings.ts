@@ -1,17 +1,35 @@
+import {
+  MAX_SPEED_MULTIPLIER,
+  MIN_SPEED_MULTIPLIER,
+  isDefaultAnimationEdits,
+  normalizeAnimationEdits,
+} from "./animation-edits";
 import { linuxCursorRoles } from "./detector";
 import {
+  isDefaultPixelEffects,
+  normalizePixelEffects,
+  sanitizeHexColor,
+} from "./pixel-effects";
+import {
   DEFAULT_TARGET_SIZES,
+  MIN_FRAME_DELAY_MS,
   TARGET_CURSOR_SIZES,
+  type AnimationEditSettings,
   type DownscaleAlgorithm,
   type FitMode,
   type LoadedCursorItem,
+  type LoopMode,
+  type OutlineMode,
+  type PixelEffectSettings,
   type ScaleAlgorithm,
+  type ScalingOverride,
   type TargetCursorSize,
   type ThemeBuildOptions,
 } from "./types";
 
 export const LEGACY_PROJECT_SETTINGS_VERSION = 1 as const;
-export const PROJECT_SETTINGS_VERSION = 2 as const;
+export const LEGACY_PROJECT_SETTINGS_V2_VERSION = 2 as const;
+export const PROJECT_SETTINGS_VERSION = 3 as const;
 export const MAX_PROJECT_SETTINGS_BYTES = 1024 * 1024; // 1 MB
 
 const MAX_SHORT_STRING_LENGTH = 256;
@@ -20,6 +38,9 @@ const MAX_OVERRIDE_KEY_LENGTH = 512;
 const MAX_OVERRIDE_ENTRIES = 1024;
 const MAX_HOTSPOT_SIZE_ENTRIES = 32;
 const MAX_HOTSPOT_COORD = 4096;
+const MAX_FRAME_INDEX = 4096;
+const MAX_FRAME_OVERRIDE_ENTRIES = 512;
+const MAX_FRAME_DELAY_MS = 60000;
 
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const VALID_DOWNSCALE_ALGORITHMS = new Set<DownscaleAlgorithm>([
@@ -33,11 +54,27 @@ const VALID_SCALE_ALGORITHMS = new Set<ScaleAlgorithm>([
   "bicubic",
   "scale2x",
 ]);
+const VALID_SCALING_OVERRIDES = new Set<ScalingOverride>([
+  "follow",
+  "bilinear",
+  "nearest",
+  "bicubic",
+  "scale2x",
+]);
+const VALID_LOOP_MODES = new Set<LoopMode>(["normal", "reverse", "ping-pong"]);
+const VALID_OUTLINE_MODES = new Set<OutlineMode>([
+  "none",
+  "light",
+  "dark",
+  "custom",
+]);
 const VALID_FIT_MODES = new Set<FitMode>(["pad", "stretch"]);
 const VALID_TARGET_SIZES = new Set<number>(TARGET_CURSOR_SIZES);
 const VALID_ROLES = new Set<string>([...linuxCursorRoles, "extras"]);
 const VALID_PRIMARY_ROLES = new Set<string>(linuxCursorRoles);
 const NOMINAL_SIZE_KEY_RE = /^[1-9]\d{0,3}$/;
+const FRAME_INDEX_KEY_RE = /^(0|[1-9]\d{0,3})$/;
+const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 const V1_ROOT_ALLOWED_KEYS = new Set(["version", "options", "overrides"]);
 const V2_ROOT_ALLOWED_KEYS = new Set([
@@ -68,10 +105,32 @@ const V2_OPTIONS_ALLOWED_KEYS = new Set([
   "downscaleAlgorithm",
   "mirrorLeftHanded",
 ]);
-const OVERRIDE_ALLOWED_KEYS = new Set([
+const LEGACY_OVERRIDE_ALLOWED_KEYS = new Set([
   "assignedRole",
   "isExtra",
   "hotspotOverrides",
+]);
+const V3_OVERRIDE_ALLOWED_KEYS = new Set([
+  "assignedRole",
+  "isExtra",
+  "hotspotOverrides",
+  "animationEdits",
+  "scalingOverride",
+  "pixelEffects",
+]);
+const ANIMATION_EDITS_ALLOWED_KEYS = new Set([
+  "speedMultiplier",
+  "loopMode",
+  "excludedFrameIndices",
+  "frameDelayOverrides",
+  "autoTrim",
+]);
+const PIXEL_EFFECTS_ALLOWED_KEYS = new Set([
+  "invertRgb",
+  "outlineMode",
+  "outlineColor",
+  "outlineWidth",
+  "outlineConnectivity",
 ]);
 const HOTSPOT_ALLOWED_KEYS = new Set(["x", "y"]);
 
@@ -84,6 +143,9 @@ export interface ProjectSettingsItemOverride {
   assignedRole?: string;
   isExtra?: boolean;
   hotspotOverrides?: Record<string, ProjectSettingsHotspot>;
+  animationEdits?: AnimationEditSettings;
+  scalingOverride?: ScalingOverride;
+  pixelEffects?: PixelEffectSettings;
 }
 
 export interface ProjectSettingsOptions {
@@ -113,7 +175,7 @@ export type ParseProjectSettingsResult =
   | {
       ok: true;
       settings: ProjectSettingsFile;
-      migratedFromVersion?: typeof LEGACY_PROJECT_SETTINGS_VERSION;
+      migratedFromVersion?: 1 | 2;
     }
   | { ok: false; error: string };
 
@@ -224,7 +286,8 @@ export function serializeProjectSettings(
   const overrides: Record<string, ProjectSettingsItemOverride> = {};
 
   for (const item of items) {
-    if (item.status !== "parsed") continue;
+    // Skip synthetic opt-in fallback items so project settings only record real user files.
+    if (item.status !== "parsed" || item.isGeneratedFallback) continue;
 
     const rawKey = (item.relativePath || item.fileName).trim();
     if (!rawKey || DANGEROUS_KEYS.has(rawKey)) continue;
@@ -255,6 +318,18 @@ export function serializeProjectSettings(
       if (Object.keys(hotspots).length > 0) {
         override.hotspotOverrides = hotspots;
       }
+    }
+
+    if (item.animationEdits && !isDefaultAnimationEdits(item.animationEdits)) {
+      override.animationEdits = normalizeAnimationEdits(item.animationEdits);
+    }
+
+    if (item.scalingOverride && item.scalingOverride !== "follow") {
+      override.scalingOverride = item.scalingOverride;
+    }
+
+    if (item.pixelEffects && !isDefaultPixelEffects(item.pixelEffects)) {
+      override.pixelEffects = normalizePixelEffects(item.pixelEffects);
     }
 
     overrides[rawKey] = override;
@@ -299,7 +374,9 @@ export function serializeProjectSettings(
   if (primaryByRole) {
     const itemById = new Map<string, LoadedCursorItem>();
     for (const item of items) {
-      if (item.status === "parsed") itemById.set(item.id, item);
+      if (item.status === "parsed" && !item.isGeneratedFallback) {
+        itemById.set(item.id, item);
+      }
     }
     for (const [role, itemId] of Object.entries(primaryByRole)) {
       if (DANGEROUS_KEYS.has(role) || !VALID_PRIMARY_ROLES.has(role)) continue;
@@ -334,8 +411,218 @@ export function serializeProjectSettings(
   };
 }
 
+function validateAnimationEdits(
+  rawValue: unknown,
+  entryKey: string
+):
+  | { ok: true; animationEdits: AnimationEditSettings }
+  | { ok: false; error: string } {
+  if (!isPlainObject(rawValue)) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "animationEdits" for "${entryKey}" must be an object.`,
+    };
+  }
+  const keyErr = validateObjectKeys(
+    rawValue,
+    ANIMATION_EDITS_ALLOWED_KEYS,
+    `overrides["${entryKey}"].animationEdits`
+  );
+  if (keyErr) return { ok: false, error: keyErr };
+
+  if (
+    typeof rawValue.speedMultiplier !== "number" ||
+    !Number.isFinite(rawValue.speedMultiplier) ||
+    rawValue.speedMultiplier < MIN_SPEED_MULTIPLIER ||
+    rawValue.speedMultiplier > MAX_SPEED_MULTIPLIER
+  ) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "speedMultiplier" for "${entryKey}" must be between ${MIN_SPEED_MULTIPLIER} and ${MAX_SPEED_MULTIPLIER}.`,
+    };
+  }
+
+  if (
+    typeof rawValue.loopMode !== "string" ||
+    !VALID_LOOP_MODES.has(rawValue.loopMode as LoopMode)
+  ) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "loopMode" for "${entryKey}" must be "normal", "reverse", or "ping-pong".`,
+    };
+  }
+
+  if (typeof rawValue.autoTrim !== "boolean") {
+    return {
+      ok: false,
+      error: `Invalid settings file: "autoTrim" for "${entryKey}" must be a boolean.`,
+    };
+  }
+
+  if (
+    !Array.isArray(rawValue.excludedFrameIndices) ||
+    rawValue.excludedFrameIndices.length > MAX_FRAME_OVERRIDE_ENTRIES
+  ) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "excludedFrameIndices" for "${entryKey}" must be an array (max ${MAX_FRAME_OVERRIDE_ENTRIES} entries).`,
+    };
+  }
+  const seenIdx = new Set<number>();
+  const excluded: number[] = [];
+  for (const idx of rawValue.excludedFrameIndices) {
+    if (
+      typeof idx !== "number" ||
+      !Number.isInteger(idx) ||
+      idx < 0 ||
+      idx > MAX_FRAME_INDEX ||
+      seenIdx.has(idx)
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "excludedFrameIndices" for "${entryKey}" contains an invalid or duplicate frame index.`,
+      };
+    }
+    seenIdx.add(idx);
+    excluded.push(idx);
+  }
+  excluded.sort((a, b) => a - b);
+
+  let frameDelayOverrides: Record<number, number> | undefined;
+  if ("frameDelayOverrides" in rawValue) {
+    if (!isPlainObject(rawValue.frameDelayOverrides)) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "frameDelayOverrides" for "${entryKey}" must be an object.`,
+      };
+    }
+    const rawDelays = rawValue.frameDelayOverrides;
+    const delayKeys = Object.getOwnPropertyNames(rawDelays);
+    if (delayKeys.length > MAX_FRAME_OVERRIDE_ENTRIES) {
+      return {
+        ok: false,
+        error: `Invalid settings file: too many frameDelayOverrides entries for "${entryKey}".`,
+      };
+    }
+    const outDelays: Record<number, number> = {};
+    for (const k of delayKeys) {
+      if (DANGEROUS_KEYS.has(k)) {
+        return {
+          ok: false,
+          error: `Invalid settings file: forbidden key "${k}" in frameDelayOverrides for "${entryKey}".`,
+        };
+      }
+      if (!FRAME_INDEX_KEY_RE.test(k) || Number(k) > MAX_FRAME_INDEX) {
+        return {
+          ok: false,
+          error: `Invalid settings file: invalid frame index key "${k}" in frameDelayOverrides for "${entryKey}".`,
+        };
+      }
+      const val = rawDelays[k];
+      if (
+        typeof val !== "number" ||
+        !Number.isFinite(val) ||
+        val < MIN_FRAME_DELAY_MS ||
+        val > MAX_FRAME_DELAY_MS
+      ) {
+        return {
+          ok: false,
+          error: `Invalid settings file: frame delay "${k}" for "${entryKey}" must be between ${MIN_FRAME_DELAY_MS} and ${MAX_FRAME_DELAY_MS} ms.`,
+        };
+      }
+      outDelays[Number(k)] = Math.round(val);
+    }
+    if (Object.keys(outDelays).length > 0) {
+      frameDelayOverrides = outDelays;
+    }
+  }
+
+  return {
+    ok: true,
+    animationEdits: {
+      speedMultiplier: Math.round(rawValue.speedMultiplier * 100) / 100,
+      loopMode: rawValue.loopMode as LoopMode,
+      excludedFrameIndices: excluded,
+      ...(frameDelayOverrides ? { frameDelayOverrides } : {}),
+      autoTrim: rawValue.autoTrim,
+    },
+  };
+}
+
+function validatePixelEffects(
+  rawValue: unknown,
+  entryKey: string
+):
+  | { ok: true; pixelEffects: PixelEffectSettings }
+  | { ok: false; error: string } {
+  if (!isPlainObject(rawValue)) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "pixelEffects" for "${entryKey}" must be an object.`,
+    };
+  }
+  const keyErr = validateObjectKeys(
+    rawValue,
+    PIXEL_EFFECTS_ALLOWED_KEYS,
+    `overrides["${entryKey}"].pixelEffects`
+  );
+  if (keyErr) return { ok: false, error: keyErr };
+
+  if (typeof rawValue.invertRgb !== "boolean") {
+    return {
+      ok: false,
+      error: `Invalid settings file: "invertRgb" for "${entryKey}" must be a boolean.`,
+    };
+  }
+  if (
+    typeof rawValue.outlineMode !== "string" ||
+    !VALID_OUTLINE_MODES.has(rawValue.outlineMode as OutlineMode)
+  ) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "outlineMode" for "${entryKey}" must be "none", "light", "dark", or "custom".`,
+    };
+  }
+  if (
+    typeof rawValue.outlineColor !== "string" ||
+    !HEX_COLOR_RE.test(rawValue.outlineColor.trim())
+  ) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "outlineColor" for "${entryKey}" must be a valid hex color (#RGB or #RRGGBB).`,
+    };
+  }
+  if (rawValue.outlineWidth !== 1 && rawValue.outlineWidth !== 2) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "outlineWidth" for "${entryKey}" must be 1 or 2.`,
+    };
+  }
+  if (
+    rawValue.outlineConnectivity !== 4 &&
+    rawValue.outlineConnectivity !== 8
+  ) {
+    return {
+      ok: false,
+      error: `Invalid settings file: "outlineConnectivity" for "${entryKey}" must be 4 or 8.`,
+    };
+  }
+
+  return {
+    ok: true,
+    pixelEffects: {
+      invertRgb: rawValue.invertRgb,
+      outlineMode: rawValue.outlineMode as OutlineMode,
+      outlineColor: sanitizeHexColor(rawValue.outlineColor),
+      outlineWidth: rawValue.outlineWidth,
+      outlineConnectivity: rawValue.outlineConnectivity,
+    },
+  };
+}
+
 function validateOverrides(
-  rawOverridesValue: unknown
+  rawOverridesValue: unknown,
+  allowV3Fields: boolean
 ):
   | { ok: true; overrides: Record<string, ProjectSettingsItemOverride> }
   | { ok: false; error: string } {
@@ -380,7 +667,7 @@ function validateOverrides(
 
     const entryKeyError = validateObjectKeys(
       rawEntry,
-      OVERRIDE_ALLOWED_KEYS,
+      allowV3Fields ? V3_OVERRIDE_ALLOWED_KEYS : LEGACY_OVERRIDE_ALLOWED_KEYS,
       `overrides["${entryKey}"]`
     );
     if (entryKeyError) return { ok: false, error: entryKeyError };
@@ -500,6 +787,37 @@ function validateOverrides(
       validatedEntry.hotspotOverrides = validatedHotspots;
     }
 
+    if (allowV3Fields && "animationEdits" in rawEntry) {
+      const animRes = validateAnimationEdits(rawEntry.animationEdits, entryKey);
+      if (!animRes.ok) return animRes;
+      if (!isDefaultAnimationEdits(animRes.animationEdits)) {
+        validatedEntry.animationEdits = animRes.animationEdits;
+      }
+    }
+
+    if (allowV3Fields && "scalingOverride" in rawEntry) {
+      if (
+        typeof rawEntry.scalingOverride !== "string" ||
+        !VALID_SCALING_OVERRIDES.has(rawEntry.scalingOverride as ScalingOverride)
+      ) {
+        return {
+          ok: false,
+          error: `Invalid settings file: invalid "scalingOverride" for "${entryKey}".`,
+        };
+      }
+      if (rawEntry.scalingOverride !== "follow") {
+        validatedEntry.scalingOverride = rawEntry.scalingOverride as ScalingOverride;
+      }
+    }
+
+    if (allowV3Fields && "pixelEffects" in rawEntry) {
+      const fxRes = validatePixelEffects(rawEntry.pixelEffects, entryKey);
+      if (!fxRes.ok) return fxRes;
+      if (!isDefaultPixelEffects(fxRes.pixelEffects)) {
+        validatedEntry.pixelEffects = fxRes.pixelEffects;
+      }
+    }
+
     validatedOverrides[entryKey] = validatedEntry;
   }
 
@@ -593,11 +911,12 @@ export function parseProjectSettingsJson(
   const version = parsed.version;
   if (
     version !== LEGACY_PROJECT_SETTINGS_VERSION &&
+    version !== LEGACY_PROJECT_SETTINGS_V2_VERSION &&
     version !== PROJECT_SETTINGS_VERSION
   ) {
     return {
       ok: false,
-      error: `Unsupported settings file version (expected version ${LEGACY_PROJECT_SETTINGS_VERSION} or ${PROJECT_SETTINGS_VERSION}).`,
+      error: `Unsupported settings file version (expected version ${LEGACY_PROJECT_SETTINGS_VERSION}, ${LEGACY_PROJECT_SETTINGS_V2_VERSION}, or ${PROJECT_SETTINGS_VERSION}).`,
     };
   }
 
@@ -645,7 +964,10 @@ export function parseProjectSettingsJson(
     };
   }
 
-  const overridesResult = validateOverrides(parsed.overrides);
+  const overridesResult = validateOverrides(
+    parsed.overrides,
+    version === PROJECT_SETTINGS_VERSION
+  );
   if (!overridesResult.ok) return overridesResult;
 
   if (version === LEGACY_PROJECT_SETTINGS_VERSION) {
@@ -766,6 +1088,9 @@ export function parseProjectSettingsJson(
 
   return {
     ok: true,
+    ...(version === LEGACY_PROJECT_SETTINGS_V2_VERSION
+      ? { migratedFromVersion: LEGACY_PROJECT_SETTINGS_V2_VERSION }
+      : {}),
     settings: {
       version: PROJECT_SETTINGS_VERSION,
       options: {
@@ -801,7 +1126,8 @@ export function applyProjectSettings(
   const fileNameIndices = new Map<string, number[]>();
 
   items.forEach((item, index) => {
-    if (item.status !== "parsed") return;
+    // Skip synthetic fallback items so settings overrides apply only to real user cursors.
+    if (item.status !== "parsed" || item.isGeneratedFallback) return;
     if (item.relativePath) {
       exactPathIndex.set(item.relativePath, index);
     }
@@ -905,6 +1231,28 @@ export function applyProjectSettings(
       isExtra,
       matchSource,
       animation: nextAnimation,
+      ...(override.animationEdits !== undefined
+        ? {
+            animationEdits: isDefaultAnimationEdits(override.animationEdits)
+              ? undefined
+              : normalizeAnimationEdits(override.animationEdits),
+          }
+        : {}),
+      ...(override.scalingOverride !== undefined
+        ? {
+            scalingOverride:
+              override.scalingOverride === "follow"
+                ? undefined
+                : override.scalingOverride,
+          }
+        : {}),
+      ...(override.pixelEffects !== undefined
+        ? {
+            pixelEffects: isDefaultPixelEffects(override.pixelEffects)
+              ? undefined
+              : normalizePixelEffects(override.pixelEffects),
+          }
+        : {}),
     };
     appliedCount += 1;
   };

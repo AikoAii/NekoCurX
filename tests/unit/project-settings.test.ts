@@ -100,7 +100,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
 
-    expect(parsed.settings.version).toBe(2);
+    expect(parsed.settings.version).toBe(3);
     expect(parsed.migratedFromVersion).toBeUndefined();
     expect(parsed.settings.options).toEqual(baseOptions);
 
@@ -166,12 +166,12 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(parseProjectSettingsJson("null").ok).toBe(false);
     expect(
       parseProjectSettingsJson(
-        JSON.stringify({ version: 3, options: baseOptions, overrides: {} })
+        JSON.stringify({ version: 4, options: baseOptions, overrides: {} })
       ).ok
     ).toBe(false);
     expect(
       parseProjectSettingsJson(
-        JSON.stringify({ version: "2", options: baseOptions, overrides: {} })
+        JSON.stringify({ version: "3", options: baseOptions, overrides: {} })
       ).ok
     ).toBe(false);
   });
@@ -196,7 +196,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     if (!parsed.ok) return;
 
     expect(parsed.migratedFromVersion).toBe(1);
-    expect(parsed.settings.version).toBe(2);
+    expect(parsed.settings.version).toBe(3);
     expect(parsed.settings.options).toEqual({
       themeName: "LegacyTheme",
       author: "OldAuthor",
@@ -430,7 +430,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     ];
 
     const settings = {
-      version: 2 as const,
+      version: 3 as const,
       options: baseOptions,
       overrides: {
         // Should fall back to unique basename even though folder changed
@@ -550,6 +550,181 @@ describe("project-settings schema, validation, and pure apply helper", () => {
           overrides: {},
           primaryByRole: { left_ptr: "   " },
         })
+      ).ok
+    ).toBe(false);
+  });
+
+  it("migrates valid version 2 settings to version 3 and rejects v3-only fields in v2", () => {
+    const v2Payload = {
+      version: 2,
+      options: baseOptions,
+      overrides: {
+        "Normal.cur": { assignedRole: "left_ptr", isExtra: false },
+      },
+      primaryByRole: { left_ptr: "Normal.cur" },
+    };
+    const parsed = parseProjectSettingsJson(JSON.stringify(v2Payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.migratedFromVersion).toBe(2);
+    expect(parsed.settings.version).toBe(3);
+    expect(parsed.settings.primaryByRole).toEqual({ left_ptr: "Normal.cur" });
+
+    // v2 must reject v3-only scalingOverride field
+    const v2WithV3 = parseProjectSettingsJson(
+      JSON.stringify({
+        ...v2Payload,
+        overrides: {
+          "Normal.cur": {
+            assignedRole: "left_ptr",
+            isExtra: false,
+            scalingOverride: "scale2x",
+          },
+        },
+      })
+    );
+    expect(v2WithV3.ok).toBe(false);
+  });
+
+  it("round-trips v3 animationEdits, scalingOverride, and pixelEffects while skipping synthetic fallback items", () => {
+    const real = makeCursorItem({
+      id: "real",
+      fileName: "Busy.ani",
+      relativePath: "Pack/Busy.ani",
+      assignedRole: "watch",
+    });
+    real.animationEdits = {
+      speedMultiplier: 1.5,
+      loopMode: "ping-pong",
+      excludedFrameIndices: [1, 3],
+      frameDelayOverrides: { 0: 80, 2: 120 },
+      autoTrim: true,
+    };
+    real.scalingOverride = "nearest";
+    real.pixelEffects = {
+      invertRgb: true,
+      outlineMode: "custom",
+      outlineColor: "#0f0",
+      outlineWidth: 2,
+      outlineConnectivity: 4,
+    };
+
+    const syntheticFallback = makeCursorItem({
+      id: "fb",
+      fileName: "fallback-hand2.cur",
+      relativePath: "fallback/hand2.cur",
+      assignedRole: "hand2",
+      matchSource: "fallback",
+    });
+    syntheticFallback.isGeneratedFallback = true;
+
+    const serialized = serializeProjectSettings(
+      [real, syntheticFallback],
+      baseOptions,
+      { watch: "real", hand2: "fb" }
+    );
+    expect(serialized.version).toBe(3);
+    // Synthetic fallback items are excluded from both overrides and primaryByRole
+    expect(Object.keys(serialized.overrides)).toEqual(["Pack/Busy.ani"]);
+    expect(serialized.primaryByRole).toEqual({ watch: "Pack/Busy.ani" });
+
+    const parsed = parseProjectSettingsJson(JSON.stringify(serialized));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const freshReal = makeCursorItem({
+      id: "real2",
+      fileName: "Busy.ani",
+      relativePath: "Pack/Busy.ani",
+      assignedRole: "watch",
+    });
+    const freshFallback = makeCursorItem({
+      id: "fb2",
+      fileName: "Busy.ani", // even with matching basename, synthetic fallback must be skipped
+      relativePath: "Pack/Busy.ani",
+      assignedRole: "watch",
+      matchSource: "fallback",
+    });
+    freshFallback.isGeneratedFallback = true;
+
+    const applied = applyProjectSettings(
+      [freshReal, freshFallback],
+      parsed.settings
+    );
+    expect(applied.appliedCount).toBe(1);
+    expect(applied.items[0].animationEdits).toEqual(real.animationEdits);
+    expect(applied.items[0].scalingOverride).toBe("nearest");
+    expect(applied.items[0].pixelEffects).toEqual({
+      invertRgb: true,
+      outlineMode: "custom",
+      outlineColor: "#00FF00",
+      outlineWidth: 2,
+      outlineConnectivity: 4,
+    });
+    expect(applied.items[1].animationEdits).toBeUndefined();
+    expect(applied.items[1].scalingOverride).toBeUndefined();
+    expect(applied.items[1].pixelEffects).toBeUndefined();
+  });
+
+  it("rejects invalid v3 fields (hex color, negative index, delay < 16ms, bad loopMode, proto keys)", () => {
+    const baseV3 = (override: Record<string, unknown>) =>
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 3,
+          options: baseOptions,
+          overrides: { "Busy.ani": override },
+        })
+      );
+
+    expect(
+      baseV3({
+        pixelEffects: {
+          invertRgb: false,
+          outlineMode: "custom",
+          outlineColor: "not-a-hex",
+          outlineWidth: 1,
+          outlineConnectivity: 8,
+        },
+      }).ok
+    ).toBe(false);
+
+    expect(
+      baseV3({
+        animationEdits: {
+          speedMultiplier: 1,
+          loopMode: "normal",
+          excludedFrameIndices: [-1],
+          autoTrim: false,
+        },
+      }).ok
+    ).toBe(false);
+
+    expect(
+      baseV3({
+        animationEdits: {
+          speedMultiplier: 1,
+          loopMode: "normal",
+          excludedFrameIndices: [],
+          frameDelayOverrides: { 0: 8 },
+          autoTrim: false,
+        },
+      }).ok
+    ).toBe(false);
+
+    expect(
+      baseV3({
+        animationEdits: {
+          speedMultiplier: 1,
+          loopMode: "bounce",
+          excludedFrameIndices: [],
+          autoTrim: false,
+        },
+      }).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        `{"version":3,"options":${JSON.stringify(baseOptions)},"overrides":{"Busy.ani":{"animationEdits":{"speedMultiplier":1,"loopMode":"normal","excludedFrameIndices":[],"frameDelayOverrides":{"__proto__":100},"autoTrim":false}}}}`
       ).ok
     ).toBe(false);
   });

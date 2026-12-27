@@ -63,6 +63,16 @@ import {
   type UndoStack,
 } from "@/lib/nkx/undo-stack";
 import {
+  clearPersistedSession,
+  extractSessionMeta,
+  loadPersistedSession,
+  readRememberSessionPref,
+  savePersistedSession,
+  writeRememberSessionPref,
+  type PersistedInputSource,
+  type PersistedSessionMeta,
+} from "@/lib/nkx/session-store";
+import {
   applyHistoryState,
   captureHistoryState,
   hasTrackedOptionChange,
@@ -118,7 +128,7 @@ export type ImportSettingsOutcome =
       unmatchedCount: number;
       clampedCount: number;
       ignoredAmbiguousCount: number;
-      migratedFromVersion?: 1;
+      migratedFromVersion?: 1 | 2;
     }
   | { ok: false; error: string };
 
@@ -304,7 +314,15 @@ export function useCursorTheme() {
   const [undoStackState, setUndoStackState] = useState<
     UndoStack<WorkspaceHistoryState>
   >(() => createUndoStack(captureHistoryState([], {}, DEFAULT_OPTIONS)));
+  const [rememberSession, setRememberSession] = useState(false);
+  const [savedSessionMeta, setSavedSessionMeta] =
+    useState<PersistedSessionMeta | null>(null);
+  const [hasPersistedSession, setHasPersistedSession] = useState(false);
+  const [sessionByteSize, setSessionByteSize] = useState(0);
+  const [sessionWarning, setSessionWarning] = useState<string | null>(null);
+  const [isRestoringSession, setIsRestoringSession] = useState(false);
 
+  const sessionSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const importRunIdRef = useRef(0);
   const importAbortRef = useRef<AbortController | null>(null);
   // Holds item object references (including deleted items) so Undo restores them without cloning pixel buffers
@@ -1420,6 +1438,182 @@ export function useCursorTheme() {
     setWarnings([]);
   }, []);
 
+  // Load opt-in session preference and check IndexedDB for an existing recovery snapshot on mount
+  useEffect(() => {
+    let active = true;
+    const pref = readRememberSessionPref();
+    setRememberSession(pref);
+
+    void loadPersistedSession().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setSavedSessionMeta(extractSessionMeta(res.record));
+        setHasPersistedSession(true);
+        setSessionByteSize(res.record.byteSize);
+      } else if (res.reason === "corrupt" || res.reason === "version") {
+        // Safely discard unreadable/old schema record without crashing
+        void clearPersistedSession();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (sessionSaveTimerRef.current) {
+        clearTimeout(sessionSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const persistCurrentWorkspaceNow = useCallback(async () => {
+    const currentItems = itemsRef.current;
+    if (currentItems.length === 0) return;
+    if (inputSource === "Demo") return;
+
+    const safeInputSource: PersistedInputSource =
+      inputSource === "ZIP Archive" ||
+      inputSource === "Folder" ||
+      inputSource === "Files"
+        ? inputSource
+        : null;
+
+    const result = await savePersistedSession({
+      items: currentItems,
+      options: optionsRef.current,
+      primaryByRole: primaryByRoleRef.current,
+      inputSource: safeInputSource,
+      infFileName,
+      selectedId,
+    });
+
+    if (result.ok) {
+      setHasPersistedSession(true);
+      setSessionByteSize(result.byteSize);
+      setSessionWarning(null);
+      setSavedSessionMeta(null);
+    } else {
+      setSessionWarning(result.error);
+    }
+  }, [infFileName, inputSource, selectedId]);
+
+  // Debounced auto-save (~600 ms) ONLY when opt-in is ON and NOT in Demo Mode
+  useEffect(() => {
+    if (!rememberSession) return;
+    if (items.length === 0 || inputSource === "Demo") return;
+
+    if (sessionSaveTimerRef.current) {
+      clearTimeout(sessionSaveTimerRef.current);
+    }
+    sessionSaveTimerRef.current = setTimeout(() => {
+      void persistCurrentWorkspaceNow();
+    }, 600);
+
+    return () => {
+      if (sessionSaveTimerRef.current) {
+        clearTimeout(sessionSaveTimerRef.current);
+      }
+    };
+  }, [
+    rememberSession,
+    items,
+    options,
+    primaryByRole,
+    selectedId,
+    inputSource,
+    infFileName,
+    persistCurrentWorkspaceNow,
+  ]);
+
+  const handleToggleRememberSession = useCallback(
+    (enabled: boolean) => {
+      setRememberSession(enabled);
+      writeRememberSessionPref(enabled);
+      if (sessionSaveTimerRef.current) {
+        clearTimeout(sessionSaveTimerRef.current);
+        sessionSaveTimerRef.current = null;
+      }
+
+      if (!enabled) {
+        // Turning OFF immediately deletes saved local session for privacy
+        void clearPersistedSession().then(() => {
+          setHasPersistedSession(false);
+          setSavedSessionMeta(null);
+          setSessionByteSize(0);
+          setSessionWarning(null);
+        });
+        return;
+      }
+
+      if (itemsRef.current.length > 0 && inputSource !== "Demo") {
+        void persistCurrentWorkspaceNow();
+      }
+    },
+    [inputSource, persistCurrentWorkspaceNow]
+  );
+
+  const handleClearSavedSession = useCallback(async () => {
+    if (sessionSaveTimerRef.current) {
+      clearTimeout(sessionSaveTimerRef.current);
+      sessionSaveTimerRef.current = null;
+    }
+    await clearPersistedSession();
+    setHasPersistedSession(false);
+    setSavedSessionMeta(null);
+    setSessionByteSize(0);
+    setSessionWarning(null);
+  }, []);
+
+  const handleDiscardPersistedSession = useCallback(async () => {
+    await handleClearSavedSession();
+  }, [handleClearSavedSession]);
+
+  const handleRestorePersistedSession = useCallback(async (): Promise<boolean> => {
+    setIsRestoringSession(true);
+    try {
+      const res = await loadPersistedSession();
+      if (!res.ok) {
+        setSavedSessionMeta(null);
+        setHasPersistedSession(false);
+        return false;
+      }
+      const record = res.record;
+      const pool = new Map<string, LoadedCursorItem>();
+      for (const item of record.items) {
+        pool.set(item.id, item);
+      }
+
+      itemPoolRef.current = pool;
+      itemsRef.current = record.items;
+      primaryByRoleRef.current = record.primaryByRole;
+      optionsRef.current = record.options;
+
+      // Reset Undo/Redo history on reload; restore only main workspace state
+      resetHistoryState(record.items, record.primaryByRole, record.options, false);
+
+      setItems(record.items);
+      setPrimaryByRole(record.primaryByRole);
+      setOptions(record.options);
+      setInfFileName(record.infFileName);
+      setInfMapping(null);
+      setInputSource(record.inputSource);
+      setSelectedId(
+        record.selectedId && record.items.some((i) => i.id === record.selectedId)
+          ? record.selectedId
+          : record.items[0]?.id ?? null
+      );
+      setFilterMode("all");
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setSavedWorkspace(null);
+      setSavedSessionMeta(null);
+      setHasPersistedSession(true);
+      setSessionByteSize(record.byteSize);
+      setSessionWarning(null);
+      return true;
+    } finally {
+      setIsRestoringSession(false);
+    }
+  }, [resetHistoryState]);
+
   const updateOptions = useCallback(
     (patch: Partial<ThemeBuildOptions>) => {
       const nextOptions = { ...optionsRef.current, ...patch };
@@ -1573,6 +1767,16 @@ export function useCursorTheme() {
     handleClearAll,
     handleExportSettings,
     handleImportSettings,
+    rememberSession,
+    savedSessionMeta,
+    hasPersistedSession,
+    sessionByteSize,
+    sessionWarning,
+    isRestoringSession,
+    handleToggleRememberSession,
+    handleClearSavedSession,
+    handleRestorePersistedSession,
+    handleDiscardPersistedSession,
     canUndo: canUndoStack(undoStackState),
     canRedo: canRedoStack(undoStackState),
     handleUndo,

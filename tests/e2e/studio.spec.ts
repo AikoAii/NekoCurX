@@ -986,7 +986,7 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   expect(savedPath).toBeTruthy();
   const savedJson = fs.readFileSync(savedPath!, "utf8");
   const parsedJson = JSON.parse(savedJson);
-  expect(parsedJson.version).toBe(2);
+  expect(parsedJson.version).toBe(3);
   expect(parsedJson.options.themeName).toBe("SavedRin");
   expect(parsedJson.options.scaleAlgorithm).toBe("bicubic");
   expect(parsedJson.options.downscaleAlgorithm).toBe("bicubic");
@@ -1611,4 +1611,181 @@ test("PR v1.2-C: Carry-over UI polish — top toast dismisses via X and 375x812 
   );
   expect(mobileOverflow).toBeLessThanOrEqual(0);
 });
+
+test("PR v1.2-D: Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accordion work cleanly", async ({
+  page,
+}) => {
+  const JSZip = (await import("jszip")).default;
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+
+  await page.locator("#tab-export").click();
+
+  // Accordion starts collapsed
+  const toggle = page.getByTestId("export-tools-accordion-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(page.getByTestId("export-tools-accordion-panel")).toBeVisible();
+
+  // Remember session locally starts OFF by default
+  await expect(page.getByTestId("session-remember-toggle")).toHaveAttribute(
+    "aria-checked",
+    "false"
+  );
+
+  // Download Preview Sheet PNG (Dark surface) and verify PNG magic bytes
+  await page.getByTestId("preview-sheet-surface-dark").click();
+  const sheetPromise = page.waitForEvent("download");
+  await page.getByTestId("preview-sheet-download-btn").click();
+  const sheetDl = await sheetPromise;
+  expect(sheetDl.suggestedFilename()).toBe("Shima Rin-preview.png");
+  const sheetBytes = fs.readFileSync((await sheetDl.path())!);
+  expect(Array.from(sheetBytes.subarray(0, 8))).toEqual([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+
+  // Download Web Cursor Pack ZIP (32px) and verify archive contents
+  const webPromise = page.waitForEvent("download");
+  await page.getByTestId("web-pack-download-btn").click();
+  const webDl = await webPromise;
+  expect(webDl.suggestedFilename()).toBe("Shima Rin-Web.zip");
+  const zipBytes = fs.readFileSync((await webDl.path())!);
+  const zip = await JSZip.loadAsync(zipBytes);
+  const entryNames = Object.keys(zip.files);
+  expect(entryNames).toContain("cursors.css");
+  expect(entryNames).toContain("cursors-animate.js");
+  expect(entryNames).toContain("demo.html");
+  expect(entryNames).toContain("README.txt");
+  expect(entryNames).toContain("cursors/left_ptr.png");
+  expect(entryNames).toContain("cursors/watch-0.png");
+
+  // Confirm 0px horizontal overflow with expanded accordion
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("PR v1.2-D: Opt-in IndexedDB session recovery persists non-demo workspace, resets Undo on restore, ignores Demo Theme, and clears when toggled OFF", async ({
+  page,
+}) => {
+  const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
+  const curA = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 43, 89, 255, 255), 32, 32, {
+      hotspotX: 2,
+      hotspotY: 3,
+    })
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.locator('input[type="file"][accept*=".zip"]').setInputFiles([
+    { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
+  ]);
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+
+  // Customize theme name and role
+  await page.getByLabel("Linux XCursor role for Normal.cur").selectOption("hand2");
+  await page.locator("#tab-export").click();
+  await page.locator("#nkx-theme-name").fill("RecoveredPack");
+
+  // Enable Remember session locally
+  await page.getByTestId("export-tools-accordion-toggle").click();
+  await page.getByTestId("session-remember-toggle").click();
+  await expect(page.getByTestId("session-remember-toggle")).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+  await expect
+    .poll(() => page.getByTestId("session-usage-text").textContent(), {
+      timeout: 3000,
+    })
+    .not.toBe("0.00 MB / 50 MB");
+
+  // Reload -> non-destructive Restore Banner appears without overwriting landing
+  await page.reload();
+  const banner = page.getByTestId("session-restore-banner");
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText("RecoveredPack");
+  await expect(banner).toContainText("1 cursor");
+
+  // Load Demo Theme -> must NOT overwrite saved RecoveredPack session
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.waitForTimeout(900); // exceed 600ms debounce window
+
+  await page.reload();
+  await expect(page.getByTestId("session-restore-banner")).toContainText(
+    "RecoveredPack"
+  );
+
+  // Restore -> restores main state AND resets Undo/Redo to disabled
+  await page.getByTestId("session-restore-btn").click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
+  await expect(page.getByLabel("Linux XCursor role for Normal.cur")).toHaveValue(
+    "hand2"
+  );
+  await expect(
+    page.getByRole("button", { name: /Undo last edit/i })
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Redo edit/i })).toBeDisabled();
+
+  // Turn toggle OFF -> immediately deletes saved session from IndexedDB
+  await page.locator("#tab-export").click();
+  await page.getByTestId("export-tools-accordion-toggle").click();
+  await page.getByTestId("session-remember-toggle").click();
+  await expect(page.getByTestId("session-remember-toggle")).toHaveAttribute(
+    "aria-checked",
+    "false"
+  );
+  await page.reload();
+  await expect(page.getByTestId("session-restore-banner")).toHaveCount(0);
+});
+
+test("PR v1.2-D: Legacy v1 and v2 settings JSON migrate cleanly to v3", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /^Try Demo$/i }).click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.locator("#tab-export").click();
+
+  const settingsInput = page.getByLabel("Import project settings JSON");
+  const v2Legacy = {
+    version: 2,
+    options: {
+      themeName: "FromV2",
+      author: "Migrator",
+      comment: "v2 test",
+      inherits: "Adwaita",
+      linuxFriendly: true,
+      scaleAlgorithm: "bilinear",
+      targetSizes: [32, 48],
+      fitMode: "pad",
+      allowUpscaling: false,
+      upscaleAlgorithm: "nearest",
+      downscaleAlgorithm: "bilinear",
+      mirrorLeftHanded: false,
+    },
+    overrides: {},
+  };
+
+  await settingsInput.setInputFiles({
+    name: "legacy-v2.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(v2Legacy), "utf8"),
+  });
+  await expect(
+    page.locator("#panel-export").getByText(/migrated from v2/i)
+  ).toBeVisible();
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("FromV2");
+});
+
 

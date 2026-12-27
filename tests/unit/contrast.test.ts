@@ -109,6 +109,15 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["DesktopSim Light mirrored pill (#78350f / #fef3c7)", "#78350f", "#fef3c7"],
       ["DesktopSim Light forbidden pill (#9f1239 / #ffe4e6)", "#9f1239", "#ffe4e6"],
       ["Toast dismiss button (--ink-primary / --bg-surface)", light["--ink-primary"], light["--bg-surface"]],
+      ["Preview Sheet Light title (#111318 / #f8fafc)", "#111318", "#f8fafc"],
+      ["Preview Sheet Light label (#334155 / #ffffff)", "#334155", "#ffffff"],
+      ["Preview Sheet Light thumb muted (#334155 / #f1f5f9)", "#334155", "#f1f5f9"],
+      ["Preview Sheet Light fallback badge (#3730a3 / #e0e7ff)", "#3730a3", "#e0e7ff"],
+      ["Preview Sheet Light suggested badge (#115e59 / #ccfbf1)", "#115e59", "#ccfbf1"],
+      ["Preview Sheet Light missing badge (#9f1239 / #ffe4e6)", "#9f1239", "#ffe4e6"],
+      ["SessionRestoreBanner text (--ink-primary / --accent-soft)", light["--ink-primary"], light["--accent-soft"]],
+      ["SessionRestoreBanner theme (--accent-link / --accent-soft)", light["--accent-link"], light["--accent-soft"]],
+      ["SessionRestoreBanner discard (--ink-primary / --bg-btn-secondary)", light["--ink-primary"], light["--bg-btn-secondary"]],
     ];
 
     for (const [label, fg, bg] of pairs) {
@@ -168,6 +177,15 @@ describe("WCAG AA contrast tokens (app/globals.css)", () => {
       ["DesktopSim Dark mirrored pill (#fde68a / #451a03)", "#fde68a", "#451a03"],
       ["DesktopSim Dark forbidden pill (#fda4af / #3f1d24)", "#fda4af", "#3f1d24"],
       ["Toast dismiss button (--ink-primary / --bg-surface)", dark["--ink-primary"], dark["--bg-surface"]],
+      ["Preview Sheet Dark title (#f3f5f8 / #161b24)", "#f3f5f8", "#161b24"],
+      ["Preview Sheet Dark label (#cbd5e1 / #1f2633)", "#cbd5e1", "#1f2633"],
+      ["Preview Sheet Dark thumb muted (#cbd5e1 / #273040)", "#cbd5e1", "#273040"],
+      ["Preview Sheet Dark fallback badge (#c7d2fe / #312e81)", "#c7d2fe", "#312e81"],
+      ["Preview Sheet Dark suggested badge (#5eead4 / #134e4a)", "#5eead4", "#134e4a"],
+      ["Preview Sheet Dark missing badge (#fecdd3 / #4c0519)", "#fecdd3", "#4c0519"],
+      ["SessionRestoreBanner text (--ink-primary / --accent-soft)", dark["--ink-primary"], dark["--accent-soft"]],
+      ["SessionRestoreBanner theme (--accent-link / --accent-soft)", dark["--accent-link"], dark["--accent-soft"]],
+      ["SessionRestoreBanner discard (--ink-primary / --bg-btn-secondary)", dark["--ink-primary"], dark["--bg-btn-secondary"]],
     ];
 
     for (const [label, fg, bg] of pairs) {

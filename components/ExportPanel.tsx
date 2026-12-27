@@ -27,6 +27,8 @@ import { XCURSOR_FORMAT_NOTE } from "@/lib/install-guides";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { buildThemeArchiveAsync } from "@/lib/nkx/worker-client";
 import type { AutoFillStrategy } from "@/lib/nkx/auto-fill";
+import type { PreviewSheetSurface } from "@/lib/nkx/preview-sheet";
+import type { WebCursorSize } from "@/lib/nkx/web-cursor-pack";
 import PreflightReportPanel from "./PreflightReportPanel";
 import ExportSuccessBanner from "./ExportSuccessBanner";
 import ExportToolsAccordion from "./ExportToolsAccordion";
@@ -42,6 +44,14 @@ interface ExportPanelProps {
   onImportSettings?: (file: File) => Promise<ImportSettingsOutcome>;
   onAutoFillMissingRoles?: (strategy: AutoFillStrategy) => void;
   onClearFallbackRoles?: () => void;
+  onExportPreviewSheet?: (surface: PreviewSheetSurface) => Promise<void>;
+  onExportWebCursorPack?: (sizePx: WebCursorSize) => Promise<void>;
+  rememberSession?: boolean;
+  sessionByteSize?: number;
+  sessionWarning?: string | null;
+  hasSavedSession?: boolean;
+  onToggleRememberSession?: (enabled: boolean) => void;
+  onClearSavedSession?: () => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
 }
 
@@ -91,6 +101,14 @@ export default function ExportPanel({
   onImportSettings,
   onAutoFillMissingRoles,
   onClearFallbackRoles,
+  onExportPreviewSheet,
+  onExportWebCursorPack,
+  rememberSession,
+  sessionByteSize,
+  sessionWarning,
+  hasSavedSession,
+  onToggleRememberSession,
+  onClearSavedSession,
   onNotify,
 }: ExportPanelProps) {
   const [isBuilding, setIsBuilding] = useState(false);
@@ -246,8 +264,11 @@ export default function ExportPanel({
     if (result.ignoredAmbiguousCount > 0) {
       details.push(`${result.ignoredAmbiguousCount} ambiguous skipped`);
     }
-    if (result.migratedFromVersion === 1) {
-      details.push("migrated from v1");
+    if (
+      result.migratedFromVersion === 1 ||
+      result.migratedFromVersion === 2
+    ) {
+      details.push(`migrated from v${result.migratedFromVersion}`);
     }
     const msg = `Settings loaded (${details.join(", ")}).`;
     setSettingsFeedback({ tone: "ok", message: msg });
@@ -694,13 +715,25 @@ export default function ExportPanel({
       />
 
       {/* Opt-In Tools & Share Accordion (collapsed by default) */}
-      {(onAutoFillMissingRoles || onClearFallbackRoles) && (
+      {(onAutoFillMissingRoles ||
+        onClearFallbackRoles ||
+        onExportPreviewSheet ||
+        onExportWebCursorPack ||
+        onToggleRememberSession) && (
         <ExportToolsAccordion
           missingStandardCount={preflight.missingCoreRoles.length}
           fallbackCount={preflight.fallbackCount}
           hasValidCursors={preflight.validCount > 0}
-          onAutoFill={(strategy) => onAutoFillMissingRoles?.(strategy)}
-          onClearFallback={() => onClearFallbackRoles?.()}
+          onAutoFill={onAutoFillMissingRoles}
+          onClearFallback={onClearFallbackRoles}
+          onExportPreviewSheet={onExportPreviewSheet}
+          onExportWebCursorPack={onExportWebCursorPack}
+          rememberSession={rememberSession}
+          sessionByteSize={sessionByteSize}
+          sessionWarning={sessionWarning}
+          hasSavedSession={hasSavedSession}
+          onToggleRememberSession={onToggleRememberSession}
+          onClearSavedSession={onClearSavedSession}
         />
       )}
 
