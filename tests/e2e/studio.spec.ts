@@ -663,7 +663,7 @@ test("Partial parse errors display warning 'partial' badge, valid/skipped counts
   ).toBeEnabled();
 });
 
-test("Mapping badges (Auto/Manual/Unmapped/Duplicate) and extras/ explanation display cleanly", async ({
+test("Mapping badges (Auto/Suggested/Manual/Unmapped/Primary/Duplicate), always-visible search, and Set as primary work cleanly", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -673,6 +673,9 @@ test("Mapping badges (Auto/Manual/Unmapped/Duplicate) and extras/ explanation di
   const curB = Buffer.from(
     buildBmp32Cur(createSolidRgba(32, 32, 255, 196, 61, 255), 32, 32)
   );
+  const curFuzzy = Buffer.from(
+    buildBmp32Cur(createSolidRgba(32, 32, 16, 185, 129, 255), 32, 32)
+  );
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
@@ -681,34 +684,66 @@ test("Mapping badges (Auto/Manual/Unmapped/Duplicate) and extras/ explanation di
   await fileInput.setInputFiles([
     { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curA },
     { name: "CustomExtra.cur", mimeType: "application/octet-stream", buffer: curB },
+    {
+      name: "Rin_Busy_v2.cur",
+      mimeType: "application/octet-stream",
+      buffer: curFuzzy,
+    },
   ]);
 
-  // Normal.cur is Auto (filename), CustomExtra.cur is Unmapped -> extras/ note visible
-  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
-  await expect(
-    page.locator('[data-cursor-row="true"]').filter({ hasText: "Normal.cur" })
-  ).toContainText("Auto");
-  await expect(
-    page.locator('[data-cursor-row="true"]').filter({ hasText: "CustomExtra.cur" })
-  ).toContainText("Unmapped");
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(3);
+
+  // Search bar is always visible even when total <= 12
+  await expect(page.getByLabel("Filter cursor list")).toBeVisible();
+
+  const normalRow = page
+    .locator('[data-cursor-row="true"]')
+    .filter({ hasText: "Normal.cur" });
+  const extraRow = page
+    .locator('[data-cursor-row="true"]')
+    .filter({ hasText: "CustomExtra.cur" });
+  const fuzzyRow = page
+    .locator('[data-cursor-row="true"]')
+    .filter({ hasText: "Rin_Busy_v2.cur" });
+
+  // Normal.cur is Auto (filename), Rin_Busy_v2.cur is Suggested, CustomExtra.cur is Unmapped
+  await expect(normalRow).toContainText("Auto");
+  await expect(fuzzyRow).toContainText("Suggested");
+  await expect(extraRow).toContainText("Unmapped");
   await expect(
     page.getByText(
       "Unmapped cursors are saved in extras/ inside the ZIP and are not assigned to standard Linux roles automatically."
     )
   ).toBeVisible();
 
-  // Assign CustomExtra.cur manually to left_ptr -> Manual + Duplicate badges appear
+  // Assign CustomExtra.cur manually to left_ptr -> Primary on Normal.cur, Duplicate + Set as primary on CustomExtra.cur
   await page
     .getByLabel("Linux XCursor role for CustomExtra.cur")
     .selectOption("left_ptr");
-  const extraRow = page
-    .locator('[data-cursor-row="true"]')
-    .filter({ hasText: "CustomExtra.cur" });
   await expect(extraRow).toContainText("Manual");
+  await expect(normalRow).toContainText("Primary");
   await expect(extraRow).toContainText("Duplicate");
+
+  const setExtraPrimaryBtn = extraRow.getByRole("button", {
+    name: /Set CustomExtra\.cur as primary for left_ptr/i,
+  });
+  await expect(setExtraPrimaryBtn).toBeVisible();
+
+  // Click Set as primary -> swaps Primary to CustomExtra.cur and Duplicate + button to Normal.cur
+  await setExtraPrimaryBtn.click();
+  await expect(extraRow).toContainText("Primary");
+  await expect(normalRow).toContainText("Duplicate");
   await expect(
-    page.locator('[data-cursor-row="true"]').filter({ hasText: "Normal.cur" })
-  ).toContainText("Duplicate");
+    normalRow.getByRole("button", {
+      name: /Set Normal\.cur as primary for left_ptr/i,
+    })
+  ).toBeVisible();
+
+  // Keyboard navigation still moves focus between cursor select buttons cleanly
+  const firstSelect = normalRow.locator('[data-cursor-select="true"]');
+  await firstSelect.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(extraRow.locator('[data-cursor-select="true"]')).toBeFocused();
 
   // Preflight summary reflects 1 duplicate role
   await page.locator("#tab-export").click();

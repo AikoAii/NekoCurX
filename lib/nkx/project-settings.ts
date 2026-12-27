@@ -36,9 +36,16 @@ const VALID_SCALE_ALGORITHMS = new Set<ScaleAlgorithm>([
 const VALID_FIT_MODES = new Set<FitMode>(["pad", "stretch"]);
 const VALID_TARGET_SIZES = new Set<number>(TARGET_CURSOR_SIZES);
 const VALID_ROLES = new Set<string>([...linuxCursorRoles, "extras"]);
+const VALID_PRIMARY_ROLES = new Set<string>(linuxCursorRoles);
 const NOMINAL_SIZE_KEY_RE = /^[1-9]\d{0,3}$/;
 
-const ROOT_ALLOWED_KEYS = new Set(["version", "options", "overrides"]);
+const V1_ROOT_ALLOWED_KEYS = new Set(["version", "options", "overrides"]);
+const V2_ROOT_ALLOWED_KEYS = new Set([
+  "version",
+  "options",
+  "overrides",
+  "primaryByRole",
+]);
 const V1_OPTIONS_ALLOWED_KEYS = new Set([
   "themeName",
   "author",
@@ -98,6 +105,8 @@ export interface ProjectSettingsFile {
   version: typeof PROJECT_SETTINGS_VERSION;
   options: ProjectSettingsOptions;
   overrides: Record<string, ProjectSettingsItemOverride>;
+  /** Optional map of logical XCursor role -> winning cursor relativePath */
+  primaryByRole?: Record<string, string>;
 }
 
 export type ParseProjectSettingsResult =
@@ -110,6 +119,7 @@ export type ParseProjectSettingsResult =
 
 export interface ApplyProjectSettingsResult {
   items: LoadedCursorItem[];
+  primaryByRole: Record<string, string>;
   appliedCount: number;
   unmatchedCount: number;
   clampedCount: number;
@@ -208,7 +218,8 @@ export function checkProjectSettingsFileSize(
  */
 export function serializeProjectSettings(
   items: LoadedCursorItem[],
-  options: ThemeBuildOptions
+  options: ThemeBuildOptions,
+  primaryByRole?: Record<string, string>
 ): ProjectSettingsFile {
   const overrides: Record<string, ProjectSettingsItemOverride> = {};
 
@@ -284,6 +295,22 @@ export function serializeProjectSettings(
       ? options.fitMode
       : "pad";
 
+  const serializedPrimaryByRole: Record<string, string> = {};
+  if (primaryByRole) {
+    const itemById = new Map<string, LoadedCursorItem>();
+    for (const item of items) {
+      if (item.status === "parsed") itemById.set(item.id, item);
+    }
+    for (const [role, itemId] of Object.entries(primaryByRole)) {
+      if (DANGEROUS_KEYS.has(role) || !VALID_PRIMARY_ROLES.has(role)) continue;
+      const item = itemById.get(itemId);
+      if (!item || item.isExtra || item.assignedRole !== role) continue;
+      const pathKey = (item.relativePath || item.fileName).trim();
+      if (!pathKey || pathKey.length > MAX_OVERRIDE_KEY_LENGTH) continue;
+      serializedPrimaryByRole[role] = pathKey;
+    }
+  }
+
   return {
     version: PROJECT_SETTINGS_VERSION,
     options: {
@@ -301,6 +328,9 @@ export function serializeProjectSettings(
       mirrorLeftHanded: Boolean(options.mirrorLeftHanded),
     },
     overrides,
+    ...(Object.keys(serializedPrimaryByRole).length > 0
+      ? { primaryByRole: serializedPrimaryByRole }
+      : {}),
   };
 }
 
@@ -476,6 +506,57 @@ function validateOverrides(
   return { ok: true, overrides: validatedOverrides };
 }
 
+function validatePrimaryByRole(
+  rawValue: unknown
+):
+  | { ok: true; primaryByRole: Record<string, string> }
+  | { ok: false; error: string } {
+  if (!isPlainObject(rawValue)) {
+    return {
+      ok: false,
+      error: 'Invalid settings file: "primaryByRole" must be an object.',
+    };
+  }
+
+  const keys = Object.getOwnPropertyNames(rawValue);
+  if (keys.length > VALID_PRIMARY_ROLES.size) {
+    return {
+      ok: false,
+      error: 'Invalid settings file: too many entries in "primaryByRole".',
+    };
+  }
+
+  const out: Record<string, string> = {};
+  for (const role of keys) {
+    if (DANGEROUS_KEYS.has(role)) {
+      return {
+        ok: false,
+        error: `Invalid settings file: forbidden key "${role}" in primaryByRole.`,
+      };
+    }
+    if (!VALID_PRIMARY_ROLES.has(role)) {
+      return {
+        ok: false,
+        error: `Invalid settings file: unknown Linux cursor role "${role}" in primaryByRole.`,
+      };
+    }
+    const targetPath = rawValue[role];
+    if (
+      typeof targetPath !== "string" ||
+      !targetPath.trim() ||
+      targetPath.length > MAX_OVERRIDE_KEY_LENGTH
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: primaryByRole["${role}"] must be a non-empty path string.`,
+      };
+    }
+    out[role] = targetPath.trim();
+  }
+
+  return { ok: true, primaryByRole: out };
+}
+
 /**
  * Strictly parses and validates a Project Settings JSON string.
  * Supports version 2 natively and migrates valid version 1 files automatically
@@ -509,9 +590,6 @@ export function parseProjectSettingsJson(
     };
   }
 
-  const rootKeyError = validateObjectKeys(parsed, ROOT_ALLOWED_KEYS, "root");
-  if (rootKeyError) return { ok: false, error: rootKeyError };
-
   const version = parsed.version;
   if (
     version !== LEGACY_PROJECT_SETTINGS_VERSION &&
@@ -522,6 +600,15 @@ export function parseProjectSettingsJson(
       error: `Unsupported settings file version (expected version ${LEGACY_PROJECT_SETTINGS_VERSION} or ${PROJECT_SETTINGS_VERSION}).`,
     };
   }
+
+  const rootKeyError = validateObjectKeys(
+    parsed,
+    version === LEGACY_PROJECT_SETTINGS_VERSION
+      ? V1_ROOT_ALLOWED_KEYS
+      : V2_ROOT_ALLOWED_KEYS,
+    "root"
+  );
+  if (rootKeyError) return { ok: false, error: rootKeyError };
 
   if (!isPlainObject(parsed.options)) {
     return {
@@ -668,6 +755,15 @@ export function parseProjectSettingsJson(
     };
   }
 
+  let validatedPrimaryByRole: Record<string, string> | undefined;
+  if ("primaryByRole" in parsed) {
+    const primaryRes = validatePrimaryByRole(parsed.primaryByRole);
+    if (!primaryRes.ok) return primaryRes;
+    if (Object.keys(primaryRes.primaryByRole).length > 0) {
+      validatedPrimaryByRole = primaryRes.primaryByRole;
+    }
+  }
+
   return {
     ok: true,
     settings: {
@@ -687,6 +783,7 @@ export function parseProjectSettingsJson(
         mirrorLeftHanded: optionsObj.mirrorLeftHanded,
       },
       overrides: overridesResult.overrides,
+      ...(validatedPrimaryByRole ? { primaryByRole: validatedPrimaryByRole } : {}),
     },
   };
 }
@@ -848,8 +945,28 @@ export function applyProjectSettings(
     applyOne(targetIndex, override);
   }
 
+  const resolvedPrimaryByRole: Record<string, string> = {};
+  if (settings.primaryByRole) {
+    for (const [role, targetPath] of Object.entries(settings.primaryByRole)) {
+      if (DANGEROUS_KEYS.has(role) || !VALID_PRIMARY_ROLES.has(role)) continue;
+      let targetIndex = exactPathIndex.get(targetPath);
+      if (targetIndex === undefined) {
+        const candidates = fileNameIndices.get(getBaseName(targetPath).toLowerCase()) ?? [];
+        if (candidates.length === 1) {
+          targetIndex = candidates[0];
+        }
+      }
+      if (targetIndex === undefined) continue;
+      const item = nextItems[targetIndex];
+      if (!item || item.status !== "parsed" || item.isExtra) continue;
+      if (item.assignedRole !== role) continue;
+      resolvedPrimaryByRole[role] = item.id;
+    }
+  }
+
   return {
     items: nextItems,
+    primaryByRole: resolvedPrimaryByRole,
     appliedCount,
     unmatchedCount,
     clampedCount,

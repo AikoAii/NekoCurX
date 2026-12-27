@@ -34,6 +34,7 @@ function loadNkxPipeline() {
     "lib/nkx/transforms.ts",
     "lib/nkx/scaler.ts",
     "lib/nkx/reader.ts",
+    "lib/nkx/role-matcher.ts",
     "lib/nkx/detector.ts",
     "lib/nkx/import-limits.ts",
     "lib/nkx/xcursor-writer.ts",

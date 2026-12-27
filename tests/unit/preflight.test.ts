@@ -160,4 +160,63 @@ describe("runPreflightCheck", () => {
     expect(codes).toContain("NON_SQUARE_FRAME");
     expect(codes).toContain("HOTSPOT_OUT_OF_BOUNDS");
   });
+
+  it("counts suggested mappings as mapped and emits one SUGGESTED_MAPPINGS info issue", () => {
+    const report = runPreflightCheck(
+      [
+        makeItem({
+          id: "s1",
+          fileName: "01_normal_select.cur",
+          assignedRole: "left_ptr",
+          matchSource: "suggested",
+          matchReason: 'Matched phrase "normal select"',
+        }),
+        makeItem({
+          id: "s2",
+          fileName: "Rin_Busy_v2.ani",
+          assignedRole: "watch",
+          matchSource: "suggested",
+          matchReason: 'Matched token "busy"',
+        }),
+      ],
+      baseOptions
+    );
+
+    expect(report.ready).toBe(true);
+    expect(report.suggestedCount).toBe(2);
+    expect(report.mappedCount).toBe(2);
+    expect(report.errorCount).toBe(0);
+    const infoIssues = report.issues.filter(
+      (i) => i.code === "SUGGESTED_MAPPINGS"
+    );
+    expect(infoIssues).toHaveLength(1);
+    expect(infoIssues[0].severity).toBe("info");
+    expect(infoIssues[0].files).toEqual([
+      "01_normal_select.cur",
+      "Rin_Busy_v2.ani",
+    ]);
+  });
+
+  it("names the primary winner in DUPLICATE_ROLE warning and falls back safely on stale primaryByRole", () => {
+    const items = [
+      makeItem({ id: "a", fileName: "First.cur", assignedRole: "hand2" }),
+      makeItem({ id: "b", fileName: "Second.cur", assignedRole: "hand2" }),
+    ];
+
+    const withPreferred = runPreflightCheck(items, {
+      ...baseOptions,
+      primaryByRole: { hand2: "b" },
+    });
+    const dupPreferred = withPreferred.issues.find(
+      (i) => i.code === "DUPLICATE_ROLE"
+    );
+    expect(dupPreferred?.message).toContain("Second.cur");
+
+    const withStale = runPreflightCheck(items, {
+      ...baseOptions,
+      primaryByRole: { hand2: "missing-id" },
+    });
+    const dupStale = withStale.issues.find((i) => i.code === "DUPLICATE_ROLE");
+    expect(dupStale?.message).toContain("First.cur");
+  });
 });

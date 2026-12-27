@@ -1,4 +1,5 @@
 import rawCompatAliases from "@/assets/compat_aliases.json";
+import { matchCursorRoleByTokens } from "./role-matcher";
 import type { CompatAliasesMap } from "./types";
 
 export const compatAliases: CompatAliasesMap = rawCompatAliases;
@@ -168,7 +169,8 @@ export function detectCursorRole(
   infMapping: Map<string, string> | null
 ): {
   linuxName?: string;
-  matchSource: "inf" | "filename" | "unmapped";
+  matchSource: "inf" | "filename" | "suggested" | "unmapped";
+  matchReason?: string;
 } {
   const lowerName = fileName.toLowerCase();
   const dotIdx = lowerName.lastIndexOf(".");
@@ -189,6 +191,16 @@ export function detectCursorRole(
   const exact = stemToLinuxName.get(stem);
   if (exact) {
     return { linuxName: exact, matchSource: "filename" };
+  }
+
+  // 3. Normalized token + EN/ID/JP/CN keyword suggestion
+  const suggested = matchCursorRoleByTokens(fileName);
+  if (suggested) {
+    return {
+      linuxName: suggested.linuxName,
+      matchSource: "suggested",
+      matchReason: suggested.reason,
+    };
   }
 
   return { matchSource: "unmapped" };

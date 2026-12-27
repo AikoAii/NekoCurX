@@ -119,9 +119,17 @@ export default function NekoCurXStudio() {
     setThemeSelectedId,
   ]);
 
+  const exportOptions = useMemo(
+    () => ({
+      ...theme.options,
+      primaryByRole: theme.primaryByRole,
+    }),
+    [theme.options, theme.primaryByRole]
+  );
+
   const preflight = useMemo(
-    () => runPreflightCheck(theme.items, theme.options),
-    [theme.items, theme.options]
+    () => runPreflightCheck(theme.items, exportOptions),
+    [theme.items, exportOptions]
   );
 
   const duplicateRolesSet = useMemo(
@@ -556,10 +564,12 @@ export default function NekoCurXStudio() {
                 >
                   <CursorListPane
                     items={theme.filteredItems}
+                    allItems={theme.items}
                     selectedId={theme.selectedItem?.id ?? null}
                     filterMode={theme.filterMode}
                     counts={theme.counts}
                     duplicateRoles={duplicateRolesSet}
+                    primaryByRole={theme.primaryByRole}
                     infFileName={theme.infFileName}
                     isLoading={theme.isLoading}
                     statusMessage={theme.statusMessage}
@@ -573,6 +583,7 @@ export default function NekoCurXStudio() {
                       setMobileTab("inspect");
                     }}
                     onRoleChange={theme.handleRoleChange}
+                    onSetPrimary={theme.handleSetPrimary}
                     onRemoveItem={theme.handleRemoveItem}
                     onSelectFolder={() => folderInputRef.current?.click()}
                     onCancelImport={handleCancelImport}
@@ -693,7 +704,7 @@ export default function NekoCurXStudio() {
                         >
                           <ExportPanel
                             items={theme.items}
-                            options={theme.options}
+                            options={exportOptions}
                             onOptionsChange={theme.updateOptions}
                             builtSummary={theme.builtSummary}
                             onBuilt={theme.setBuiltSummary}

@@ -1,4 +1,5 @@
 import { compatAliases } from "./detector";
+import { resolvePrimaryItemsByRole } from "./role-matcher";
 import type { LoadedCursorItem, ThemeBuildOptions } from "./types";
 
 export const CORE_XCURSOR_ROLES = [
@@ -30,6 +31,7 @@ export interface PreflightReport {
   validCount: number;
   failedCount: number;
   mappedCount: number;
+  suggestedCount: number;
   extraCount: number;
   estimatedSymlinks: number;
   missingCoreRoles: string[];
@@ -76,13 +78,19 @@ export function runPreflightCheck(
   const oversizedFiles: string[] = [];
   const nonSquareFiles: string[] = [];
   const clampedHotspotFiles: string[] = [];
+  const suggestedFiles: string[] = [];
+  const itemById = new Map<string, LoadedCursorItem>();
   let extraCount = 0;
 
   for (const item of validItems) {
+    itemById.set(item.id, item);
     if (!item.isExtra && item.assignedRole && item.assignedRole !== "extras") {
       const list = roleToFiles.get(item.assignedRole) ?? [];
       list.push(item.fileName);
       roleToFiles.set(item.assignedRole, list);
+      if (item.matchSource === "suggested") {
+        suggestedFiles.push(item.fileName);
+      }
     } else {
       extraCount++;
     }
@@ -109,17 +117,34 @@ export function runPreflightCheck(
     if (hasClampedHotspot) clampedHotspotFiles.push(item.fileName);
   }
 
+  const dupResolution = resolvePrimaryItemsByRole(
+    validItems,
+    options.primaryByRole
+  );
   const duplicateRoles: string[] = [];
-  for (const [role, files] of roleToFiles.entries()) {
-    if (files.length > 1) {
-      duplicateRoles.push(role);
-      issues.push({
-        severity: "warning",
-        code: "DUPLICATE_ROLE",
-        message: `Role "${role}" is assigned to ${files.length} files; extras will move to extras/.`,
-        files,
-      });
-    }
+  for (const role of dupResolution.duplicateRoles) {
+    duplicateRoles.push(role);
+    const ids = dupResolution.duplicateRoleIds.get(role) ?? [];
+    const files = ids.map((id) => itemById.get(id)?.fileName ?? id);
+    const winnerId = dupResolution.primaryItemIdByRole.get(role);
+    const winnerName = winnerId ? itemById.get(winnerId)?.fileName : undefined;
+    issues.push({
+      severity: "warning",
+      code: "DUPLICATE_ROLE",
+      message: winnerName
+        ? `Role "${role}" is assigned to ${files.length} files; "${winnerName}" is Primary and others move to extras/.`
+        : `Role "${role}" is assigned to ${files.length} files; extras will move to extras/.`,
+      files,
+    });
+  }
+
+  if (suggestedFiles.length > 0) {
+    issues.push({
+      severity: "info",
+      code: "SUGGESTED_MAPPINGS",
+      message: `${suggestedFiles.length} cursor${suggestedFiles.length === 1 ? "" : "s"} mapped automatically via keyword matching. Please review the Suggested badges.`,
+      files: suggestedFiles,
+    });
   }
 
   const missingCoreRoles = CORE_XCURSOR_ROLES.filter(
@@ -215,6 +240,7 @@ export function runPreflightCheck(
     validCount: validItems.length,
     failedCount: failedItems.length,
     mappedCount: roleToFiles.size,
+    suggestedCount: suggestedFiles.length,
     extraCount,
     estimatedSymlinks,
     missingCoreRoles,

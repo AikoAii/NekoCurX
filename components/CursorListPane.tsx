@@ -14,6 +14,7 @@ import type { LoadedCursorItem, ScaleAlgorithm } from "@/lib/nkx/types";
 import type { FilterMode } from "@/hooks/useCursorTheme";
 import type { PipelineProgress } from "@/lib/nkx/protocol";
 import { linuxCursorRoles, sanitizeExtraName } from "@/lib/nkx/detector";
+import { resolvePrimaryItemsByRole } from "@/lib/nkx/role-matcher";
 import {
   formatRoleOptionLabel,
   getRoleDescription,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 interface CursorListPaneProps {
   items: LoadedCursorItem[];
+  allItems?: LoadedCursorItem[];
   selectedId: string | null;
   filterMode: FilterMode;
   counts: {
@@ -34,6 +36,7 @@ interface CursorListPaneProps {
     errors: number;
   };
   duplicateRoles?: ReadonlySet<string>;
+  primaryByRole?: Record<string, string>;
   infFileName: string | null;
   isLoading: boolean;
   statusMessage?: string | null;
@@ -43,6 +46,7 @@ interface CursorListPaneProps {
   onSelectItem: (id: string) => void;
   onFocusItem?: (id: string) => void;
   onRoleChange: (id: string, role: string) => void;
+  onSetPrimary?: (role: string, itemId: string) => void;
   onRemoveItem: (id: string) => void;
   onSelectFolder: () => void;
   onCancelImport?: () => void;
@@ -52,7 +56,7 @@ const EXTRAS_EXPLANATION =
   "Unmapped cursors are saved in extras/ inside the ZIP and are not assigned to standard Linux roles automatically.";
 
 function getMappingBadge(item: LoadedCursorItem): {
-  label: "Auto" | "Manual" | "Unmapped";
+  label: "Auto" | "Suggested" | "Manual" | "Unmapped";
   title: string;
   className: string;
 } {
@@ -88,6 +92,16 @@ function getMappingBadge(item: LoadedCursorItem): {
         "border-[var(--accent-link)]/35 bg-[var(--accent-soft)] text-[var(--accent-link)]",
     };
   }
+  if (item.matchSource === "suggested") {
+    return {
+      label: "Suggested",
+      title: item.matchReason
+        ? `Suggested: ${item.matchReason} — review before export`
+        : "Suggested from filename keywords — review before export",
+      className:
+        "border-[#115e59]/35 bg-[#ccfbf1] text-[#115e59] dark:border-[#5eead4]/40 dark:bg-[#134e4a] dark:text-[#5eead4]",
+    };
+  }
   return {
     label: "Unmapped",
     title: "Unmapped — saved in extras/ inside the ZIP",
@@ -98,10 +112,12 @@ function getMappingBadge(item: LoadedCursorItem): {
 
 export default function CursorListPane({
   items,
+  allItems,
   selectedId,
   filterMode,
   counts,
   duplicateRoles,
+  primaryByRole,
   infFileName,
   isLoading,
   statusMessage,
@@ -111,17 +127,22 @@ export default function CursorListPane({
   onSelectItem,
   onFocusItem,
   onRoleChange,
+  onSetPrimary,
   onRemoveItem,
   onSelectFolder,
   onCancelImport,
 }: CursorListPaneProps) {
   const [query, setQuery] = useState("");
-  const showSearch = counts.total > 12;
   const selectBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  const dupResolution = useMemo(
+    () => resolvePrimaryItemsByRole(allItems ?? items, primaryByRole),
+    [allItems, items, primaryByRole]
+  );
 
   const visibleItems = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
-    if (!showSearch || !trimmed) return items;
+    if (!trimmed) return items;
     return items.filter((i) => {
       if (i.fileName.toLowerCase().includes(trimmed)) return true;
       if (i.isExtra) {
@@ -133,7 +154,7 @@ export default function CursorListPane({
       }
       return matchesRoleQuery(i.assignedRole, trimmed);
     });
-  }, [items, query, showSearch]);
+  }, [items, query]);
 
   const progressRatio =
     decodeProgress && decodeProgress.total > 0
@@ -249,38 +270,36 @@ export default function CursorListPane({
         </button>
       </div>
 
-      {/* Quick Search (> 12 cursors) */}
-      {showSearch && (
+      {/* Quick Search (always visible) */}
+      <div
+        className="border-b-[1.5px] px-4 py-2"
+        style={{ borderColor: "var(--border-hairline)" }}
+      >
         <div
-          className="border-b-[1.5px] px-4 py-2"
-          style={{ borderColor: "var(--border-hairline)" }}
+          className="flex items-center gap-2 rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+          style={{ borderColor: "var(--border-color)" }}
         >
-          <div
-            className="flex items-center gap-2 rounded-[7px] border-[1.5px] bg-[var(--bg-canvas)] px-2.5 py-1.5"
-            style={{ borderColor: "var(--border-color)" }}
-          >
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter by filename or role (e.g. Link Pointer)..."
-              aria-label="Filter cursor list"
-              className="w-full bg-transparent text-xs text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)]"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="rounded p-0.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
+          <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter by filename or role (e.g. Link Pointer)..."
+            aria-label="Filter cursor list"
+            className="w-full bg-transparent text-xs text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-secondary)]"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="rounded p-0.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Extras Explanation Note */}
       {showExtrasNote && (
@@ -353,7 +372,14 @@ export default function CursorListPane({
                 item.status === "parsed" &&
                 !item.isExtra &&
                 item.assignedRole !== "extras" &&
-                Boolean(duplicateRoles?.has(item.assignedRole));
+                Boolean(
+                  duplicateRoles?.has(item.assignedRole) ||
+                    dupResolution.duplicateRoles.has(item.assignedRole)
+                );
+              const isPrimaryWinner =
+                isDuplicate &&
+                dupResolution.primaryItemIdByRole.get(item.assignedRole) ===
+                  item.id;
 
               return (
                 <li
@@ -429,14 +455,22 @@ export default function CursorListPane({
                             {badge.label}
                           </span>
                         )}
-                        {isDuplicate && (
-                          <span
-                            title="Multiple files share this role; duplicates move to extras/ on export"
-                            className="inline-flex shrink-0 items-center rounded border border-[#9f1239]/35 bg-[#ffe4e6] px-1.5 py-[1px] text-[10.5px] font-bold leading-tight text-[#9f1239] dark:border-[#fda4af]/40 dark:bg-[#3f1d24] dark:text-[#fda4af]"
-                          >
-                            Duplicate
-                          </span>
-                        )}
+                        {isDuplicate &&
+                          (isPrimaryWinner ? (
+                            <span
+                              title="Primary cursor exported for this role"
+                              className="inline-flex shrink-0 items-center rounded border border-[#166534]/35 bg-[#dcfce7] px-1.5 py-[1px] text-[10.5px] font-bold leading-tight text-[#166534] dark:border-[#86efac]/40 dark:bg-[#14532d] dark:text-[#86efac]"
+                            >
+                              Primary
+                            </span>
+                          ) : (
+                            <span
+                              title="Multiple files share this role; duplicates move to extras/ on export"
+                              className="inline-flex shrink-0 items-center rounded border border-[#9f1239]/35 bg-[#ffe4e6] px-1.5 py-[1px] text-[10.5px] font-bold leading-tight text-[#9f1239] dark:border-[#fda4af]/40 dark:bg-[#3f1d24] dark:text-[#fda4af]"
+                            >
+                              Duplicate
+                            </span>
+                          ))}
                       </span>
 
                       {item.status === "parsed" && item.rawSizes ? (
@@ -463,7 +497,20 @@ export default function CursorListPane({
 
                   {/* Controls (outside the select button in the DOM) */}
                   {item.status === "parsed" && (
-                    <div className="flex min-w-0 shrink-0 items-center justify-between gap-1.5 pl-14 sm:justify-end sm:pl-0">
+                    <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-1.5 pl-14 sm:justify-end sm:pl-0">
+                      {isDuplicate && !isPrimaryWinner && onSetPrimary && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSetPrimary(item.assignedRole, item.id)
+                          }
+                          aria-label={`Set ${item.fileName} as primary for ${item.assignedRole}`}
+                          title={`Export ${item.fileName} as the primary cursor for ${item.assignedRole}`}
+                          className="shrink-0 whitespace-nowrap rounded-[7px] border-[1.5px] border-[var(--border-color)] bg-[var(--bg-btn-secondary)] px-2 py-1 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-note)] hover:text-[#111318]"
+                        >
+                          Set as primary
+                        </button>
+                      )}
                       <select
                         aria-label={`Linux XCursor role for ${item.fileName}`}
                         title={getRoleDescription(

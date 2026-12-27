@@ -431,4 +431,173 @@ describe("full theme conversion pipeline", () => {
     expect(meta.mirror_left_handed).toBe(true);
     expect(meta.target_sizes).toEqual([24, 32, 48, 64]);
   });
+
+  it("exports chosen duplicate winner to cursors/, moves loser to extras/ with _2 suffix, and respects logical primaryByRole with mirrorLeftHanded", async () => {
+    const redBytes = buildBmp32Cur(
+      createSolidRgba(32, 32, 255, 0, 0, 255),
+      32,
+      32
+    );
+    const blueBytes = buildBmp32Cur(
+      createSolidRgba(32, 32, 0, 0, 255, 255),
+      32,
+      32
+    );
+    const greenBytes = buildBmp32Cur(
+      createSolidRgba(32, 32, 0, 255, 0, 255),
+      32,
+      32
+    );
+    const yellowBytes = buildBmp32Cur(
+      createSolidRgba(32, 32, 255, 255, 0, 255),
+      32,
+      32
+    );
+
+    const [redAnim, blueAnim, greenAnim, yellowAnim] = await Promise.all([
+      readCursorBytes(redBytes),
+      readCursorBytes(blueBytes),
+      readCursorBytes(greenBytes),
+      readCursorBytes(yellowBytes),
+    ]);
+
+    const items: LoadedCursorItem[] = [
+      {
+        id: "red-normal",
+        fileName: "Normal.cur",
+        relativePath: "A/Normal.cur",
+        fileSize: redBytes.length,
+        status: "parsed",
+        animation: redAnim,
+        rawSizes: [32],
+        assignedRole: "left_ptr",
+        matchSource: "filename",
+        isExtra: false,
+      },
+      {
+        id: "blue-normal",
+        fileName: "Normal.cur",
+        relativePath: "B/Normal.cur",
+        fileSize: blueBytes.length,
+        status: "parsed",
+        animation: blueAnim,
+        rawSizes: [32],
+        assignedRole: "left_ptr",
+        matchSource: "filename",
+        isExtra: false,
+      },
+      {
+        id: "green-diag",
+        fileName: "DiagA.cur",
+        relativePath: "DiagA.cur",
+        fileSize: greenBytes.length,
+        status: "parsed",
+        animation: greenAnim,
+        rawSizes: [32],
+        assignedRole: "fd_double_arrow",
+        matchSource: "manual",
+        isExtra: false,
+      },
+      {
+        id: "yellow-diag",
+        fileName: "DiagB.cur",
+        relativePath: "DiagB.cur",
+        fileSize: yellowBytes.length,
+        status: "parsed",
+        animation: yellowAnim,
+        rawSizes: [32],
+        assignedRole: "fd_double_arrow",
+        matchSource: "manual",
+        isExtra: false,
+      },
+    ];
+
+    // Expected standalone single-cursor exports for byte-exact comparison
+    const expectedBlueZip = await JSZip.loadAsync(
+      await (
+        await buildThemeArchive([items[1]], {
+          themeName: "RefBlue",
+          comment: "",
+          author: "",
+          linuxFriendly: true,
+          targetSizes: [32],
+          mirrorLeftHanded: true,
+        })
+      ).zipBlob.arrayBuffer()
+    );
+    const expectedRedZip = await JSZip.loadAsync(
+      await (
+        await buildThemeArchive([items[0]], {
+          themeName: "RefRed",
+          comment: "",
+          author: "",
+          linuxFriendly: true,
+          targetSizes: [32],
+          mirrorLeftHanded: true,
+        })
+      ).zipBlob.arrayBuffer()
+    );
+    const expectedYellowDiagZip = await JSZip.loadAsync(
+      await (
+        await buildThemeArchive([items[3]], {
+          themeName: "RefYellow",
+          comment: "",
+          author: "",
+          linuxFriendly: true,
+          targetSizes: [32],
+          mirrorLeftHanded: true,
+        })
+      ).zipBlob.arrayBuffer()
+    );
+
+    const summary = await buildThemeArchive(items, {
+      themeName: "DupPrimary",
+      comment: "Primary selection test",
+      author: "Tester",
+      linuxFriendly: true,
+      targetSizes: [32],
+      mirrorLeftHanded: true,
+      primaryByRole: {
+        left_ptr: "blue-normal",
+        fd_double_arrow: "yellow-diag",
+      },
+    });
+
+    const zip = await JSZip.loadAsync(await summary.zipBlob.arrayBuffer());
+    const root = "DupPrimary-Linux";
+
+    const actualLeftPtr = await zip
+      .file(`${root}/cursors/left_ptr`)!
+      .async("uint8array");
+    const expectedBlue = await expectedBlueZip
+      .file("RefBlue-Linux/cursors/left_ptr")!
+      .async("uint8array");
+    expect(Buffer.from(actualLeftPtr).equals(Buffer.from(expectedBlue))).toBe(
+      true
+    );
+
+    // Same sanitized stem as winner ("normal") -> loser becomes extras/normal_2
+    expect(summary.extras).toContain("normal_2");
+    const actualExtraNormal = await zip
+      .file(`${root}/extras/normal_2`)!
+      .async("uint8array");
+    const expectedRed = await expectedRedZip
+      .file("RefRed-Linux/cursors/left_ptr")!
+      .async("uint8array");
+    expect(
+      Buffer.from(actualExtraNormal).equals(Buffer.from(expectedRed))
+    ).toBe(true);
+
+    // Logical fd_double_arrow primary ("yellow-diag") exports to mirrored bd_double_arrow
+    const actualMirroredDiag = await zip
+      .file(`${root}/cursors/bd_double_arrow`)!
+      .async("uint8array");
+    const expectedYellowDiag = await expectedYellowDiagZip
+      .file("RefYellow-Linux/cursors/bd_double_arrow")!
+      .async("uint8array");
+    expect(
+      Buffer.from(actualMirroredDiag).equals(Buffer.from(expectedYellowDiag))
+    ).toBe(true);
+    expect(summary.extras).toContain("diaga");
+  });
 });

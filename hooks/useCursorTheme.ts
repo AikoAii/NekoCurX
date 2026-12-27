@@ -66,6 +66,7 @@ export interface WorkspaceSnapshot {
   options: ThemeBuildOptions;
   builtSummary: BuiltThemeSummary | null;
   hasManualEdits: boolean;
+  primaryByRole: Record<string, string>;
 }
 
 export interface ImportBatchOutcome {
@@ -259,6 +260,9 @@ export function useCursorTheme() {
   );
   const [options, setOptions] = useState<ThemeBuildOptions>(DEFAULT_OPTIONS);
   const [hasManualEdits, setHasManualEdits] = useState(false);
+  const [primaryByRole, setPrimaryByRole] = useState<Record<string, string>>(
+    {}
+  );
   const [savedWorkspace, setSavedWorkspace] =
     useState<WorkspaceSnapshot | null>(null);
 
@@ -558,6 +562,7 @@ export function useCursorTheme() {
                   detectedRole: det.linuxName,
                   assignedRole: det.linuxName ?? "extras",
                   matchSource: det.matchSource,
+                  matchReason: det.matchReason,
                   isExtra: !det.linuxName,
                 };
               })
@@ -697,6 +702,7 @@ export function useCursorTheme() {
         options,
         builtSummary,
         hasManualEdits,
+        primaryByRole,
       });
     }
 
@@ -777,6 +783,7 @@ export function useCursorTheme() {
     inputSource,
     items,
     options,
+    primaryByRole,
     selectedId,
   ]);
 
@@ -792,9 +799,17 @@ export function useCursorTheme() {
     setOptions(savedWorkspace.options);
     setBuiltSummary(savedWorkspace.builtSummary);
     setHasManualEdits(savedWorkspace.hasManualEdits);
+    setPrimaryByRole(savedWorkspace.primaryByRole);
     setWarnings([]);
     setSavedWorkspace(null);
   }, [handleCancelImport, savedWorkspace]);
+
+  const handleSetPrimary = useCallback((role: string, itemId: string) => {
+    if (!role || role === "extras") return;
+    setBuiltSummary(null);
+    setHasManualEdits(true);
+    setPrimaryByRole((prev) => ({ ...prev, [role]: itemId }));
+  }, []);
 
   const handleRoleChange = useCallback((id: string, newRole: string) => {
     setBuiltSummary(null);
@@ -808,9 +823,22 @@ export function useCursorTheme() {
           assignedRole: newRole,
           isExtra,
           matchSource: "manual",
+          matchReason: undefined,
         };
       })
     );
+    setPrimaryByRole((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [role, winnerId] of Object.entries(prev)) {
+        if (winnerId === id && role !== newRole) {
+          changed = true;
+          continue;
+        }
+        next[role] = winnerId;
+      }
+      return changed ? next : prev;
+    });
   }, []);
 
   const handleHotspotChange = useCallback(
@@ -871,6 +899,18 @@ export function useCursorTheme() {
         }
         return next;
       });
+      setPrimaryByRole((prev) => {
+        let changed = false;
+        const next: Record<string, string> = {};
+        for (const [role, winnerId] of Object.entries(prev)) {
+          if (winnerId === id) {
+            changed = true;
+            continue;
+          }
+          next[role] = winnerId;
+        }
+        return changed ? next : prev;
+      });
     },
     [selectedId]
   );
@@ -889,6 +929,7 @@ export function useCursorTheme() {
     setInputSource(null);
     setOptions(DEFAULT_OPTIONS);
     setHasManualEdits(false);
+    setPrimaryByRole({});
     setSavedWorkspace(null);
   }, [handleCancelImport]);
 
@@ -910,7 +951,7 @@ export function useCursorTheme() {
     ok: true;
     fileName: string;
   } => {
-    const payload = serializeProjectSettings(items, options);
+    const payload = serializeProjectSettings(items, options, primaryByRole);
     const json = JSON.stringify(payload, null, 2) + "\n";
     const fileName = `${safeFolderName(options.themeName)}-settings.json`;
     const blob = new Blob([json], { type: "application/json" });
@@ -921,7 +962,7 @@ export function useCursorTheme() {
     a.click();
     URL.revokeObjectURL(url);
     return { ok: true, fileName };
-  }, [items, options]);
+  }, [items, options, primaryByRole]);
 
   /**
    * Validates file size (<= 1 MB) before reading, parses strictly, and applies
@@ -951,6 +992,7 @@ export function useCursorTheme() {
 
       const result = applyProjectSettings(items, parsed.settings);
       setItems(result.items);
+      setPrimaryByRole(result.primaryByRole);
       setOptions({
         themeName: parsed.settings.options.themeName,
         author: parsed.settings.options.author,
@@ -1000,6 +1042,8 @@ export function useCursorTheme() {
     setBuiltSummary,
     options,
     updateOptions,
+    primaryByRole,
+    handleSetPrimary,
     isDirty,
     isActiveDirty,
     hasSavedWorkspace,

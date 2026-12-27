@@ -69,6 +69,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             detectedRole: detection.linuxName,
             assignedRole: detection.linuxName ?? "extras",
             matchSource: detection.matchSource,
+            matchReason: detection.matchReason,
             isExtra: !detection.linuxName,
           });
         } catch (err) {

@@ -470,4 +470,87 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(result.items[1].assignedRole).toBe("crosshair");
     expect(result.items[2].assignedRole).toBe("watch");
   });
+
+  it("round-trips primaryByRole in v2 and rejects it in v1 or with invalid entries", () => {
+    const items = [
+      makeCursorItem({
+        id: "a",
+        fileName: "Normal.cur",
+        relativePath: "A/Normal.cur",
+        assignedRole: "left_ptr",
+      }),
+      makeCursorItem({
+        id: "b",
+        fileName: "Normal.cur",
+        relativePath: "B/Normal.cur",
+        assignedRole: "left_ptr",
+      }),
+    ];
+
+    const serialized = serializeProjectSettings(items, baseOptions, {
+      left_ptr: "b",
+    });
+    expect(serialized.primaryByRole).toEqual({ left_ptr: "B/Normal.cur" });
+
+    const parsed = parseProjectSettingsJson(JSON.stringify(serialized));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const applied = applyProjectSettings(items, parsed.settings);
+    expect(applied.primaryByRole).toEqual({ left_ptr: "b" });
+
+    // v2 without primaryByRole remains valid
+    const withoutPrimary = parseProjectSettingsJson(
+      JSON.stringify({ version: 2, options: baseOptions, overrides: {} })
+    );
+    expect(withoutPrimary.ok).toBe(true);
+    if (withoutPrimary.ok) {
+      expect(applyProjectSettings(items, withoutPrimary.settings).primaryByRole).toEqual({});
+    }
+
+    // v1 must reject primaryByRole
+    const v1WithPrimary = parseProjectSettingsJson(
+      JSON.stringify({
+        version: 1,
+        options: {
+          themeName: "Old",
+          author: "",
+          comment: "",
+          inherits: "Adwaita",
+          linuxFriendly: true,
+          scaleAlgorithm: "bilinear",
+        },
+        overrides: {},
+        primaryByRole: { left_ptr: "A/Normal.cur" },
+      })
+    );
+    expect(v1WithPrimary.ok).toBe(false);
+
+    // Invalid role, dangerous key, and empty path must be rejected in v2
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 2,
+          options: baseOptions,
+          overrides: {},
+          primaryByRole: { not_a_role: "A/Normal.cur" },
+        })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        `{"version":2,"options":${JSON.stringify(baseOptions)},"overrides":{},"primaryByRole":{"__proto__":"A/Normal.cur"}}`
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 2,
+          options: baseOptions,
+          overrides: {},
+          primaryByRole: { left_ptr: "   " },
+        })
+      ).ok
+    ).toBe(false);
+  });
 });

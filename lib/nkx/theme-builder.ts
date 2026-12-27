@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { compatAliases, sanitizeExtraName } from "./detector";
+import { resolvePrimaryItemsByRole } from "./role-matcher";
 import { mapRoleForHandedness } from "./transforms";
 import { normalizeCursorAnimation } from "./types";
 import { writeXcursor } from "./xcursor-writer";
@@ -198,6 +199,23 @@ function reserveUniqueName(baseName: string, used: Set<string>): string {
   return unique;
 }
 
+function reserveDuplicateExtraName(
+  baseName: string,
+  primaryStem: string | undefined,
+  used: Set<string>
+): string {
+  if (baseName !== primaryStem) {
+    return reserveUniqueName(baseName, used);
+  }
+  let n = 2;
+  while (used.has(`${baseName}_${n}`)) {
+    n++;
+  }
+  const unique = `${baseName}_${n}`;
+  used.add(unique);
+  return unique;
+}
+
 /**
  * Builds a complete Linux XCursor theme archive (ZIP).
  */
@@ -245,8 +263,23 @@ export async function buildThemeArchive(
   const upscaleAlgorithm =
     options.upscaleAlgorithm ?? options.scaleAlgorithm ?? "bilinear";
 
-  for (const item of items) {
-    if (item.status !== "parsed" || !item.animation) continue;
+  const parsedItems = items.filter((i) => i.status === "parsed" && i.animation);
+  const dupResolution = resolvePrimaryItemsByRole(
+    parsedItems,
+    options.primaryByRole
+  );
+  const primaryStemByRole = new Map<string, string>();
+  const itemById = new Map<string, LoadedCursorItem>();
+  for (const it of parsedItems) itemById.set(it.id, it);
+  for (const [logicalRole, winnerId] of dupResolution.primaryItemIdByRole) {
+    const winner = itemById.get(winnerId);
+    if (winner) {
+      primaryStemByRole.set(logicalRole, sanitizeExtraName(winner.fileName));
+    }
+  }
+
+  for (const item of parsedItems) {
+    if (!item.animation) continue;
 
     const normalized = normalizeCursorAnimation(
       item.animation,
@@ -264,11 +297,15 @@ export async function buildThemeArchive(
     const xcursorBytes = writeXcursor(normalized);
 
     if (!item.isExtra && item.assignedRole && item.assignedRole !== "extras") {
-      const role = mapRoleForHandedness(item.assignedRole, mirrorLeftHanded);
-      if (cursorsSet.has(role)) {
-        // Avoid silently overwriting an existing mapped cursor; put duplicate in extras with unique suffix
-        const fallbackName = reserveUniqueName(
+      const logicalRole = item.assignedRole;
+      const isPrimaryWinner =
+        dupResolution.primaryItemIdByRole.get(logicalRole) === item.id;
+      const role = mapRoleForHandedness(logicalRole, mirrorLeftHanded);
+      if (!isPrimaryWinner || cursorsSet.has(role)) {
+        // Non-primary duplicates move to extras/ deterministically with unique suffix
+        const fallbackName = reserveDuplicateExtraName(
           sanitizeExtraName(item.fileName),
+          primaryStemByRole.get(logicalRole),
           extrasSet
         );
         const folder = ensureExtrasFolder();

@@ -202,6 +202,7 @@ async function decodeBatchOnMainThread(
         detectedRole: detection.linuxName,
         assignedRole: detection.linuxName ?? "extras",
         matchSource: detection.matchSource,
+        matchReason: detection.matchReason,
         isExtra: !detection.linuxName,
       });
     } catch (err) {

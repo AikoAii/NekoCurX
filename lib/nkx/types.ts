@@ -57,8 +57,10 @@ export interface LoadedCursorItem {
   detectedRole?: string;
   /** User-selected or detected role ("extras" if unmapped) */
   assignedRole: string;
-  /** Whether mapped via install.inf, filename heuristic, or manual override */
-  matchSource: "inf" | "filename" | "manual" | "unmapped";
+  /** Whether mapped via install.inf, exact filename, token suggestion, or manual override */
+  matchSource: "inf" | "filename" | "suggested" | "manual" | "unmapped";
+  /** Human-readable reason when mapped via Layer-3 token/keyword matching */
+  matchReason?: string;
   /** True if placed into extras/ instead of cursors/ */
   isExtra: boolean;
 }
@@ -76,6 +78,8 @@ export interface ThemeBuildOptions {
   upscaleAlgorithm?: ScaleAlgorithm;
   downscaleAlgorithm?: DownscaleAlgorithm;
   mirrorLeftHanded?: boolean;
+  /** Logical assignedRole -> winning item id for duplicate role resolution */
+  primaryByRole?: Record<string, string>;
 }
 
 export interface BuiltThemeSummary {
