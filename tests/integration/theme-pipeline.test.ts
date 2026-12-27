@@ -914,6 +914,7 @@ describe("full theme conversion pipeline", () => {
           ...process.env,
           XDG_DATA_HOME: xdgDataHome,
           HYPRLAND_INSTANCE_SIGNATURE: "",
+          NIRI_SOCKET: "",
           XDG_CURRENT_DESKTOP: "",
           KDE_FULL_SESSION: "",
         };
@@ -925,6 +926,24 @@ describe("full theme conversion pipeline", () => {
         expect(hyprOut.status, hyprOut.stderr).toBe(0);
         expect(hyprOut.stdout).toContain("Available sizes: 24px, 32px, 48px");
         expect(hyprOut.stdout).toContain("hyprctl setcursor 'It'\\''s-DE-Theme' 32");
+
+        const niriSocketOut = spawnSync("bash", [scriptPath, "--force"], {
+          env: { ...baseEnv, NIRI_SOCKET: "/run/user/1000/niri.sock" },
+          encoding: "utf8",
+        });
+        expect(niriSocketOut.status, niriSocketOut.stderr).toBe(0);
+        expect(niriSocketOut.stdout).toContain("Detected Niri session");
+        expect(niriSocketOut.stdout).toContain('xcursor-theme "It\'s-DE-Theme"');
+        expect(niriSocketOut.stdout).toContain("xcursor-size 32");
+        expect(niriSocketOut.stdout).toContain("niri validate");
+
+        const niriDesktopOut = spawnSync("bash", [scriptPath, "--force"], {
+          env: { ...baseEnv, XDG_CURRENT_DESKTOP: "niri" },
+          encoding: "utf8",
+        });
+        expect(niriDesktopOut.status, niriDesktopOut.stderr).toBe(0);
+        expect(niriDesktopOut.stdout).toContain("Detected Niri session");
+        expect(niriDesktopOut.stdout).toContain("~/.config/niri/config.kdl");
 
         const gnomeOut = spawnSync("bash", [scriptPath, "--force"], {
           env: { ...baseEnv, XDG_CURRENT_DESKTOP: "ubuntu:GNOME" },
@@ -952,6 +971,7 @@ describe("full theme conversion pipeline", () => {
         expect(fallbackOut.status, fallbackOut.stderr).toBe(0);
         expect(fallbackOut.stdout).toContain("Available sizes: 24px, 32px, 48px");
         expect(fallbackOut.stdout).toContain("hyprctl setcursor 'It'\\''s-DE-Theme' 32");
+        expect(fallbackOut.stdout).toContain('Niri:     add cursor { xcursor-theme "It\'s-DE-Theme"; xcursor-size 32; }');
         expect(fallbackOut.stdout).toContain("gsettings set org.gnome.desktop.interface cursor-theme");
       } finally {
         fs.rmSync(tmpRoot, { recursive: true, force: true });

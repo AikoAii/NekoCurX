@@ -4,6 +4,7 @@ import {
   XCURSOR_FORMAT_NOTE,
   buildQuickInstallCommand,
   getInstallTarget,
+  quoteKdlString,
 } from "@/lib/install-guides";
 import { safeFolderName } from "@/lib/nkx/theme-builder";
 
@@ -106,5 +107,9 @@ describe("install-guides", () => {
     const niriCmd = buildQuickInstallCommand("niri", "Foo$(touch /tmp/pwn)");
     expect(niriCmd).not.toContain("$(");
     expect(niriCmd).toContain('xcursor-theme "Foo-(touch-tmp-pwn)"');
+  });
+
+  it("escapes backslashes, quotes, CR/LF, and control chars in quoteKdlString", () => {
+    expect(quoteKdlString('A\\B"C\r\nD\x00E')).toBe('"A\\\\B\\"C\\r\\nDE"');
   });
 });

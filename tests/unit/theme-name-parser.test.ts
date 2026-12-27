@@ -37,13 +37,26 @@ describe("parseImportedThemeName", () => {
       themeName: "Kitsune",
       suggestedAuthor: "Hana Studio",
     });
+
+    expect(
+      parseImportedThemeName("Bocchi the Cursor Pack by nokia_yari.zip")
+    ).toEqual({
+      themeName: "Bocchi",
+      suggestedAuthor: "nokia_yari",
+    });
   });
 
   it("preserves clean display names and guards against empty or standalone 'the'", () => {
     expect(parseImportedThemeName("Shima Rin")).toEqual({
       themeName: "Shima Rin",
     });
+    expect(parseImportedThemeName("Shima Rin.zip")).toEqual({
+      themeName: "Shima Rin",
+    });
     expect(parseImportedThemeName("The Cat")).toEqual({
+      themeName: "The Cat",
+    });
+    expect(parseImportedThemeName("The Cat.zip")).toEqual({
       themeName: "The Cat",
     });
     expect(parseImportedThemeName("Catppuccin Mocha")).toEqual({
@@ -52,6 +65,8 @@ describe("parseImportedThemeName", () => {
     expect(parseImportedThemeName("The Cursor Pack.zip")).toEqual({
       themeName: "The Cursor Pack",
     });
+    expect(parseImportedThemeName("Cursor Pack.zip").themeName.length).toBeGreaterThan(0);
+    expect(parseImportedThemeName("(Windows) [v1.0].zip").themeName.length).toBeGreaterThan(0);
     expect(parseImportedThemeName("")).toEqual({
       themeName: "ConvertedTheme",
     });

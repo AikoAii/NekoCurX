@@ -2,7 +2,12 @@ import JSZip from "jszip";
 import { compatAliases, sanitizeExtraName } from "./detector";
 import { resolveEffectiveCursorAnimation } from "./effective-pipeline";
 import { resolvePrimaryItemsByRole } from "./role-matcher";
-import { safeFolderName, shQuote, stripIniLineBreaks } from "./shell-utils";
+import {
+  quoteKdlString,
+  safeFolderName,
+  shQuote,
+  stripIniLineBreaks,
+} from "./shell-utils";
 import { buildUninstallScript } from "./uninstall-script";
 import { writeXcursor } from "./xcursor-writer";
 import type {
@@ -48,6 +53,7 @@ function buildInstallScript(
 ): string {
   const safeName = safeFolderName(themeName);
   const quotedId = shQuote(safeName);
+  const kdlId = quoteKdlString(safeName);
   const uniqueSizes = Array.from(
     new Set(exportedSizes.filter((s) => Number.isFinite(s) && s > 0))
   ).sort((a, b) => a - b);
@@ -180,6 +186,13 @@ function buildInstallScript(
     '  echo "Detected Hyprland session. Apply immediately:"',
     `  printf '%s\\n' ${shQuote(`  hyprctl setcursor ${quotedId} ${defaultSize}`)}`,
     `  echo "Tip: ensure XCURSOR_SIZE=${defaultSize} is set in ~/.config/hypr/hyprland.conf if needed."`,
+    'elif [[ -n "${NIRI_SOCKET:-}" || "${XDG_CURRENT_DESKTOP:-}" == *[Nn]iri* ]]; then',
+    '  echo "Detected Niri session. Add this block to ~/.config/niri/config.kdl:"',
+    `  printf '%s\\n' '  cursor {'`,
+    `  printf '%s\\n' ${shQuote(`      xcursor-theme ${kdlId}`)}`,
+    `  printf '%s\\n' '      xcursor-size ${defaultSize}'`,
+    `  printf '%s\\n' '  }'`,
+    '  echo "Then validate your config with: niri validate"',
     'elif [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then',
     '  echo "Detected GNOME session. Apply immediately:"',
     `  printf '%s\\n' ${shQuote(`  gsettings set org.gnome.desktop.interface cursor-theme ${quotedId}`)}`,
@@ -191,6 +204,7 @@ function buildInstallScript(
     "else",
     '  echo "Activate in your desktop environment:"',
     `  printf '%s\\n' ${shQuote(`  Hyprland: hyprctl setcursor ${quotedId} ${defaultSize}`)}`,
+    `  printf '%s\\n' ${shQuote(`  Niri:     add cursor { xcursor-theme ${kdlId}; xcursor-size ${defaultSize}; } to ~/.config/niri/config.kdl`)}`,
     `  printf '%s\\n' ${shQuote(`  GNOME:    gsettings set org.gnome.desktop.interface cursor-theme ${quotedId}`)}`,
     `  printf '%s\\n' ${shQuote(`  KDE:      plasma-apply-cursortheme ${quotedId} --size ${defaultSize}`)}`,
     "fi",

@@ -15,8 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Supports both press-and-hold and click/keyboard toggle (`aria-pressed`) to inspect unedited source frames with a `RAW` badge without mutating raw pixels, hotspots, or Undo history.
 - **Clean Archive Theme Name & Author Extraction** (`lib/nkx/theme-name-parser.ts`, `hooks/useCursorTheme.ts`):
   - Strips `.zip`, noise tags (`(Windows)`, `[v1.0]`, `Cursor Pack`), and extracts trailing `by <author>` cleanly into the **Author** field when empty while leaving regular display names untouched.
-- **DE-Aware Activation Hints in `install.sh`** (`lib/nkx/theme-builder.ts`):
-  - Prints `Available sizes:` and copy-ready activation commands tailored to Hyprland, GNOME, KDE Plasma (`plasma-apply-cursortheme` / `kwriteconfig6`), or generic multi-DE fallbacks with deterministic default sizing and `shQuote()` escaping.
+- **DE-Aware Activation Hints in `install.sh` & Niri / Wayland Support** (`lib/nkx/theme-builder.ts`, `lib/nkx/shell-utils.ts`, `lib/install-guides.ts`, `lib/faq.ts`):
+  - Prints `Available sizes:` and copy-ready activation commands tailored to Hyprland, Niri (`NIRI_SOCKET` / `XDG_CURRENT_DESKTOP` with `~/.config/niri/config.kdl` snippet and `niri validate`), GNOME, KDE Plasma (`plasma-apply-cursortheme` / `kwriteconfig6`), or generic multi-DE fallbacks with deterministic default sizing, `shQuote()`, and `quoteKdlString()` escaping.
+  - Adds the dedicated **Niri / Wayland** tab across the Install Guide and Export Quick Install switcher (7 targets total) plus a Niri FAQ entry.
 - **1-Click `.ani` Duplicate Resolution in Pre-flight** (`lib/nkx/preflight.ts`, `components/PreflightReportPanel.tsx`):
   - Detects mixed `.ani` + static `.cur`/`.ico` duplicate roles and provides atomic **Prefer .ani (set primary)** and confirmed **Remove duplicate .cur** actions (both `1× Undo` reversible).
 - **Desktop Simulator Size (`24 | 32 | 48 | 64`) & Mirror Controls** (`components/DesktopSimulator.tsx`, `lib/nkx/desktop-sim.ts`):
@@ -25,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Collapses `XCursor Binary` and `Aliases` by default while keeping primary workspace tools open and saving state in `localStorage`.
 
 ### Fixed
+- **IndexedDB Session Recovery Race Condition** (`lib/nkx/session-store.ts`, `hooks/useCursorTheme.ts`): Serialized IndexedDB read/write/delete operations via `sessionOpChain` with a monotonic `sessionWriteGeneration` counter and `cancelled` save outcome so toggling **Remember Session** `OFF` cancels any in-flight save and awaits deletion cleanly before reload.
 - **Desktop Inner Scroll Containment**: Added `overscroll-contain` on desktop scroll containers (`CursorListPane`, `SlotBoard`, `#panel-inspect`, `#panel-export`, modals, and `<pre>` previews) to eliminate scroll chaining to the window while preserving touch swiping on mobile viewports.
 
 ## [1.2.1] - 2026-12-27

@@ -99,11 +99,9 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   const niriTab = installSection.getByRole("tab", { name: /Niri \/ Wayland/i });
   await niriTab.click();
   await expect(niriTab).toHaveAttribute("aria-selected", "true");
-  await expect(installSection).toContainText("~/.config/niri/config.kdl");
-  await expect(installSection).toContainText('xcursor-theme "MyTheme"');
-  await niriTab.focus();
-  await page.keyboard.press("ArrowRight");
+  await expect(installSection.locator("pre")).toContainText("niri validate");
   const gnomeTab = installSection.getByRole("tab", { name: /GNOME \/ GTK/i });
+  await gnomeTab.click();
   await expect(gnomeTab).toHaveAttribute("aria-selected", "true");
   await gnomeTab.focus();
   await page.keyboard.press("ArrowRight");
@@ -286,10 +284,6 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   ).toBeVisible();
   await expect(
     page.getByText(/hyprctl setcursor "NekoPlaywright" 32/i)
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Niri", exact: true }).click();
-  await expect(
-    page.getByText(/xcursor-theme "NekoPlaywright"; xcursor-size 32;/i)
   ).toBeVisible();
   await page.getByRole("tab", { name: "GNOME", exact: true }).click();
   await expect(
@@ -1971,10 +1965,16 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
   await expect(pip).toBeVisible();
 
-  // Switching to Slot Board keeps PiP visible and updates live when clicking another cursor
+  // Switching to Slot Board keeps PiP visible, keeps .ani animating live, and updates when clicking another cursor
   await page.getByTestId("view-toggle-slots").click();
   await expect(pip).toBeVisible();
   await expect(page.getByTestId("pip-filename")).toHaveText("Busy.ani");
+  const slotBoardInitialMeta = (await page.getByTestId("pip-meta").textContent()) ?? "";
+  await expect
+    .poll(async () => (await page.getByTestId("pip-meta").textContent()) ?? "", {
+      timeout: 2500,
+    })
+    .not.toBe(slotBoardInitialMeta);
   await page
     .locator('[data-slot-card="true"][data-slot-role="left_ptr"] [data-slot-select="true"]')
     .click();

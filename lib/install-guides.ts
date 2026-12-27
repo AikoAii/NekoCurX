@@ -1,4 +1,6 @@
-import { safeFolderName } from "@/lib/nkx/shell-utils";
+import { quoteKdlString, safeFolderName } from "@/lib/nkx/shell-utils";
+
+export { quoteKdlString };
 
 export type InstallTargetId =
   | "hyprland"
@@ -27,11 +29,6 @@ export function quoteShellArg(value: string): string {
 /** Single-quote escaping for gsettings literal strings shown in UI copy blocks. */
 function quoteSingleShellArg(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
-/** Double-quote escaping for KDL string literals shown in UI copy blocks. */
-function quoteKdlString(value: string): string {
-  return `"${value.replace(/(["\\])/g, "\\$1")}"`;
 }
 
 function unzipAndEnterLines(safeName: string): string[] {
@@ -75,26 +72,28 @@ export const INSTALL_TARGETS: InstallTargetDefinition[] = [
     label: "Niri / Wayland",
     shortLabel: "Niri",
     steps: [
-      "Extract the ZIP archive and run bash ./install.sh to copy files into ~/.local/share/icons/ with symlinks intact.",
-      "Add xcursor-theme and xcursor-size to the cursor block in ~/.config/niri/config.kdl — niri live-reloads on save.",
-      "Run niri validate to check syntax, and restart open apps if they keep the previous cursor.",
+      "Extract the ZIP archive and run bash ./install.sh to install into ~/.local/share/icons/ with symlinks intact.",
+      "Add the cursor block to ~/.config/niri/config.kdl with your folder ID and preferred size.",
+      "Run niri validate to check syntax; Niri reloads config.kdl automatically on save.",
     ],
-    note: "Note: Niri sets XCURSOR_THEME and XCURSOR_SIZE from cursor {}. Use the folder/CLI ID (no spaces) for xcursor-theme; for GTK, XWayland, or Flatpak fallbacks, see the matching tabs.",
+    note: "Note: Niri loads XCursor themes directly from cursor { ... } in config.kdl. Set the same theme via gsettings or nwg-look if GTK or XWayland apps show a different cursor.",
     buildQuickCommands: (safeName) => [
       ...unzipAndEnterLines(safeName),
-      "# ~/.config/niri/config.kdl",
-      `cursor { xcursor-theme ${quoteKdlString(safeName)}; xcursor-size 32; }`,
+      `# Add to ~/.config/niri/config.kdl:`,
+      `# cursor { xcursor-theme ${quoteKdlString(safeName)}; xcursor-size 32; }`,
+      "niri validate",
     ],
     buildGuideCode: (safeName) =>
       [
         ...unzipAndEnterLines(safeName),
         "",
-        "# ~/.config/niri/config.kdl (live-reloads on save)",
+        "# Add to ~/.config/niri/config.kdl",
         "cursor {",
         `    xcursor-theme ${quoteKdlString(safeName)}`,
         "    xcursor-size 32",
         "}",
         "",
+        "# Validate syntax before reloading",
         "niri validate",
       ].join("\n"),
   },
