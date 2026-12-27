@@ -16,16 +16,12 @@
 ---
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workspace-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/workspace-light.png" />
-    <img src="docs/screenshots/workspace-light.png" alt="NekoCurX workspace in Light and Dark mode with Inspect panel and Effects controls" />
-  </picture>
+  <img src="docs/screenshots/workspace-light.png" alt="NekoCurX Light Mode workspace showing cursor list, Inspect panel, and Effects controls" />
 </p>
 
 | Slot Board & Floating PiP Preview | Desktop Simulator (`24–64px` + Mirror) |
 | :---: | :---: |
-| <img src="docs/screenshots/slotboard-pip.png" alt="NekoCurX 15-role Slot Board with active Floating Picture-in-Picture cursor preview" /> | <img src="docs/screenshots/desktop-sim.png" alt="NekoCurX Desktop Simulator testing all 15 XCursor roles live over dark wallpaper" /> |
+| <img src="docs/screenshots/slotboard-pip.png" alt="NekoCurX 15-role Slot Board in Light Mode with active Floating Picture-in-Picture cursor preview" /> | <img src="docs/screenshots/desktop-sim.png" alt="NekoCurX Desktop Simulator in Light Mode testing all 15 XCursor roles live over light wallpaper" /> |
 
 ## Key Features
 

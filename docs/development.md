@@ -52,7 +52,7 @@ Measured with `node scripts/bench-pipeline.mjs` on **Node v22.24.0**:
 ├── app/                # Next.js App Router pages, layout, JSON-LD, icons, global styles
 ├── assets/             # X11/Wayland canonical role & 79-symlink map (compat_aliases.json)
 ├── components/         # Studio workspace, Slot Board, Desktop Simulator, PiP, inspector, export & landing
-├── docs/               # Install guide, user guide, development notes, and 4 official screenshots
+├── docs/               # Install guide, user guide, development notes, and 3 official screenshots (Light Mode)
 ├── hooks/              # Client-side theme state, animated CSS cursor cache, and snapshot helpers
 ├── lib/                # Pure TypeScript RIFF/ANI/CUR/ICO/XCursor/ZIP engine, guides, and FAQ data
 ├── public/             # Logo SVG, OpenGraph card, llms.txt, .nojekyll, and bundled demo-theme.zip
