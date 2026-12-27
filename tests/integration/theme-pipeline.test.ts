@@ -352,4 +352,83 @@ describe("full theme conversion pipeline", () => {
       }
     }
   );
+
+  it("exports 24/32/48/64 XCursor chunks when allowUpscaling is enabled and swaps diagonal roles when mirrorLeftHanded is true", async () => {
+    const ptrBytes = buildBmp32Cur(
+      createSolidRgba(32, 32, 255, 0, 0, 255),
+      32,
+      32,
+      { hotspotX: 4, hotspotY: 6 }
+    );
+    const diagBytes = buildBmp32Cur(
+      createSolidRgba(32, 32, 0, 255, 0, 255),
+      32,
+      32,
+      { hotspotX: 16, hotspotY: 16 }
+    );
+    const ptrAnim = await readCursorBytes(ptrBytes);
+    const diagAnim = await readCursorBytes(diagBytes);
+
+    const items: LoadedCursorItem[] = [
+      {
+        id: "p1",
+        fileName: "Normal.cur",
+        relativePath: "Normal.cur",
+        fileSize: ptrBytes.length,
+        status: "parsed",
+        animation: ptrAnim,
+        rawSizes: [32],
+        assignedRole: "left_ptr",
+        matchSource: "filename",
+        isExtra: false,
+      },
+      {
+        id: "d1",
+        fileName: "Diag1.cur",
+        relativePath: "Diag1.cur",
+        fileSize: diagBytes.length,
+        status: "parsed",
+        animation: diagAnim,
+        rawSizes: [32],
+        assignedRole: "fd_double_arrow",
+        matchSource: "manual",
+        isExtra: false,
+      },
+    ];
+
+    const summary = await buildThemeArchive(items, {
+      themeName: "LeftyTest",
+      comment: "Upscaled & mirrored",
+      author: "Tester",
+      linuxFriendly: true,
+      targetSizes: [24, 32, 48, 64],
+      fitMode: "pad",
+      allowUpscaling: true,
+      upscaleAlgorithm: "scale2x",
+      downscaleAlgorithm: "nearest",
+      mirrorLeftHanded: true,
+    });
+
+    const zip = await JSZip.loadAsync(await summary.zipBlob.arrayBuffer());
+    const root = "LeftyTest-Linux";
+
+    expect(summary.cursors).toEqual(["bd_double_arrow", "left_ptr"]);
+    expect(zip.file(`${root}/cursors/left_ptr`)).toBeTruthy();
+    expect(zip.file(`${root}/cursors/bd_double_arrow`)).toBeTruthy();
+    expect(zip.file(`${root}/cursors/fd_double_arrow`)).toBeNull();
+
+    const leftPtrHeader = inspectXcursorHeader(
+      await zip.file(`${root}/cursors/left_ptr`)!.async("uint8array")
+    );
+    expect(leftPtrHeader.valid).toBe(true);
+    expect(leftPtrHeader.sizes).toEqual([24, 32, 48, 64]);
+
+    const meta = JSON.parse(
+      (await zip.file(`${root}/metadata.json`)?.async("string")) ?? "{}"
+    );
+    expect(meta.fit_mode).toBe("pad");
+    expect(meta.allow_upscaling).toBe(true);
+    expect(meta.mirror_left_handed).toBe(true);
+    expect(meta.target_sizes).toEqual([24, 32, 48, 64]);
+  });
 });

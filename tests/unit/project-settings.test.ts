@@ -61,6 +61,12 @@ const baseOptions: ProjectSettingsOptions = {
   inherits: "Adwaita",
   linuxFriendly: true,
   scaleAlgorithm: "nearest",
+  targetSizes: [24, 32, 48, 64],
+  fitMode: "pad",
+  allowUpscaling: true,
+  upscaleAlgorithm: "scale2x",
+  downscaleAlgorithm: "nearest",
+  mirrorLeftHanded: true,
 };
 
 describe("project-settings schema, validation, and pure apply helper", () => {
@@ -94,7 +100,8 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
 
-    expect(parsed.settings.version).toBe(1);
+    expect(parsed.settings.version).toBe(2);
+    expect(parsed.migratedFromVersion).toBeUndefined();
     expect(parsed.settings.options).toEqual(baseOptions);
 
     // Apply onto fresh defaults
@@ -159,12 +166,67 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(parseProjectSettingsJson("null").ok).toBe(false);
     expect(
       parseProjectSettingsJson(
-        JSON.stringify({ version: 2, options: baseOptions, overrides: {} })
+        JSON.stringify({ version: 3, options: baseOptions, overrides: {} })
       ).ok
     ).toBe(false);
     expect(
       parseProjectSettingsJson(
-        JSON.stringify({ version: "1", options: baseOptions, overrides: {} })
+        JSON.stringify({ version: "2", options: baseOptions, overrides: {} })
+      ).ok
+    ).toBe(false);
+  });
+
+  it("migrates valid version 1 settings to version 2 with safe backward-compatible defaults", () => {
+    const v1Payload = {
+      version: 1,
+      options: {
+        themeName: "LegacyTheme",
+        author: "OldAuthor",
+        comment: "Exported with v1.0",
+        inherits: "Adwaita",
+        linuxFriendly: true,
+        scaleAlgorithm: "bicubic",
+      },
+      overrides: {
+        "Normal.cur": { assignedRole: "left_ptr", isExtra: false },
+      },
+    };
+    const parsed = parseProjectSettingsJson(JSON.stringify(v1Payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.migratedFromVersion).toBe(1);
+    expect(parsed.settings.version).toBe(2);
+    expect(parsed.settings.options).toEqual({
+      themeName: "LegacyTheme",
+      author: "OldAuthor",
+      comment: "Exported with v1.0",
+      inherits: "Adwaita",
+      linuxFriendly: true,
+      scaleAlgorithm: "bicubic",
+      targetSizes: [32, 48, 64],
+      fitMode: "pad",
+      allowUpscaling: false,
+      upscaleAlgorithm: "nearest",
+      downscaleAlgorithm: "bicubic",
+      mirrorLeftHanded: false,
+    });
+
+    // v1 must still reject unknown v2-only fields & scale2x
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          ...v1Payload,
+          options: { ...v1Payload.options, allowUpscaling: true },
+        })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          ...v1Payload,
+          options: { ...v1Payload.options, scaleAlgorithm: "scale2x" },
+        })
       ).ok
     ).toBe(false);
   });
@@ -174,7 +236,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(
       parseProjectSettingsJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           options: baseOptions,
           overrides: {},
           extra: true,
@@ -186,7 +248,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(
       parseProjectSettingsJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           options: { ...baseOptions, hack: 1 },
           overrides: {},
         })
@@ -197,7 +259,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(
       parseProjectSettingsJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           options: baseOptions,
           overrides: {
             "Normal.cur": { assignedRole: "left_ptr", badField: 1 },
@@ -209,13 +271,13 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     // Dangerous keys (__proto__, constructor, prototype)
     expect(
       parseProjectSettingsJson(
-        `{"version":1,"options":${JSON.stringify(baseOptions)},"overrides":{"__proto__":{"isExtra":true}}}`
+        `{"version":2,"options":${JSON.stringify(baseOptions)},"overrides":{"__proto__":{"isExtra":true}}}`
       ).ok
     ).toBe(false);
     expect(
       parseProjectSettingsJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           options: baseOptions,
           overrides: { constructor: { isExtra: true } },
         })
@@ -224,7 +286,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     expect(
       parseProjectSettingsJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           options: baseOptions,
           overrides: {
             "Normal.cur": { hotspotOverrides: { prototype: { x: 1, y: 1 } } },
@@ -234,12 +296,52 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     ).toBe(false);
   });
 
-  it("rejects invalid roles, invalid scaleAlgorithm, inconsistent role/isExtra, and invalid coordinates", () => {
+  it("rejects invalid roles, invalid scaleAlgorithm/targetSizes/fitMode/downscaleAlgorithm, inconsistent role/isExtra, and invalid coordinates", () => {
     expect(
       parseProjectSettingsJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           options: { ...baseOptions, scaleAlgorithm: "lanczos" },
+          overrides: {},
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 2,
+          options: { ...baseOptions, downscaleAlgorithm: "scale2x" },
+          overrides: {},
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 2,
+          options: { ...baseOptions, targetSizes: [32, 32] },
+          overrides: {},
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 2,
+          options: { ...baseOptions, targetSizes: [16, 32] },
+          overrides: {},
+        })
+      ).ok
+    ).toBe(false);
+
+    expect(
+      parseProjectSettingsJson(
+        JSON.stringify({
+          version: 2,
+          options: { ...baseOptions, fitMode: "crop" },
           overrides: {},
         })
       ).ok
@@ -328,7 +430,7 @@ describe("project-settings schema, validation, and pure apply helper", () => {
     ];
 
     const settings = {
-      version: 1 as const,
+      version: 2 as const,
       options: baseOptions,
       overrides: {
         // Should fall back to unique basename even though folder changed

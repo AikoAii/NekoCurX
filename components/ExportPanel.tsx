@@ -11,11 +11,16 @@ import {
   Terminal,
   Upload,
 } from "lucide-react";
-import type {
-  BuiltThemeSummary,
-  LoadedCursorItem,
-  ScaleAlgorithm,
-  ThemeBuildOptions,
+import {
+  DEFAULT_TARGET_SIZES,
+  TARGET_CURSOR_SIZES,
+  type BuiltThemeSummary,
+  type DownscaleAlgorithm,
+  type FitMode,
+  type LoadedCursorItem,
+  type ScaleAlgorithm,
+  type TargetCursorSize,
+  type ThemeBuildOptions,
 } from "@/lib/nkx/types";
 import type { ImportSettingsOutcome } from "@/hooks/useCursorTheme";
 import { runPreflightCheck } from "@/lib/nkx/preflight";
@@ -40,14 +45,38 @@ interface ExportPanelProps {
 
 type PreviewTab = "index" | "metadata" | "install";
 
-const SCALE_ALGORITHMS: Array<{
-  id: ScaleAlgorithm;
+const DOWNSCALE_ALGORITHMS: Array<{
+  id: DownscaleAlgorithm;
   label: string;
   hint: string;
 }> = [
   { id: "bilinear", label: "Bilinear", hint: "Smooth anti-aliased scaling" },
   { id: "nearest", label: "Nearest", hint: "Hard pixel-art edges" },
   { id: "bicubic", label: "Bicubic", hint: "Sharper edge definition" },
+];
+
+const UPSCALE_ALGORITHMS: Array<{
+  id: ScaleAlgorithm;
+  label: string;
+  hint: string;
+}> = [
+  {
+    id: "scale2x",
+    label: "Scale2x",
+    hint: "EPX pixel-art 2×; non-2× sizes downscale after 2×",
+  },
+  { id: "nearest", label: "Nearest", hint: "Hard pixel-art edges" },
+  { id: "bilinear", label: "Bilinear", hint: "Smooth anti-aliased scaling" },
+  { id: "bicubic", label: "Bicubic", hint: "Sharper edge definition" },
+];
+
+const FIT_MODES: Array<{
+  id: FitMode;
+  label: string;
+  hint: string;
+}> = [
+  { id: "pad", label: "Pad", hint: "Transparent square padding" },
+  { id: "stretch", label: "Stretch", hint: "Fill square canvas" },
 ];
 
 export default function ExportPanel({
@@ -74,9 +103,37 @@ export default function ExportPanel({
   const settingsInputRef = useRef<HTMLInputElement | null>(null);
 
   const validItems = items.filter((i) => i.status === "parsed" && i.animation);
-  const activeAlgorithm: ScaleAlgorithm = options.scaleAlgorithm ?? "bilinear";
-  const activeAlgorithmHint =
-    SCALE_ALGORITHMS.find((a) => a.id === activeAlgorithm)?.hint ?? "";
+  const activeTargetSizes: TargetCursorSize[] =
+    options.targetSizes ?? DEFAULT_TARGET_SIZES;
+  const activeFitMode: FitMode = options.fitMode ?? "pad";
+  const allowUpscaling = Boolean(options.allowUpscaling);
+  const mirrorLeftHanded = Boolean(options.mirrorLeftHanded);
+  const activeDownscaleAlgo: DownscaleAlgorithm =
+    options.downscaleAlgorithm ??
+    (options.scaleAlgorithm === "nearest" ||
+    options.scaleAlgorithm === "bicubic" ||
+    options.scaleAlgorithm === "bilinear"
+      ? options.scaleAlgorithm
+      : "bilinear");
+  const activeUpscaleAlgo: ScaleAlgorithm =
+    options.upscaleAlgorithm ??
+    options.scaleAlgorithm ??
+    "scale2x";
+  const activeDownscaleHint =
+    DOWNSCALE_ALGORITHMS.find((a) => a.id === activeDownscaleAlgo)?.hint ?? "";
+  const activeUpscaleHint =
+    UPSCALE_ALGORITHMS.find((a) => a.id === activeUpscaleAlgo)?.hint ?? "";
+  const activeFitHint =
+    FIT_MODES.find((m) => m.id === activeFitMode)?.hint ?? "";
+
+  const toggleTargetSize = (size: TargetCursorSize) => {
+    const exists = activeTargetSizes.includes(size);
+    const next = exists
+      ? activeTargetSizes.filter((s) => s !== size)
+      : [...activeTargetSizes, size].sort((a, b) => a - b);
+    onOptionsChange({ targetSizes: next });
+    onBuilt(null);
+  };
 
   const preflight = useMemo(
     () => runPreflightCheck(items, options),
@@ -174,6 +231,9 @@ export default function ExportPanel({
     if (result.ignoredAmbiguousCount > 0) {
       details.push(`${result.ignoredAmbiguousCount} ambiguous skipped`);
     }
+    if (result.migratedFromVersion === 1) {
+      details.push("migrated from v1");
+    }
     const msg = `Settings loaded (${details.join(", ")}).`;
     setSettingsFeedback({ tone: "ok", message: msg });
     onNotify?.(msg, "info");
@@ -269,7 +329,7 @@ export default function ExportPanel({
         </div>
       </div>
 
-      {/* Scaling Options */}
+      {/* Scaling & Transform Options */}
       <div
         className="space-y-3 border-t-[1.5px] pt-4"
         style={{ borderColor: "var(--border-hairline)" }}
@@ -289,8 +349,7 @@ export default function ExportPanel({
               Linux-Friendly Scaling
             </div>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
-              Generates missing 32, 48, and 64px sizes with proportional
-              hotspots.
+              Generates selected cursor sizes with proportional hotspots.
             </p>
           </div>
           <span
@@ -310,45 +369,306 @@ export default function ExportPanel({
         </button>
 
         {options.linuxFriendly && (
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
-                Scaling Filter
-              </span>
-              <span className="text-[12px] text-[var(--ink-secondary)]">
-                {activeAlgorithmHint}
-              </span>
+          <div className="space-y-3">
+            {/* Target Sizes */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                  Target Sizes
+                </span>
+                <span className="font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
+                  {activeTargetSizes.length > 0
+                    ? activeTargetSizes.map((s) => `${s}px`).join(" · ")
+                    : "Source only"}
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label="Target sizes"
+                className="grid grid-cols-5 gap-1.5 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-1.5 pb-2 pr-2"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                {TARGET_CURSOR_SIZES.map((sz) => {
+                  const selected = activeTargetSizes.includes(sz);
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleTargetSize(sz)}
+                      className={cn(
+                        "h-8 min-w-0 whitespace-nowrap rounded-[7px] px-1 font-mono text-xs font-semibold tabular-nums transition-colors",
+                        selected
+                          ? "neo-btn-sm bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                          : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                      )}
+                    >
+                      {sz}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div
-              className="grid grid-cols-3 gap-2 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-2 pb-2.5 pr-2.5"
-              style={{ borderColor: "var(--border-color)" }}
+
+            {/* Allow Upscaling */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowUpscaling}
+              onClick={() => {
+                onOptionsChange({ allowUpscaling: !allowUpscaling });
+                onBuilt(null);
+              }}
+              className="flex w-full items-start justify-between gap-4 text-left"
             >
-              {SCALE_ALGORITHMS.map((algo) => {
-                const selected = activeAlgorithm === algo.id;
-                return (
-                  <button
-                    key={algo.id}
-                    type="button"
-                    aria-pressed={selected}
-                    title={algo.hint}
-                    onClick={() => {
-                      onOptionsChange({ scaleAlgorithm: algo.id });
-                      onBuilt(null);
-                    }}
-                    className={cn(
-                      "h-8 whitespace-nowrap rounded-[7px] px-2 text-xs font-semibold transition-colors",
-                      selected
-                        ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
-                        : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
-                    )}
-                  >
-                    {algo.label}
-                  </button>
-                );
-              })}
+              <div>
+                <div className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                  Allow Upscaling
+                </div>
+                <p className="mt-0.5 text-[12px] leading-snug text-[var(--ink-secondary)]">
+                  Synthesize sizes larger than the source (e.g. 32px → 48/64px).
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-md border-[1.5px] p-0.5 transition-colors",
+                  allowUpscaling ? "bg-[var(--accent)]" : "bg-[var(--bg-subtle)]"
+                )}
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                <span
+                  className={cn(
+                    "h-4 w-4 rounded-sm border border-[#111318] bg-white transition-transform duration-150",
+                    allowUpscaling ? "translate-x-4" : "translate-x-0"
+                  )}
+                />
+              </span>
+            </button>
+
+            {/* Fit Mode */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                  Fit Mode
+                </span>
+                <span className="text-[11.5px] text-[var(--ink-secondary)]">
+                  {activeFitHint}
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label="Fit mode"
+                className="grid grid-cols-2 gap-2 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-1.5 pb-2 pr-2"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                {FIT_MODES.map((mode) => {
+                  const selected = activeFitMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      aria-pressed={selected}
+                      title={mode.hint}
+                      onClick={() => {
+                        onOptionsChange({ fitMode: mode.id });
+                        onBuilt(null);
+                      }}
+                      className={cn(
+                        "h-8 min-w-0 whitespace-nowrap rounded-[7px] px-2 text-xs font-semibold transition-colors",
+                        selected
+                          ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                          : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                      )}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* Scaling Filters (1 control when upscaling off; split when on) */}
+            {!allowUpscaling ? (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                    Scaling Filter
+                  </span>
+                  <span className="text-[11.5px] text-[var(--ink-secondary)]">
+                    {activeDownscaleHint}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Scaling Filter"
+                  className="grid grid-cols-3 gap-2 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-2 pb-2.5 pr-2.5"
+                  style={{ borderColor: "var(--border-color)" }}
+                >
+                  {DOWNSCALE_ALGORITHMS.map((algo) => {
+                    const selected = activeDownscaleAlgo === algo.id;
+                    return (
+                      <button
+                        key={algo.id}
+                        type="button"
+                        aria-pressed={selected}
+                        title={algo.hint}
+                        onClick={() => {
+                          onOptionsChange({
+                            scaleAlgorithm: algo.id,
+                            downscaleAlgorithm: algo.id,
+                          });
+                          onBuilt(null);
+                        }}
+                        className={cn(
+                          "h-8 min-w-0 whitespace-nowrap rounded-[7px] px-2 text-xs font-semibold transition-colors",
+                          selected
+                            ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                            : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                        )}
+                      >
+                        {algo.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                      Upscale Filter
+                    </span>
+                    <span className="text-right text-[11px] text-[var(--ink-secondary)]">
+                      {activeUpscaleAlgo === "scale2x"
+                        ? "EPX 2×"
+                        : activeUpscaleHint}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Upscale Filter"
+                    className="grid grid-cols-2 gap-1.5 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-1.5 pb-2 pr-2 sm:grid-cols-4"
+                    style={{ borderColor: "var(--border-color)" }}
+                  >
+                    {UPSCALE_ALGORITHMS.map((algo) => {
+                      const selected = activeUpscaleAlgo === algo.id;
+                      return (
+                        <button
+                          key={algo.id}
+                          type="button"
+                          aria-pressed={selected}
+                          title={algo.hint}
+                          onClick={() => {
+                            onOptionsChange({ upscaleAlgorithm: algo.id });
+                            onBuilt(null);
+                          }}
+                          className={cn(
+                            "h-8 min-w-0 whitespace-nowrap rounded-[7px] px-1.5 text-xs font-semibold transition-colors",
+                            selected
+                              ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                              : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          {algo.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activeUpscaleAlgo === "scale2x" && (
+                    <p className="mt-1 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                      Non-2× targets (e.g. 32→48, 32→96) iterate 2× passes then
+                      downscale using the Downscale Filter.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                      Downscale Filter
+                    </span>
+                    <span className="text-[11.5px] text-[var(--ink-secondary)]">
+                      {activeDownscaleHint}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Downscale Filter"
+                    className="grid grid-cols-3 gap-2 rounded-lg border-[1.5px] bg-[var(--bg-subtle)] p-2 pb-2.5 pr-2.5"
+                    style={{ borderColor: "var(--border-color)" }}
+                  >
+                    {DOWNSCALE_ALGORITHMS.map((algo) => {
+                      const selected = activeDownscaleAlgo === algo.id;
+                      return (
+                        <button
+                          key={algo.id}
+                          type="button"
+                          aria-pressed={selected}
+                          title={algo.hint}
+                          onClick={() => {
+                            onOptionsChange({
+                              scaleAlgorithm: algo.id,
+                              downscaleAlgorithm: algo.id,
+                            });
+                            onBuilt(null);
+                          }}
+                          className={cn(
+                            "h-8 min-w-0 whitespace-nowrap rounded-[7px] px-2 text-xs font-semibold transition-colors",
+                            selected
+                              ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                              : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          {algo.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
+
+        {/* Left-Handed Mirror Toggle (independent of Linux-Friendly Scaling) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={mirrorLeftHanded}
+          onClick={() => {
+            onOptionsChange({ mirrorLeftHanded: !mirrorLeftHanded });
+            onBuilt(null);
+          }}
+          className="flex w-full items-start justify-between gap-4 border-t-[1.5px] pt-3 text-left"
+          style={{ borderColor: "var(--border-hairline)" }}
+        >
+          <div>
+            <div className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+              Left-Handed (Mirror)
+            </div>
+            <p className="mt-0.5 text-[12px] leading-snug text-[var(--ink-secondary)]">
+              Flips cursors horizontally and swaps{" "}
+              <span className="font-mono text-[11px]">fd_double_arrow</span>{" "}
+              &harr;{" "}
+              <span className="font-mono text-[11px]">bd_double_arrow</span>.
+            </p>
+          </div>
+          <span
+            className={cn(
+              "mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-md border-[1.5px] p-0.5 transition-colors",
+              mirrorLeftHanded ? "bg-[var(--accent)]" : "bg-[var(--bg-subtle)]"
+            )}
+            style={{ borderColor: "var(--border-color)" }}
+          >
+            <span
+              className={cn(
+                "h-4 w-4 rounded-sm border border-[#111318] bg-white transition-transform duration-150",
+                mirrorLeftHanded ? "translate-x-4" : "translate-x-0"
+              )}
+            />
+          </span>
+        </button>
       </div>
 
       {/* Pre-flight Check */}

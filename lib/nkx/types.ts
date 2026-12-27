@@ -1,6 +1,13 @@
 export const MIN_FRAME_DELAY_MS = 16;
 
-export type ScaleAlgorithm = "bilinear" | "nearest" | "bicubic";
+export const TARGET_CURSOR_SIZES = [24, 32, 48, 64, 96] as const;
+export type TargetCursorSize = (typeof TARGET_CURSOR_SIZES)[number];
+export const DEFAULT_TARGET_SIZES: TargetCursorSize[] = [24, 32, 48, 64];
+
+export type DownscaleAlgorithm = "bilinear" | "nearest" | "bicubic";
+export type ScaleAlgorithm = DownscaleAlgorithm | "scale2x";
+export type FitMode = "pad" | "stretch";
+export type SizeOrigin = "original" | "downscaled" | "upscaled";
 
 export interface CursorFrame {
   width: number;
@@ -15,6 +22,8 @@ export interface CursorFrame {
 export interface CursorSize {
   nominalSize: number;
   frames: CursorFrame[];
+  /** Indicates whether this size came from the source file or was synthesized */
+  origin?: SizeOrigin;
 }
 
 export interface CursorAnimation {
@@ -61,6 +70,12 @@ export interface ThemeBuildOptions {
   inherits?: string;
   linuxFriendly: boolean;
   scaleAlgorithm?: ScaleAlgorithm;
+  targetSizes?: TargetCursorSize[];
+  fitMode?: FitMode;
+  allowUpscaling?: boolean;
+  upscaleAlgorithm?: ScaleAlgorithm;
+  downscaleAlgorithm?: DownscaleAlgorithm;
+  mirrorLeftHanded?: boolean;
 }
 
 export interface BuiltThemeSummary {

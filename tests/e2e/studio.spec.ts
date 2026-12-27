@@ -193,13 +193,15 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await searchInput.fill("");
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 
-  // Edit hotspot via numeric stepper on Normal.ani and verify human header, hint text, Original/Generated badges, & variable-delay timing readout
+  // Edit hotspot via numeric stepper on Normal.ani and verify human header, hint text, Original/Downscaled/Upscaled badges, & variable-delay timing readout
   await page.getByText("Normal.ani").first().click();
   await expect(page.getByText(/Normal Pointer\s*·\s*ANI → cursors\/left_ptr/)).toBeVisible();
   await expect(page.getByTestId("inspector-timing")).toContainText(/avg\s+\d+\s+ms.*FPS/i);
-  // Shima Rin Normal.ani is 32px (downscale-only normalization keeps 32px Original)
+  // Shima Rin Normal.ani is 32px with UI defaults [24, 32, 48, 64] & allowUpscaling: true
+  await expect(page.getByRole("button", { name: /24 × 24 \(Downscaled\)/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /32 × 32 \(Original\)/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Generated/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /48 × 48 \(Upscaled\)/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /64 × 64 \(Upscaled\)/i })).toBeVisible();
   await page.getByRole("button", { name: /^Edit$/i }).click();
   await expect(
     page.getByText(/Origin is top-left \(0, 0\)\. Clamped to frame bounds/i)
@@ -234,8 +236,25 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await expect(
     page.getByText("Exports XCursor 1.0 themes (not native Hyprcursor format).")
   ).toBeVisible();
-  const nearestBtn = page.getByRole("button", { name: /^Nearest$/i });
-  await expect(nearestBtn).toHaveAttribute("aria-pressed", "true");
+  const upscaleGroup = page.getByRole("group", { name: /Upscale Filter/i });
+  const downscaleGroup = page.getByRole("group", { name: /Downscale Filter/i });
+  await expect(upscaleGroup.getByRole("button", { name: /^Scale2x$/i })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await expect(downscaleGroup.getByRole("button", { name: /^Nearest$/i })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+
+  // Toggling Allow Upscaling off collapses to a single Scaling Filter group
+  const upscaleSwitch = page.getByRole("switch", { name: /Allow Upscaling/i });
+  await upscaleSwitch.click();
+  await expect(page.getByRole("group", { name: /^Scaling Filter$/i })).toBeVisible();
+  await expect(upscaleGroup).toHaveCount(0);
+  // Re-enable for export
+  await upscaleSwitch.click();
+  await expect(upscaleGroup).toBeVisible();
 
   // Customize export metadata & download ZIP (encoded via Worker)
   const themeInput = page.locator("#nkx-theme-name");
@@ -698,7 +717,7 @@ test("Mapping badges (Auto/Manual/Unmapped/Duplicate) and extras/ explanation di
   );
 });
 
-test("CursorInspector displays Original vs Generated badges for downscaled 128px cursors", async ({
+test("CursorInspector displays Original vs Downscaled badges for downscaled 128px cursors", async ({
   page,
 }) => {
   const { buildBmp32Cur, createSolidRgba } = await import("../helpers/fixtures");
@@ -722,26 +741,29 @@ test("CursorInspector displays Original vs Generated badges for downscaled 128px
   await page.getByText("HiDpiPointer.cur").first().click();
 
   await expect(
-    page.getByRole("button", { name: /32 × 32 \(Generated\)/i })
+    page.getByRole("button", { name: /24 × 24 \(Downscaled\)/i })
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /48 × 48 \(Generated\)/i })
+    page.getByRole("button", { name: /32 × 32 \(Downscaled\)/i })
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /64 × 64 \(Generated\)/i })
+    page.getByRole("button", { name: /48 × 48 \(Downscaled\)/i })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /64 × 64 \(Downscaled\)/i })
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /128 × 128 \(Original\)/i })
   ).toBeVisible();
 
-  // Turn off Linux-Friendly Scaling -> Generated sizes disappear, Original remains
+  // Turn off Linux-Friendly Scaling -> Downscaled sizes disappear, Original remains
   await page.locator("#tab-export").click();
   await page.getByRole("switch", { name: /Linux-Friendly Scaling/i }).click();
   await page.locator("#tab-inspect").click();
   await expect(
     page.getByRole("button", { name: /128 × 128 \(Original\)/i })
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Generated/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Downscaled/i })).toHaveCount(0);
 });
 
 test("Phase C performance & contrast: list thumbnails stay static on frame 0 while inspector animates, and updated WCAG AA tokens apply", async ({
@@ -824,6 +846,7 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 
   await page.getByText("Normal.ani").first().click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
   await page
     .getByLabel("Linux XCursor role for Normal.ani")
     .selectOption("hand2");
@@ -835,7 +858,10 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   await page.locator("#nkx-theme-name").fill("SavedRin");
   await page.locator("#nkx-author").fill("AikoTester");
   await page.locator("#nkx-inherits").fill("Breeze");
-  await page.getByRole("button", { name: /^Bicubic$/i }).click();
+  await page
+    .getByRole("group", { name: /Downscale Filter/i })
+    .getByRole("button", { name: /^Bicubic$/i })
+    .click();
 
   // 2. Save Settings JSON
   const downloadPromise = page.waitForEvent("download");
@@ -847,9 +873,10 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   expect(savedPath).toBeTruthy();
   const savedJson = fs.readFileSync(savedPath!, "utf8");
   const parsedJson = JSON.parse(savedJson);
-  expect(parsedJson.version).toBe(1);
+  expect(parsedJson.version).toBe(2);
   expect(parsedJson.options.themeName).toBe("SavedRin");
   expect(parsedJson.options.scaleAlgorithm).toBe("bicubic");
+  expect(parsedJson.options.downscaleAlgorithm).toBe("bicubic");
 
   // 3. Reset by clearing (confirm dialog) and reloading fresh Demo Theme
   await page.getByRole("button", { name: /^Back$/i }).click();
@@ -875,7 +902,9 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
   await expect(page.locator("#nkx-author")).toHaveValue("AikoTester");
   await expect(page.locator("#nkx-inherits")).toHaveValue("Breeze");
   await expect(
-    page.getByRole("button", { name: /^Bicubic$/i })
+    page
+      .getByRole("group", { name: /Downscale Filter/i })
+      .getByRole("button", { name: /^Bicubic$/i })
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByLabel("Linux XCursor role for Normal.ani")
@@ -883,6 +912,7 @@ test("Phase E project settings JSON: Save Settings downloads valid JSON, Load Se
 
   await page.locator("#tab-inspect").click();
   await page.getByText("Normal.ani").first().click();
+  await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
   await expect(page.getByTestId("inspector-coords")).toContainText(
     "hot (14, 19)"
   );

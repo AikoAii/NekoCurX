@@ -11,8 +11,15 @@ import {
   Pause,
   Play,
 } from "lucide-react";
-import type { LoadedCursorItem, ScaleAlgorithm } from "@/lib/nkx/types";
+import type {
+  DownscaleAlgorithm,
+  FitMode,
+  LoadedCursorItem,
+  ScaleAlgorithm,
+  TargetCursorSize,
+} from "@/lib/nkx/types";
 import { normalizeCursorAnimation } from "@/lib/nkx/scaler";
+import { mapRoleForHandedness } from "@/lib/nkx/transforms";
 import { getSymlinksForRole, sanitizeExtraName } from "@/lib/nkx/detector";
 import { getRoleDescription, getRoleLabel } from "@/lib/nkx/role-labels";
 import { summarizeFrameTiming } from "@/lib/nkx/frame-timing";
@@ -25,6 +32,12 @@ interface CursorInspectorProps {
   item: LoadedCursorItem | null;
   linuxFriendly: boolean;
   scaleAlgorithm: ScaleAlgorithm;
+  targetSizes?: TargetCursorSize[];
+  fitMode?: FitMode;
+  allowUpscaling?: boolean;
+  upscaleAlgorithm?: ScaleAlgorithm;
+  downscaleAlgorithm?: DownscaleAlgorithm;
+  mirrorLeftHanded?: boolean;
   togglePlaySignal?: number;
   onHotspotChange: (
     itemId: string,
@@ -47,21 +60,39 @@ export default function CursorInspector({
   item,
   linuxFriendly,
   scaleAlgorithm,
+  targetSizes,
+  fitMode = "pad",
+  allowUpscaling = false,
+  upscaleAlgorithm,
+  downscaleAlgorithm,
+  mirrorLeftHanded = false,
   togglePlaySignal = 0,
   onHotspotChange,
   onNotify,
 }: CursorInspectorProps) {
+  const effectiveDownscaleAlgo: DownscaleAlgorithm =
+    downscaleAlgorithm ??
+    (scaleAlgorithm === "nearest" ||
+    scaleAlgorithm === "bicubic" ||
+    scaleAlgorithm === "bilinear"
+      ? scaleAlgorithm
+      : "bilinear");
+  const effectiveUpscaleAlgo: ScaleAlgorithm =
+    upscaleAlgorithm ?? scaleAlgorithm;
+
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useState<BackdropMode>("mist");
   const [showHotspot, setShowHotspot] = useState(true);
   const [editHotspot, setEditHotspot] = useState(false);
-  const [pixelated, setPixelated] = useState(scaleAlgorithm === "nearest");
+  const [pixelated, setPixelated] = useState(
+    effectiveDownscaleAlgo === "nearest"
+  );
   const [isPlaying, setIsPlaying] = useState(true);
   const [frameIndex, setFrameIndex] = useState(0);
 
   useEffect(() => {
-    setPixelated(scaleAlgorithm === "nearest");
-  }, [scaleAlgorithm]);
+    setPixelated(effectiveDownscaleAlgo === "nearest");
+  }, [effectiveDownscaleAlgo]);
 
   useEffect(() => {
     if (togglePlaySignal > 0) {
@@ -74,9 +105,26 @@ export default function CursorInspector({
     return normalizeCursorAnimation(
       item.animation,
       linuxFriendly,
-      scaleAlgorithm
+      effectiveDownscaleAlgo,
+      {
+        targetSizes,
+        fitMode,
+        allowUpscaling,
+        upscaleAlgorithm: effectiveUpscaleAlgo,
+        downscaleAlgorithm: effectiveDownscaleAlgo,
+        mirrorLeftHanded,
+      }
     );
-  }, [item, linuxFriendly, scaleAlgorithm]);
+  }, [
+    item,
+    linuxFriendly,
+    effectiveDownscaleAlgo,
+    effectiveUpscaleAlgo,
+    targetSizes,
+    fitMode,
+    allowUpscaling,
+    mirrorLeftHanded,
+  ]);
 
   const rawSizeSet = useMemo(
     () => new Set(item?.rawSizes ?? []),
@@ -143,22 +191,33 @@ export default function CursorInspector({
     isPlaying && frames.length > 1 ? frames[0] : activeFrame;
   const isAnimated = frames.length > 1;
   const timingSummary = summarizeFrameTiming(frames, safeFrameIdx);
-  const roleKey = item.isExtra ? "extras" : item.assignedRole;
-  const humanRoleLabel = getRoleLabel(roleKey);
-  const roleDescription = getRoleDescription(roleKey);
+  const mappedRole = item.isExtra
+    ? "extras"
+    : mapRoleForHandedness(item.assignedRole, mirrorLeftHanded);
+  const humanRoleLabel = getRoleLabel(mappedRole);
+  const roleDescription = getRoleDescription(mappedRole);
   const roleLabel = item.isExtra
     ? `extras/${sanitizeExtraName(item.fileName)}`
-    : item.assignedRole;
+    : mappedRole;
   const symlinks =
-    !item.isExtra && item.assignedRole
-      ? getSymlinksForRole(item.assignedRole)
-      : [];
+    !item.isExtra && mappedRole ? getSymlinksForRole(mappedRole) : [];
+  const activeOrigin =
+    activeSizeObj.origin ??
+    (rawSizeSet.has(activeSizeObj.nominalSize) ? "original" : "downscaled");
+  const activeFilterSummary = !linuxFriendly
+    ? ""
+    : allowUpscaling
+    ? `↑${effectiveUpscaleAlgo} · ↓${effectiveDownscaleAlgo}`
+    : effectiveDownscaleAlgo;
+  const effectivePixelated =
+    pixelated ||
+    (activeOrigin === "upscaled" && effectiveUpscaleAlgo === "scale2x");
 
   const handleDownloadSingle = () => {
     if (!xcursorMeta) return;
     const downloadName = item.isExtra
       ? sanitizeExtraName(item.fileName)
-      : item.assignedRole || sanitizeExtraName(item.fileName);
+      : mappedRole || sanitizeExtraName(item.fileName);
     const buffer = xcursorMeta.bytes.slice().buffer as ArrayBuffer;
     const blob = new Blob([buffer], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
@@ -178,7 +237,10 @@ export default function CursorInspector({
       0,
       Math.min(Math.round(hy), Math.max(0, activeFrame.height - 1))
     );
-    onHotspotChange(item.id, activeSizeObj.nominalSize, clampedX, clampedY);
+    const sourceX = mirrorLeftHanded
+      ? Math.max(0, activeFrame.width - 1 - clampedX)
+      : clampedX;
+    onHotspotChange(item.id, activeSizeObj.nominalSize, sourceX, clampedY);
   };
 
   return (
@@ -203,7 +265,7 @@ export default function CursorInspector({
               {normalized.sourceFormat} →{" "}
               {item.isExtra
                 ? `extras/${sanitizeExtraName(item.fileName)}`
-                : `cursors/${item.assignedRole}`}
+                : `cursors/${mappedRole}`}
             </span>
           </p>
         </div>
@@ -237,7 +299,7 @@ export default function CursorInspector({
           isPlaying={isPlaying}
           displaySize={136}
           showHotspot={showHotspot}
-          pixelated={pixelated}
+          pixelated={effectivePixelated}
           interactiveHotspot={editHotspot}
           onHotspotPick={applyHotspot}
         />
@@ -249,7 +311,7 @@ export default function CursorInspector({
           style={{ borderColor: "var(--border-color)" }}
         >
           {activeFrame.width}×{activeFrame.height} · hot ({activeFrame.hotspotX},{" "}
-          {activeFrame.hotspotY})
+          {activeFrame.hotspotY}){mirrorLeftHanded ? " · Mirrored" : ""}
         </div>
 
         {editHotspot && (
@@ -413,17 +475,33 @@ export default function CursorInspector({
           </span>
           {linuxFriendly && (
             <span className="font-mono text-[11px] font-semibold text-[var(--accent-link)]">
-              {scaleAlgorithm}
+              {activeFilterSummary}
             </span>
           )}
         </div>
         <div className="flex flex-wrap gap-2 pb-1 pr-1">
           {normalized.sizes.map((cs) => {
-            const isSynthetic = !rawSizeSet.has(cs.nominalSize);
+            const origin =
+              cs.origin ??
+              (rawSizeSet.has(cs.nominalSize) ? "original" : "downscaled");
             const active = cs.nominalSize === activeSizeObj.nominalSize;
-            const originLabel = isSynthetic ? "Generated" : "Original";
-            const compactOrigin = isSynthetic ? "Gen" : "Orig";
+            const originLabel =
+              origin === "original"
+                ? "Original"
+                : origin === "upscaled"
+                ? "Upscaled"
+                : "Downscaled";
+            const compactOrigin =
+              origin === "original"
+                ? "Orig"
+                : origin === "upscaled"
+                ? "Up"
+                : "Down";
             const fullDesc = `${cs.nominalSize} × ${cs.nominalSize} (${originLabel})`;
+            const usedFilter =
+              origin === "upscaled"
+                ? effectiveUpscaleAlgo
+                : effectiveDownscaleAlgo;
             return (
               <button
                 key={cs.nominalSize}
@@ -431,9 +509,9 @@ export default function CursorInspector({
                 onClick={() => setSelectedSize(cs.nominalSize)}
                 aria-label={fullDesc}
                 title={
-                  isSynthetic
-                    ? `${cs.nominalSize} × ${cs.nominalSize} — generated via ${scaleAlgorithm} scaling`
-                    : `${cs.nominalSize} × ${cs.nominalSize} — original source size`
+                  origin === "original"
+                    ? `${cs.nominalSize} × ${cs.nominalSize} — original source size`
+                    : `${cs.nominalSize} × ${cs.nominalSize} — ${originLabel.toLowerCase()} via ${usedFilter}`
                 }
                 className={cn(
                   "neo-btn-sm inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-xs font-semibold tabular-nums",
@@ -546,7 +624,11 @@ export default function CursorInspector({
       {/* Live CSS Cursor Playground */}
       <CssCursorPlayground
         frame={playgroundFrame}
-        scaleAlgorithm={scaleAlgorithm}
+        scaleAlgorithm={
+          activeOrigin === "upscaled"
+            ? effectiveUpscaleAlgo
+            : effectiveDownscaleAlgo
+        }
         roleName={roleLabel}
         onCopied={(msg) => onNotify?.(msg, "success")}
       />

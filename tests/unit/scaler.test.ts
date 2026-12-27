@@ -116,7 +116,116 @@ describe("scaleFrame", () => {
     };
     const normalized = normalizeCursorAnimation(anim, true, "bicubic");
     expect(normalized.sizes.map((s) => s.nominalSize)).toEqual([32, 48, 64]);
+    expect(normalized.sizes.map((s) => s.origin)).toEqual([
+      "downscaled",
+      "downscaled",
+      "original",
+    ]);
     expect(normalized.sizes[0].frames[0].hotspotX).toBe(4);
     expect(normalized.sizes[0].frames[0].hotspotY).toBe(8);
+  });
+
+  it("supports targetSizes 24 and 96, allowUpscaling, origin tags, and split filters", () => {
+    const base = new Uint8ClampedArray(32 * 32 * 4);
+    for (let i = 0; i < base.length; i += 4) {
+      base[i] = 255;
+      base[i + 1] = 100;
+      base[i + 2] = 0;
+      base[i + 3] = 255;
+    }
+    const anim: CursorAnimation = {
+      sourceFormat: "CUR",
+      sizes: [
+        {
+          nominalSize: 32,
+          frames: [
+            {
+              width: 32,
+              height: 32,
+              hotspotX: 4,
+              hotspotY: 6,
+              delayMs: 0,
+              rgbaPixels: base,
+            },
+          ],
+        },
+      ],
+    };
+
+    const downscaleOnly = normalizeCursorAnimation(anim, true, "nearest", {
+      targetSizes: [24, 32, 48, 64, 96],
+      allowUpscaling: false,
+    });
+    expect(downscaleOnly.sizes.map((s) => s.nominalSize)).toEqual([24, 32]);
+    expect(downscaleOnly.sizes.map((s) => s.origin)).toEqual([
+      "downscaled",
+      "original",
+    ]);
+
+    const upscaled = normalizeCursorAnimation(anim, true, "bilinear", {
+      targetSizes: [24, 32, 48, 64, 96],
+      allowUpscaling: true,
+      upscaleAlgorithm: "scale2x",
+      downscaleAlgorithm: "nearest",
+      fitMode: "pad",
+    });
+    expect(upscaled.sizes.map((s) => s.nominalSize)).toEqual([
+      24, 32, 48, 64, 96,
+    ]);
+    expect(upscaled.sizes.map((s) => s.origin)).toEqual([
+      "downscaled",
+      "original",
+      "upscaled",
+      "upscaled",
+      "upscaled",
+    ]);
+    expect(upscaled.sizes[3].frames[0].hotspotX).toBe(8);
+    expect(upscaled.sizes[3].frames[0].hotspotY).toBe(12);
+    expect(upscaled.sizes[4].frames[0].hotspotX).toBe(12);
+    expect(upscaled.sizes[4].frames[0].hotspotY).toBe(18);
+  });
+
+  it("applies fitMode pad vs stretch and mirrorLeftHanded properly", () => {
+    // 4x2 landscape: left half red, right half green, hotspot at (0, 0)
+    const pixels = [
+      255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
+      255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
+    ];
+    const anim: CursorAnimation = {
+      sourceFormat: "CUR",
+      sizes: [
+        {
+          nominalSize: 4,
+          frames: [makeFrame(4, 2, pixels, 0, 0)],
+        },
+      ],
+    };
+
+    const padded = normalizeCursorAnimation(anim, true, "nearest", {
+      targetSizes: [],
+      fitMode: "pad",
+    });
+    expect(padded.sizes[0].frames[0].width).toBe(4);
+    expect(padded.sizes[0].frames[0].height).toBe(4);
+    expect(padded.sizes[0].frames[0].hotspotY).toBe(1);
+    expect(padded.sizes[0].frames[0].rgbaPixels[3]).toBe(0);
+
+    const stretched = normalizeCursorAnimation(anim, true, "nearest", {
+      targetSizes: [4],
+      fitMode: "stretch",
+    });
+    expect(stretched.sizes[0].frames[0].width).toBe(4);
+    expect(stretched.sizes[0].frames[0].height).toBe(4);
+    // In stretch mode, top-left stays opaque red (no transparent padding row)
+    expect(stretched.sizes[0].frames[0].rgbaPixels[3]).toBe(255);
+
+    const mirrored = normalizeCursorAnimation(anim, false, "nearest", {
+      mirrorLeftHanded: true,
+    });
+    expect(mirrored.sizes[0].frames[0].hotspotX).toBe(3);
+    // Top-left pixel is now green (flipped from right side)
+    expect(Array.from(mirrored.sizes[0].frames[0].rgbaPixels.subarray(0, 4))).toEqual([
+      0, 255, 0, 255,
+    ]);
   });
 });

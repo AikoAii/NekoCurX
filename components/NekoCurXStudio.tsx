@@ -668,6 +668,12 @@ export default function NekoCurXStudio() {
                             scaleAlgorithm={
                               theme.options.scaleAlgorithm ?? "bilinear"
                             }
+                            targetSizes={theme.options.targetSizes}
+                            fitMode={theme.options.fitMode}
+                            allowUpscaling={theme.options.allowUpscaling}
+                            upscaleAlgorithm={theme.options.upscaleAlgorithm}
+                            downscaleAlgorithm={theme.options.downscaleAlgorithm}
+                            mirrorLeftHanded={theme.options.mirrorLeftHanded}
                             togglePlaySignal={togglePlaySignal}
                             onHotspotChange={theme.handleHotspotChange}
                             onNotify={showToast}

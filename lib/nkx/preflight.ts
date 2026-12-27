@@ -148,10 +148,13 @@ export function runPreflightCheck(
   }
 
   if (nonSquareFiles.length > 0) {
+    const isPad = (options.fitMode ?? "pad") === "pad";
     issues.push({
-      severity: "warning",
+      severity: isPad ? "info" : "warning",
       code: "NON_SQUARE_FRAME",
-      message: `${nonSquareFiles.length} cursor${nonSquareFiles.length === 1 ? "" : "s"} contain non-square frames and may stretch when normalized.`,
+      message: isPad
+        ? `${nonSquareFiles.length} cursor${nonSquareFiles.length === 1 ? "" : "s"} contain non-square frames and will be padded transparently to a square canvas.`
+        : `${nonSquareFiles.length} cursor${nonSquareFiles.length === 1 ? "" : "s"} contain non-square frames and may stretch when normalized.`,
       files: nonSquareFiles,
     });
   }
@@ -177,13 +180,28 @@ export function runPreflightCheck(
   }
 
   if (validItems.length > 0) {
-    const algo = options.scaleAlgorithm ?? "bilinear";
+    const sizesLabel = options.targetSizes?.length
+      ? `${options.targetSizes.join("/")}px`
+      : "32/48/64px";
+    const mirrorNote = options.mirrorLeftHanded
+      ? " · left-handed mirror"
+      : "";
+    const downAlgo =
+      options.downscaleAlgorithm ??
+      (options.scaleAlgorithm === "scale2x"
+        ? "bilinear"
+        : options.scaleAlgorithm ?? "bilinear");
+    const upAlgo =
+      options.upscaleAlgorithm ?? options.scaleAlgorithm ?? "bilinear";
+    const filterSummary = options.allowUpscaling
+      ? `upscale ${upAlgo}, downscale ${downAlgo}`
+      : `${downAlgo} filtering`;
     issues.push({
       severity: "info",
       code: "EXPORT_PLAN",
       message: options.linuxFriendly
-        ? `Will normalize missing 32/48/64px sizes via ${algo} filtering with ~${estimatedSymlinks} symlinks.`
-        : `Exporting raw source sizes only with ~${estimatedSymlinks} symlinks.`,
+        ? `Will normalize missing ${sizesLabel} sizes (${filterSummary}${mirrorNote}) with ~${estimatedSymlinks} symlinks.`
+        : `Exporting raw source sizes only${mirrorNote} with ~${estimatedSymlinks} symlinks.`,
     });
   }
 

@@ -31,6 +31,7 @@ function loadNkxPipeline() {
     "lib/nkx/types.ts",
     "lib/nkx/riff.ts",
     "lib/nkx/ico-decoder.ts",
+    "lib/nkx/transforms.ts",
     "lib/nkx/scaler.ts",
     "lib/nkx/reader.ts",
     "lib/nkx/detector.ts",

@@ -1,4 +1,30 @@
-import type { CursorAnimation, CursorFrame, CursorSize, ScaleAlgorithm } from "./types";
+import {
+  mirrorFrameHorizontal,
+  padFrameToSquare,
+  scale2x,
+} from "./transforms";
+import type {
+  CursorAnimation,
+  CursorFrame,
+  CursorSize,
+  DownscaleAlgorithm,
+  FitMode,
+  ScaleAlgorithm,
+} from "./types";
+
+export interface ScaleFrameOptions {
+  fitMode?: FitMode;
+  downscaleAlgorithm?: DownscaleAlgorithm;
+}
+
+export interface NormalizeCursorOptions {
+  targetSizes?: number[];
+  fitMode?: FitMode;
+  allowUpscaling?: boolean;
+  upscaleAlgorithm?: ScaleAlgorithm;
+  downscaleAlgorithm?: DownscaleAlgorithm;
+  mirrorLeftHanded?: boolean;
+}
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -66,44 +92,83 @@ function cubicWeight(distance: number): number {
 
 /**
  * Scales a CursorFrame to targetSize x targetSize using the requested algorithm.
+ * - `pad` (default): transparently pads non-square frames to a square canvas before scaling.
+ * - `stretch`: maps width and height independently into targetSize x targetSize.
  * - `nearest`: crisp pixel-art sampling preserving original RGBA values.
  * - `bilinear`: premultiplied-alpha linear filtering (no dark transparent edge halos).
  * - `bicubic`: premultiplied-alpha Catmull-Rom filtering with overshoot clamping.
+ * - `scale2x`: iterates EPX/AdvMAME2x until >= targetSize, then downscales non-2x targets
+ *   with `downscaleAlgorithm` (default `"bilinear"`).
  */
 export function scaleFrame(
   src: CursorFrame,
   targetSize: number,
-  algorithm: ScaleAlgorithm = "bilinear"
+  algorithm: ScaleAlgorithm = "bilinear",
+  options?: ScaleFrameOptions
 ): CursorFrame {
   const safeTarget = Math.max(1, Math.round(targetSize));
-  const scaleX = safeTarget / src.width;
-  const scaleY = safeTarget / src.height;
+  const fitMode: FitMode = options?.fitMode ?? "pad";
+  const downscaleAlgo: DownscaleAlgorithm =
+    options?.downscaleAlgorithm ?? "bilinear";
+
+  const working: CursorFrame =
+    fitMode === "pad" && src.width !== src.height
+      ? padFrameToSquare(src)
+      : src;
+
+  const scaleX = safeTarget / working.width;
+  const scaleY = safeTarget / working.height;
   const hotspotX = clamp(
-    Math.round(src.hotspotX * scaleX),
+    Math.round(working.hotspotX * scaleX),
     0,
     Math.max(0, safeTarget - 1)
   );
   const hotspotY = clamp(
-    Math.round(src.hotspotY * scaleY),
+    Math.round(working.hotspotY * scaleY),
     0,
     Math.max(0, safeTarget - 1)
   );
 
-  if (src.width === safeTarget && src.height === safeTarget) {
+  if (working.width === safeTarget && working.height === safeTarget) {
     return {
       width: safeTarget,
       height: safeTarget,
       hotspotX,
       hotspotY,
-      delayMs: src.delayMs,
-      rgbaPixels: new Uint8ClampedArray(src.rgbaPixels),
+      delayMs: working.delayMs,
+      rgbaPixels: new Uint8ClampedArray(working.rgbaPixels),
     };
   }
 
+  if (algorithm === "scale2x") {
+    if (working.width > safeTarget || working.height > safeTarget) {
+      return scaleFrame(working, safeTarget, downscaleAlgo, {
+        fitMode,
+        downscaleAlgorithm: downscaleAlgo,
+      });
+    }
+    let current = working;
+    let passes = 0;
+    while (
+      (current.width < safeTarget || current.height < safeTarget) &&
+      passes < 8
+    ) {
+      current = scale2x(current);
+      passes += 1;
+    }
+    if (current.width === safeTarget && current.height === safeTarget) {
+      return current;
+    }
+    return scaleFrame(current, safeTarget, downscaleAlgo, {
+      fitMode,
+      downscaleAlgorithm: downscaleAlgo,
+    });
+  }
+
   const rgbaPixels = new Uint8ClampedArray(safeTarget * safeTarget * 4);
-  const srcBuf = src.rgbaPixels;
-  const sw = src.width;
-  const sh = src.height;
+  const srcBuf = working.rgbaPixels;
+  const sw = working.width;
+  const sh = working.height;
 
   if (algorithm === "nearest") {
     for (let y = 0; y < safeTarget; y++) {
@@ -212,65 +277,123 @@ export function scaleFrame(
     height: safeTarget,
     hotspotX,
     hotspotY,
-    delayMs: src.delayMs,
+    delayMs: working.delayMs,
     rgbaPixels,
   };
 }
 
+function getLegacyDesiredSizes(maxSize: number): number[] {
+  if (maxSize >= 128) return [32, 48, 64];
+  if (maxSize >= 64) return [32, 48];
+  if (maxSize >= 48) return [32];
+  return [];
+}
+
 /**
  * Returns a normalized copy of a CursorAnimation.
- * When linuxFriendly is true, synthesizes missing standard XCursor sizes
- * (32, 48, 64) by downscaling from the largest available size.
+ * Low-level fallback defaults keep `allowUpscaling: false` and legacy target
+ * sizes when `options.targetSizes` is omitted so existing callers behave safely.
  */
 export function normalizeCursorAnimation(
   animation: CursorAnimation,
   linuxFriendly: boolean,
-  algorithm: ScaleAlgorithm = "bilinear"
+  algorithm: ScaleAlgorithm = "bilinear",
+  options?: NormalizeCursorOptions
 ): CursorAnimation {
-  const sizes: CursorSize[] = animation.sizes.map((cs) => ({
-    nominalSize: cs.frames.length > 0 ? cs.frames[0].width : cs.nominalSize,
-    frames: cs.frames.slice(),
-  }));
+  const fitMode: FitMode = options?.fitMode ?? "pad";
+  const allowUpscaling = options?.allowUpscaling ?? false;
+  const downscaleAlgo: DownscaleAlgorithm =
+    options?.downscaleAlgorithm ??
+    (algorithm === "scale2x" ? "bilinear" : algorithm);
+  const upscaleAlgo: ScaleAlgorithm = options?.upscaleAlgorithm ?? algorithm;
+  const mirrorLeftHanded = options?.mirrorLeftHanded ?? false;
 
-  if (!linuxFriendly || sizes.length === 0) {
-    sizes.sort((a, b) => a.nominalSize - b.nominalSize);
-    return { ...animation, sizes };
-  }
+  const sizes: CursorSize[] = animation.sizes.map((cs) => {
+    const first = cs.frames[0];
+    const computedNominal = first
+      ? Math.max(first.width, first.height)
+      : cs.nominalSize;
+    const preparedFrames = linuxFriendly
+      ? cs.frames.map((frame) => {
+          if (frame.width === frame.height) return frame;
+          return fitMode === "pad"
+            ? padFrameToSquare(frame)
+            : scaleFrame(frame, computedNominal, downscaleAlgo, {
+                fitMode: "stretch",
+                downscaleAlgorithm: downscaleAlgo,
+              });
+        })
+      : cs.frames.slice();
 
-  let maxSize = 0;
-  let bestSource: CursorSize | null = null;
-  const currentSizes = new Set<number>();
+    return {
+      nominalSize: computedNominal,
+      frames: preparedFrames,
+      origin: "original",
+    };
+  });
 
-  for (const cs of sizes) {
-    currentSizes.add(cs.nominalSize);
-    if (cs.nominalSize > maxSize) {
-      maxSize = cs.nominalSize;
-      bestSource = cs;
+  if (linuxFriendly && sizes.length > 0) {
+    let maxSize = 0;
+    let bestSource: CursorSize | null = null;
+    const currentSizes = new Set<number>();
+
+    for (const cs of sizes) {
+      currentSizes.add(cs.nominalSize);
+      if (cs.nominalSize > maxSize) {
+        maxSize = cs.nominalSize;
+        bestSource = cs;
+      }
+    }
+
+    if (bestSource) {
+      const desiredSizes =
+        options?.targetSizes !== undefined
+          ? Array.from(
+              new Set(
+                options.targetSizes
+                  .map((s) => Math.round(s))
+                  .filter((s) => Number.isFinite(s) && s > 0)
+              )
+            ).sort((a, b) => a - b)
+          : getLegacyDesiredSizes(maxSize);
+
+      for (const ds of desiredSizes) {
+        if (currentSizes.has(ds)) continue;
+        if (ds > maxSize) {
+          if (!allowUpscaling) continue;
+          sizes.push({
+            nominalSize: ds,
+            origin: "upscaled",
+            frames: bestSource.frames.map((frame) =>
+              scaleFrame(frame, ds, upscaleAlgo, {
+                fitMode,
+                downscaleAlgorithm: downscaleAlgo,
+              })
+            ),
+          });
+        } else {
+          sizes.push({
+            nominalSize: ds,
+            origin: "downscaled",
+            frames: bestSource.frames.map((frame) =>
+              scaleFrame(frame, ds, downscaleAlgo, {
+                fitMode,
+                downscaleAlgorithm: downscaleAlgo,
+              })
+            ),
+          });
+        }
+      }
     }
   }
 
-  if (!bestSource) {
-    return { ...animation, sizes };
-  }
+  const finalSizes: CursorSize[] = mirrorLeftHanded
+    ? sizes.map((cs) => ({
+        ...cs,
+        frames: cs.frames.map((frame) => mirrorFrameHorizontal(frame)),
+      }))
+    : sizes;
 
-  let desiredSizes: number[] = [];
-  if (maxSize >= 128) {
-    desiredSizes = [32, 48, 64];
-  } else if (maxSize >= 64) {
-    desiredSizes = [32, 48];
-  } else if (maxSize >= 48) {
-    desiredSizes = [32];
-  }
-
-  for (const ds of desiredSizes) {
-    if (!currentSizes.has(ds)) {
-      sizes.push({
-        nominalSize: ds,
-        frames: bestSource.frames.map((frame) => scaleFrame(frame, ds, algorithm)),
-      });
-    }
-  }
-
-  sizes.sort((a, b) => a.nominalSize - b.nominalSize);
-  return { ...animation, sizes };
+  finalSizes.sort((a, b) => a.nominalSize - b.nominalSize);
+  return { ...animation, sizes: finalSizes };
 }

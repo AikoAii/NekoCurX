@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { compatAliases, sanitizeExtraName } from "./detector";
+import { mapRoleForHandedness } from "./transforms";
 import { normalizeCursorAnimation } from "./types";
 import { writeXcursor } from "./xcursor-writer";
 import type {
@@ -233,18 +234,37 @@ export async function buildThemeArchive(
   const generatedFiles: BuiltThemeSummary["generatedFiles"] = [];
   let totalBytes = 0;
 
+  const mirrorLeftHanded = Boolean(options.mirrorLeftHanded);
+  const fitMode = options.fitMode ?? "pad";
+  const allowUpscaling = Boolean(options.allowUpscaling);
+  const downscaleAlgorithm =
+    options.downscaleAlgorithm ??
+    (options.scaleAlgorithm === "scale2x"
+      ? "bilinear"
+      : options.scaleAlgorithm ?? "bilinear");
+  const upscaleAlgorithm =
+    options.upscaleAlgorithm ?? options.scaleAlgorithm ?? "bilinear";
+
   for (const item of items) {
     if (item.status !== "parsed" || !item.animation) continue;
 
     const normalized = normalizeCursorAnimation(
       item.animation,
       options.linuxFriendly,
-      options.scaleAlgorithm ?? "bilinear"
+      downscaleAlgorithm,
+      {
+        targetSizes: options.targetSizes,
+        fitMode,
+        allowUpscaling,
+        upscaleAlgorithm,
+        downscaleAlgorithm,
+        mirrorLeftHanded,
+      }
     );
     const xcursorBytes = writeXcursor(normalized);
 
     if (!item.isExtra && item.assignedRole && item.assignedRole !== "extras") {
-      const role = item.assignedRole;
+      const role = mapRoleForHandedness(item.assignedRole, mirrorLeftHanded);
       if (cursorsSet.has(role)) {
         // Avoid silently overwriting an existing mapped cursor; put duplicate in extras with unique suffix
         const fallbackName = reserveUniqueName(
@@ -322,6 +342,10 @@ export async function buildThemeArchive(
     generator: "NekoCurX",
     version: "1.0.0",
     linux_friendly: options.linuxFriendly,
+    fit_mode: fitMode,
+    allow_upscaling: allowUpscaling,
+    mirror_left_handed: mirrorLeftHanded,
+    ...(options.targetSizes ? { target_sizes: options.targetSizes } : {}),
     cursor_count: cursorsList.length,
     extra_count: extrasList.length,
     symlink_count: symlinkEntries.length,

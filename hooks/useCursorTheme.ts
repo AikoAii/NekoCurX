@@ -81,6 +81,7 @@ export type ImportSettingsOutcome =
       unmatchedCount: number;
       clampedCount: number;
       ignoredAmbiguousCount: number;
+      migratedFromVersion?: 1;
     }
   | { ok: false; error: string };
 
@@ -90,6 +91,12 @@ const DEFAULT_OPTIONS: ThemeBuildOptions = {
   author: "",
   linuxFriendly: true,
   scaleAlgorithm: "bilinear",
+  targetSizes: [24, 32, 48, 64],
+  fitMode: "pad",
+  allowUpscaling: true,
+  upscaleAlgorithm: "scale2x",
+  downscaleAlgorithm: "bilinear",
+  mirrorLeftHanded: false,
 };
 
 function isSnapshotDirty(snap: WorkspaceSnapshot | null): boolean {
@@ -732,6 +739,12 @@ export function useCursorTheme() {
             author: "AikoAii",
             linuxFriendly: true,
             scaleAlgorithm: "nearest",
+            targetSizes: [24, 32, 48, 64],
+            fitMode: "pad",
+            allowUpscaling: true,
+            upscaleAlgorithm: "scale2x",
+            downscaleAlgorithm: "nearest",
+            mirrorLeftHanded: false,
           },
         }
       );
@@ -945,6 +958,12 @@ export function useCursorTheme() {
         inherits: parsed.settings.options.inherits,
         linuxFriendly: parsed.settings.options.linuxFriendly,
         scaleAlgorithm: parsed.settings.options.scaleAlgorithm,
+        targetSizes: parsed.settings.options.targetSizes,
+        fitMode: parsed.settings.options.fitMode,
+        allowUpscaling: parsed.settings.options.allowUpscaling,
+        upscaleAlgorithm: parsed.settings.options.upscaleAlgorithm,
+        downscaleAlgorithm: parsed.settings.options.downscaleAlgorithm,
+        mirrorLeftHanded: parsed.settings.options.mirrorLeftHanded,
       });
       setBuiltSummary(null);
       setHasManualEdits(true);
@@ -955,6 +974,7 @@ export function useCursorTheme() {
         unmatchedCount: result.unmatchedCount,
         clampedCount: result.clampedCount,
         ignoredAmbiguousCount: result.ignoredAmbiguousCount,
+        migratedFromVersion: parsed.migratedFromVersion,
       };
     },
     [items]

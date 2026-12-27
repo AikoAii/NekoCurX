@@ -1,11 +1,17 @@
 import { linuxCursorRoles } from "./detector";
-import type {
-  LoadedCursorItem,
-  ScaleAlgorithm,
-  ThemeBuildOptions,
+import {
+  DEFAULT_TARGET_SIZES,
+  TARGET_CURSOR_SIZES,
+  type DownscaleAlgorithm,
+  type FitMode,
+  type LoadedCursorItem,
+  type ScaleAlgorithm,
+  type TargetCursorSize,
+  type ThemeBuildOptions,
 } from "./types";
 
-export const PROJECT_SETTINGS_VERSION = 1 as const;
+export const LEGACY_PROJECT_SETTINGS_VERSION = 1 as const;
+export const PROJECT_SETTINGS_VERSION = 2 as const;
 export const MAX_PROJECT_SETTINGS_BYTES = 1024 * 1024; // 1 MB
 
 const MAX_SHORT_STRING_LENGTH = 256;
@@ -16,22 +22,44 @@ const MAX_HOTSPOT_SIZE_ENTRIES = 32;
 const MAX_HOTSPOT_COORD = 4096;
 
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const VALID_SCALE_ALGORITHMS = new Set<ScaleAlgorithm>([
+const VALID_DOWNSCALE_ALGORITHMS = new Set<DownscaleAlgorithm>([
   "bilinear",
   "nearest",
   "bicubic",
 ]);
+const VALID_SCALE_ALGORITHMS = new Set<ScaleAlgorithm>([
+  "bilinear",
+  "nearest",
+  "bicubic",
+  "scale2x",
+]);
+const VALID_FIT_MODES = new Set<FitMode>(["pad", "stretch"]);
+const VALID_TARGET_SIZES = new Set<number>(TARGET_CURSOR_SIZES);
 const VALID_ROLES = new Set<string>([...linuxCursorRoles, "extras"]);
 const NOMINAL_SIZE_KEY_RE = /^[1-9]\d{0,3}$/;
 
 const ROOT_ALLOWED_KEYS = new Set(["version", "options", "overrides"]);
-const OPTIONS_ALLOWED_KEYS = new Set([
+const V1_OPTIONS_ALLOWED_KEYS = new Set([
   "themeName",
   "author",
   "comment",
   "inherits",
   "linuxFriendly",
   "scaleAlgorithm",
+]);
+const V2_OPTIONS_ALLOWED_KEYS = new Set([
+  "themeName",
+  "author",
+  "comment",
+  "inherits",
+  "linuxFriendly",
+  "scaleAlgorithm",
+  "targetSizes",
+  "fitMode",
+  "allowUpscaling",
+  "upscaleAlgorithm",
+  "downscaleAlgorithm",
+  "mirrorLeftHanded",
 ]);
 const OVERRIDE_ALLOWED_KEYS = new Set([
   "assignedRole",
@@ -58,6 +86,12 @@ export interface ProjectSettingsOptions {
   inherits: string;
   linuxFriendly: boolean;
   scaleAlgorithm: ScaleAlgorithm;
+  targetSizes: TargetCursorSize[];
+  fitMode: FitMode;
+  allowUpscaling: boolean;
+  upscaleAlgorithm: ScaleAlgorithm;
+  downscaleAlgorithm: DownscaleAlgorithm;
+  mirrorLeftHanded: boolean;
 }
 
 export interface ProjectSettingsFile {
@@ -67,7 +101,11 @@ export interface ProjectSettingsFile {
 }
 
 export type ParseProjectSettingsResult =
-  | { ok: true; settings: ProjectSettingsFile }
+  | {
+      ok: true;
+      settings: ProjectSettingsFile;
+      migratedFromVersion?: typeof LEGACY_PROJECT_SETTINGS_VERSION;
+    }
   | { ok: false; error: string };
 
 export interface ApplyProjectSettingsResult {
@@ -118,6 +156,26 @@ function validateStringField(
   return null;
 }
 
+function sanitizeTargetSizes(raw: unknown): TargetCursorSize[] | null {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<number>();
+  const out: TargetCursorSize[] = [];
+  for (const entry of raw) {
+    if (
+      typeof entry !== "number" ||
+      !Number.isInteger(entry) ||
+      !VALID_TARGET_SIZES.has(entry) ||
+      seen.has(entry)
+    ) {
+      return null;
+    }
+    seen.add(entry);
+    out.push(entry as TargetCursorSize);
+  }
+  out.sort((a, b) => a - b);
+  return out;
+}
+
 function getBaseName(filePath: string): string {
   const slash = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
   return slash >= 0 ? filePath.slice(slash + 1) : filePath;
@@ -146,7 +204,7 @@ export function checkProjectSettingsFileSize(
 }
 
 /**
- * Serializes current theme export options and parsed cursor overrides into a versioned JSON object.
+ * Serializes current theme export options and parsed cursor overrides into a version 2 JSON object.
  */
 export function serializeProjectSettings(
   items: LoadedCursorItem[],
@@ -191,6 +249,41 @@ export function serializeProjectSettings(
     overrides[rawKey] = override;
   }
 
+  const downscaleAlgorithm: DownscaleAlgorithm =
+    options.downscaleAlgorithm &&
+    VALID_DOWNSCALE_ALGORITHMS.has(options.downscaleAlgorithm)
+      ? options.downscaleAlgorithm
+      : options.scaleAlgorithm &&
+        VALID_DOWNSCALE_ALGORITHMS.has(
+          options.scaleAlgorithm as DownscaleAlgorithm
+        )
+      ? (options.scaleAlgorithm as DownscaleAlgorithm)
+      : "bilinear";
+
+  const upscaleAlgorithm: ScaleAlgorithm =
+    options.upscaleAlgorithm &&
+    VALID_SCALE_ALGORITHMS.has(options.upscaleAlgorithm)
+      ? options.upscaleAlgorithm
+      : options.scaleAlgorithm &&
+        VALID_SCALE_ALGORITHMS.has(options.scaleAlgorithm)
+      ? options.scaleAlgorithm
+      : "scale2x";
+
+  const scaleAlgorithm: ScaleAlgorithm =
+    options.scaleAlgorithm && VALID_SCALE_ALGORITHMS.has(options.scaleAlgorithm)
+      ? options.scaleAlgorithm
+      : downscaleAlgorithm;
+
+  const targetSizes =
+    options.targetSizes && sanitizeTargetSizes(options.targetSizes)
+      ? sanitizeTargetSizes(options.targetSizes)!
+      : [...DEFAULT_TARGET_SIZES];
+
+  const fitMode: FitMode =
+    options.fitMode && VALID_FIT_MODES.has(options.fitMode)
+      ? options.fitMode
+      : "pad";
+
   return {
     version: PROJECT_SETTINGS_VERSION,
     options: {
@@ -199,109 +292,31 @@ export function serializeProjectSettings(
       comment: options.comment.slice(0, MAX_COMMENT_LENGTH),
       inherits: (options.inherits ?? "").slice(0, MAX_SHORT_STRING_LENGTH),
       linuxFriendly: Boolean(options.linuxFriendly),
-      scaleAlgorithm:
-        options.scaleAlgorithm && VALID_SCALE_ALGORITHMS.has(options.scaleAlgorithm)
-          ? options.scaleAlgorithm
-          : "bilinear",
+      scaleAlgorithm,
+      targetSizes,
+      fitMode,
+      allowUpscaling: Boolean(options.allowUpscaling),
+      upscaleAlgorithm,
+      downscaleAlgorithm,
+      mirrorLeftHanded: Boolean(options.mirrorLeftHanded),
     },
     overrides,
   };
 }
 
-/**
- * Strictly parses and validates a Project Settings JSON string.
- * Rejects malformed JSON, oversized payloads, wrong versions, unknown fields,
- * prototype-pollution keys, invalid roles/algorithms, and out-of-range coordinates.
- */
-export function parseProjectSettingsJson(
-  rawText: string
-): ParseProjectSettingsResult {
-  if (typeof rawText !== "string") {
-    return { ok: false, error: "Settings payload must be text." };
-  }
-
-  const sizeCheck = checkProjectSettingsFileSize(getByteLength(rawText));
-  if (!sizeCheck.ok) return sizeCheck;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return {
-      ok: false,
-      error: "Could not parse settings file: invalid JSON syntax.",
-    };
-  }
-
-  if (!isPlainObject(parsed)) {
-    return {
-      ok: false,
-      error: "Invalid settings file: root value must be a JSON object.",
-    };
-  }
-
-  const rootKeyError = validateObjectKeys(parsed, ROOT_ALLOWED_KEYS, "root");
-  if (rootKeyError) return { ok: false, error: rootKeyError };
-
-  if (parsed.version !== PROJECT_SETTINGS_VERSION) {
-    return {
-      ok: false,
-      error: `Unsupported settings file version (expected version ${PROJECT_SETTINGS_VERSION}).`,
-    };
-  }
-
-  if (!isPlainObject(parsed.options)) {
-    return {
-      ok: false,
-      error: 'Invalid settings file: "options" must be an object.',
-    };
-  }
-
-  const optionsObj = parsed.options;
-  const optKeyError = validateObjectKeys(
-    optionsObj,
-    OPTIONS_ALLOWED_KEYS,
-    "options"
-  );
-  if (optKeyError) return { ok: false, error: optKeyError };
-
-  for (const [key, maxLen] of [
-    ["themeName", MAX_SHORT_STRING_LENGTH],
-    ["author", MAX_SHORT_STRING_LENGTH],
-    ["comment", MAX_COMMENT_LENGTH],
-    ["inherits", MAX_SHORT_STRING_LENGTH],
-  ] as const) {
-    const err = validateStringField(optionsObj, key, maxLen, "options");
-    if (err) return { ok: false, error: err };
-  }
-
-  if (typeof optionsObj.linuxFriendly !== "boolean") {
-    return {
-      ok: false,
-      error: 'Invalid settings file: "linuxFriendly" in options must be a boolean.',
-    };
-  }
-
-  if (
-    typeof optionsObj.scaleAlgorithm !== "string" ||
-    !VALID_SCALE_ALGORITHMS.has(optionsObj.scaleAlgorithm as ScaleAlgorithm)
-  ) {
-    return {
-      ok: false,
-      error:
-        'Invalid settings file: "scaleAlgorithm" must be "bilinear", "nearest", or "bicubic".',
-    };
-  }
-
-  if (!isPlainObject(parsed.overrides)) {
+function validateOverrides(
+  rawOverridesValue: unknown
+):
+  | { ok: true; overrides: Record<string, ProjectSettingsItemOverride> }
+  | { ok: false; error: string } {
+  if (!isPlainObject(rawOverridesValue)) {
     return {
       ok: false,
       error: 'Invalid settings file: "overrides" must be an object.',
     };
   }
 
-  const rawOverrides = parsed.overrides;
-  const overrideKeys = Object.getOwnPropertyNames(rawOverrides);
+  const overrideKeys = Object.getOwnPropertyNames(rawOverridesValue);
   if (overrideKeys.length > MAX_OVERRIDE_ENTRIES) {
     return {
       ok: false,
@@ -325,7 +340,7 @@ export function parseProjectSettingsJson(
       };
     }
 
-    const rawEntry = rawOverrides[entryKey];
+    const rawEntry = rawOverridesValue[entryKey];
     if (!isPlainObject(rawEntry)) {
       return {
         ok: false,
@@ -458,6 +473,201 @@ export function parseProjectSettingsJson(
     validatedOverrides[entryKey] = validatedEntry;
   }
 
+  return { ok: true, overrides: validatedOverrides };
+}
+
+/**
+ * Strictly parses and validates a Project Settings JSON string.
+ * Supports version 2 natively and migrates valid version 1 files automatically
+ * with backward-compatible defaults (`allowUpscaling: false`, `fitMode: "pad"`,
+ * `mirrorLeftHanded: false`, `targetSizes: [32, 48, 64]`, `upscaleAlgorithm: "nearest"`).
+ */
+export function parseProjectSettingsJson(
+  rawText: string
+): ParseProjectSettingsResult {
+  if (typeof rawText !== "string") {
+    return { ok: false, error: "Settings payload must be text." };
+  }
+
+  const sizeCheck = checkProjectSettingsFileSize(getByteLength(rawText));
+  if (!sizeCheck.ok) return sizeCheck;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return {
+      ok: false,
+      error: "Could not parse settings file: invalid JSON syntax.",
+    };
+  }
+
+  if (!isPlainObject(parsed)) {
+    return {
+      ok: false,
+      error: "Invalid settings file: root value must be a JSON object.",
+    };
+  }
+
+  const rootKeyError = validateObjectKeys(parsed, ROOT_ALLOWED_KEYS, "root");
+  if (rootKeyError) return { ok: false, error: rootKeyError };
+
+  const version = parsed.version;
+  if (
+    version !== LEGACY_PROJECT_SETTINGS_VERSION &&
+    version !== PROJECT_SETTINGS_VERSION
+  ) {
+    return {
+      ok: false,
+      error: `Unsupported settings file version (expected version ${LEGACY_PROJECT_SETTINGS_VERSION} or ${PROJECT_SETTINGS_VERSION}).`,
+    };
+  }
+
+  if (!isPlainObject(parsed.options)) {
+    return {
+      ok: false,
+      error: 'Invalid settings file: "options" must be an object.',
+    };
+  }
+
+  const optionsObj = parsed.options;
+  const optKeyError = validateObjectKeys(
+    optionsObj,
+    version === LEGACY_PROJECT_SETTINGS_VERSION
+      ? V1_OPTIONS_ALLOWED_KEYS
+      : V2_OPTIONS_ALLOWED_KEYS,
+    "options"
+  );
+  if (optKeyError) return { ok: false, error: optKeyError };
+
+  for (const [key, maxLen] of [
+    ["themeName", MAX_SHORT_STRING_LENGTH],
+    ["author", MAX_SHORT_STRING_LENGTH],
+    ["comment", MAX_COMMENT_LENGTH],
+    ["inherits", MAX_SHORT_STRING_LENGTH],
+  ] as const) {
+    const err = validateStringField(optionsObj, key, maxLen, "options");
+    if (err) return { ok: false, error: err };
+  }
+
+  if (typeof optionsObj.linuxFriendly !== "boolean") {
+    return {
+      ok: false,
+      error:
+        'Invalid settings file: "linuxFriendly" in options must be a boolean.',
+    };
+  }
+
+  const overridesResult = validateOverrides(parsed.overrides);
+  if (!overridesResult.ok) return overridesResult;
+
+  if (version === LEGACY_PROJECT_SETTINGS_VERSION) {
+    if (
+      typeof optionsObj.scaleAlgorithm !== "string" ||
+      !VALID_DOWNSCALE_ALGORITHMS.has(
+        optionsObj.scaleAlgorithm as DownscaleAlgorithm
+      )
+    ) {
+      return {
+        ok: false,
+        error:
+          'Invalid settings file: "scaleAlgorithm" must be "bilinear", "nearest", or "bicubic".',
+      };
+    }
+    const legacyAlgo = optionsObj.scaleAlgorithm as DownscaleAlgorithm;
+    return {
+      ok: true,
+      migratedFromVersion: LEGACY_PROJECT_SETTINGS_VERSION,
+      settings: {
+        version: PROJECT_SETTINGS_VERSION,
+        options: {
+          themeName: optionsObj.themeName as string,
+          author: optionsObj.author as string,
+          comment: optionsObj.comment as string,
+          inherits: optionsObj.inherits as string,
+          linuxFriendly: optionsObj.linuxFriendly,
+          scaleAlgorithm: legacyAlgo,
+          targetSizes: [32, 48, 64],
+          fitMode: "pad",
+          allowUpscaling: false,
+          upscaleAlgorithm: "nearest",
+          downscaleAlgorithm: legacyAlgo,
+          mirrorLeftHanded: false,
+        },
+        overrides: overridesResult.overrides,
+      },
+    };
+  }
+
+  // Version 2 strict validation
+  if (
+    typeof optionsObj.scaleAlgorithm !== "string" ||
+    !VALID_SCALE_ALGORITHMS.has(optionsObj.scaleAlgorithm as ScaleAlgorithm)
+  ) {
+    return {
+      ok: false,
+      error:
+        'Invalid settings file: "scaleAlgorithm" must be "bilinear", "nearest", "bicubic", or "scale2x".',
+    };
+  }
+
+  const targetSizes = sanitizeTargetSizes(optionsObj.targetSizes);
+  if (!targetSizes) {
+    return {
+      ok: false,
+      error:
+        'Invalid settings file: "targetSizes" must be a unique array of supported sizes (24, 32, 48, 64, 96).',
+    };
+  }
+
+  if (
+    typeof optionsObj.fitMode !== "string" ||
+    !VALID_FIT_MODES.has(optionsObj.fitMode as FitMode)
+  ) {
+    return {
+      ok: false,
+      error: 'Invalid settings file: "fitMode" must be "pad" or "stretch".',
+    };
+  }
+
+  if (typeof optionsObj.allowUpscaling !== "boolean") {
+    return {
+      ok: false,
+      error: 'Invalid settings file: "allowUpscaling" must be a boolean.',
+    };
+  }
+
+  if (
+    typeof optionsObj.upscaleAlgorithm !== "string" ||
+    !VALID_SCALE_ALGORITHMS.has(optionsObj.upscaleAlgorithm as ScaleAlgorithm)
+  ) {
+    return {
+      ok: false,
+      error:
+        'Invalid settings file: "upscaleAlgorithm" must be "bilinear", "nearest", "bicubic", or "scale2x".',
+    };
+  }
+
+  if (
+    typeof optionsObj.downscaleAlgorithm !== "string" ||
+    !VALID_DOWNSCALE_ALGORITHMS.has(
+      optionsObj.downscaleAlgorithm as DownscaleAlgorithm
+    )
+  ) {
+    return {
+      ok: false,
+      error:
+        'Invalid settings file: "downscaleAlgorithm" must be "bilinear", "nearest", or "bicubic".',
+    };
+  }
+
+  if (typeof optionsObj.mirrorLeftHanded !== "boolean") {
+    return {
+      ok: false,
+      error: 'Invalid settings file: "mirrorLeftHanded" must be a boolean.',
+    };
+  }
+
   return {
     ok: true,
     settings: {
@@ -469,8 +679,14 @@ export function parseProjectSettingsJson(
         inherits: optionsObj.inherits as string,
         linuxFriendly: optionsObj.linuxFriendly,
         scaleAlgorithm: optionsObj.scaleAlgorithm as ScaleAlgorithm,
+        targetSizes,
+        fitMode: optionsObj.fitMode as FitMode,
+        allowUpscaling: optionsObj.allowUpscaling,
+        upscaleAlgorithm: optionsObj.upscaleAlgorithm as ScaleAlgorithm,
+        downscaleAlgorithm: optionsObj.downscaleAlgorithm as DownscaleAlgorithm,
+        mirrorLeftHanded: optionsObj.mirrorLeftHanded,
       },
-      overrides: validatedOverrides,
+      overrides: overridesResult.overrides,
     },
   };
 }
