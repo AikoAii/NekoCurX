@@ -10,6 +10,7 @@ import {
   Sparkles,
   Undo2,
 } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 export type InputSourceKind = "ZIP Archive" | "Folder" | "Files" | "Demo" | null;
 
@@ -43,6 +44,7 @@ export default function WorkspaceBar({
   onRestoreWorkspace,
   onBackHome,
 }: WorkspaceBarProps) {
+  const { t } = useI18n();
   const SourceIcon =
     inputSource === "ZIP Archive"
       ? FolderArchive
@@ -61,7 +63,7 @@ export default function WorkspaceBar({
           className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[var(--bg-btn-secondary)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back
+          {t("bar.back")}
         </button>
 
         {onUndo && onRedo && (
@@ -79,7 +81,7 @@ export default function WorkspaceBar({
               className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1 bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Undo2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Undo</span>
+              <span className="hidden sm:inline">{t("bar.undo")}</span>
             </button>
             <button
               type="button"
@@ -90,7 +92,7 @@ export default function WorkspaceBar({
               className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1 bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Redo2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Redo</span>
+              <span className="hidden sm:inline">{t("bar.redo")}</span>
             </button>
           </div>
         )}
@@ -102,7 +104,7 @@ export default function WorkspaceBar({
             className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[var(--accent-note)] px-2.5 text-xs font-semibold text-[#111318] hover:bg-[var(--accent-note-hover)]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Return to your workspace
+            {t("bar.restoreWorkspace")}
           </button>
         )}
 
@@ -132,27 +134,27 @@ export default function WorkspaceBar({
           <strong className="font-semibold text-[var(--ink-primary)]">
             {counts.total}
           </strong>{" "}
-          cursor{counts.total === 1 ? "" : "s"}
+          {counts.total === 1 ? t("bar.cursor") : t("bar.cursors")}
         </span>
         <span aria-hidden="true">·</span>
         <span>
           <strong className="font-semibold text-emerald-700 dark:text-emerald-400">
             {counts.mapped}
           </strong>{" "}
-          mapped
+          {t("bar.mapped")}
         </span>
         <span aria-hidden="true">·</span>
         <span>
           <strong className="font-semibold text-[var(--accent-warn-ink)]">
             {counts.extras}
           </strong>{" "}
-          extras
+          {t("bar.extras")}
         </span>
         {counts.errors > 0 && (
           <>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-[var(--accent-warn-ink)]">
-              {counts.errors} skip
+              {counts.errors} {t("bar.skip")}
             </span>
           </>
         )}

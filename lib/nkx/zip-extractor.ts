@@ -9,9 +9,11 @@ import {
   MAX_TOTAL_IMPORT_BYTES,
   formatBytesMb,
   getFileExtension,
+  isExtensionlessCursorCandidate,
   isUnsupportedArchiveExtension,
   isZipCandidate,
 } from "./import-limits";
+import { isXcursorBytes } from "./xcursor-reader";
 
 export const MAX_ZIP_FILE_BYTES = MAX_SINGLE_ZIP_BYTES;
 export const MAX_ZIP_ENTRIES = MAX_IMPORT_FILES;
@@ -223,7 +225,9 @@ export async function extractCursorEntriesFromZip(
       continue;
     }
 
-    if (!CURSOR_EXTENSIONS.has(ext) && ext !== ".inf") {
+    const maybeExtensionlessXcur =
+      ext === "" && isExtensionlessCursorCandidate(baseName);
+    if (!CURSOR_EXTENSIONS.has(ext) && ext !== ".inf" && !maybeExtensionlessXcur) {
       continue;
     }
 
@@ -275,6 +279,11 @@ export async function extractCursorEntriesFromZip(
         "ZIP_TOO_LARGE",
         `Archive "${zipFileName}" exceeds the ${formatMb(limits.maxTotalUncompressedBytes)} extracted size limit.`
       );
+    }
+
+    if (maybeExtensionlessXcur && !isXcursorBytes(entryBytes)) {
+      totalUncompressed -= entryBytes.byteLength;
+      continue;
     }
 
     const extracted: ExtractedZipEntry = {

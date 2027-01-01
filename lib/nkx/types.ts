@@ -68,7 +68,7 @@ export interface CursorSize {
 
 export interface CursorAnimation {
   sizes: CursorSize[];
-  sourceFormat: "ANI" | "CUR" | "PNG" | "GIF" | "WEBP";
+  sourceFormat: "ANI" | "CUR" | "PNG" | "GIF" | "WEBP" | "XCUR";
   jifRate?: number;
   numSteps?: number;
   hasSequence?: boolean;

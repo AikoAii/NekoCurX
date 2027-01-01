@@ -6,6 +6,7 @@ import {
   detectRasterImageFormat,
   readRasterImageCursor,
 } from "./image-decoder";
+import { isXcursorBytes, readXcursorBytes } from "./xcursor-reader";
 
 export const MAX_ANI_FRAMES = 512;
 export const MAX_ANI_STEPS = 1024;
@@ -223,6 +224,10 @@ export async function readCursorBytes(
       "INVALID_ICON_DATA",
       "File is too small to be a valid cursor or image"
     );
+  }
+
+  if (isXcursorBytes(bytes)) {
+    return readXcursorBytes(bytes);
   }
 
   const rasterFormat = detectRasterImageFormat(bytes);

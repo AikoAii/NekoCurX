@@ -17,6 +17,7 @@ export const CURSOR_EXTENSIONS = new Set([
   ".png",
   ".gif",
   ".webp",
+  ".xcur",
 ]);
 export const UNSUPPORTED_ARCHIVE_EXTENSIONS = new Set([".rar", ".7z"]);
 export const SUPPORTED_EXTENSIONS = new Set([
@@ -26,6 +27,7 @@ export const SUPPORTED_EXTENSIONS = new Set([
   ".png",
   ".gif",
   ".webp",
+  ".xcur",
   ".inf",
   ".zip",
 ]);
@@ -96,6 +98,26 @@ export function isUnsupportedArchiveExtension(name: string): boolean {
   return UNSUPPORTED_ARCHIVE_EXTENSIONS.has(getFileExtension(name));
 }
 
+const IGNORED_EXTENSIONLESS_NAMES = new Set([
+  "license",
+  "readme",
+  "changelog",
+  "makefile",
+  "copying",
+  "notice",
+  "authors",
+  "index",
+]);
+
+export function isExtensionlessCursorCandidate(name: string): boolean {
+  const slash = Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\"));
+  const base = (slash >= 0 ? name.slice(slash + 1) : name).trim();
+  if (!base || base.startsWith(".")) return false;
+  if (getFileExtension(base) !== "") return false;
+  if (IGNORED_EXTENSIONLESS_NAMES.has(base.toLowerCase())) return false;
+  return true;
+}
+
 export function isCursorExtension(name: string): boolean {
   return CURSOR_EXTENSIONS.has(getFileExtension(name));
 }
@@ -151,7 +173,12 @@ export function filterImportCandidates<T>(
       kind = "zip";
     } else if (ext === ".inf") {
       kind = "inf";
-    } else if (CURSOR_EXTENSIONS.has(ext)) {
+    } else if (
+      CURSOR_EXTENSIONS.has(ext) ||
+      (ext === "" &&
+        isExtensionlessCursorCandidate(trimmedName) &&
+        /(^|\/)cursors\//i.test(trimmedName.replace(/\\/g, "/")))
+    ) {
       kind = "cursor";
     }
 

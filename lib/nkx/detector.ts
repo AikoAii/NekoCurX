@@ -60,6 +60,10 @@ export function infRoleToAlias(role: string): string {
 
 const stemToLinuxName = new Map<string, string>();
 for (const [linuxName, data] of Object.entries(compatAliases)) {
+  stemToLinuxName.set(linuxName.toLowerCase(), linuxName);
+  for (const symlink of data.symlinks) {
+    stemToLinuxName.set(symlink.toLowerCase(), linuxName);
+  }
   for (const alias of data.windows_names) {
     stemToLinuxName.set(alias.toLowerCase(), linuxName);
   }

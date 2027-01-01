@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Github, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, Github, Keyboard, Plus, Sparkles, Trash2 } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { REPO_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import ThemeToggle from "./ThemeToggle";
@@ -11,13 +12,14 @@ interface StudioHeaderProps {
   onAddFiles: () => void;
   onClearAll: () => void;
   onLoadDemo: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 const NAV_LINKS = [
-  { id: "converter", href: "#converter", label: "Converter" },
-  { id: "features", href: "#features", label: "Features" },
-  { id: "install", href: "#install", label: "Install" },
-  { id: "faq", href: "#faq", label: "FAQ" },
+  { id: "converter", href: "#converter", labelKey: "nav.converter" },
+  { id: "features", href: "#features", labelKey: "nav.features" },
+  { id: "install", href: "#install", labelKey: "nav.install" },
+  { id: "faq", href: "#faq", labelKey: "nav.faq" },
 ] as const;
 
 export default function StudioHeader({
@@ -25,7 +27,9 @@ export default function StudioHeader({
   onAddFiles,
   onClearAll,
   onLoadDemo,
+  onOpenShortcuts,
 }: StudioHeaderProps) {
+  const { locale, toggleLocale, t } = useI18n();
   const [activeId, setActiveId] = useState<string>("converter");
 
   useEffect(() => {
@@ -149,7 +153,7 @@ export default function StudioHeader({
                       : "text-[var(--ink-secondary)]"
                   )}
                 >
-                  {link.label}
+                  {t(link.labelKey)}
                 </a>
               );
             })}
@@ -166,21 +170,45 @@ export default function StudioHeader({
                 className="neo-btn-sm inline-flex h-9 items-center gap-1 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] sm:gap-1.5 sm:px-3"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Add Files</span>
-                <span className="sm:hidden">Add</span>
+                <span className="hidden sm:inline">{t("header.addFiles")}</span>
+                <span className="sm:hidden">{t("header.add")}</span>
               </button>
               <button
                 type="button"
                 onClick={onClearAll}
                 className="neo-btn-sm inline-flex h-9 items-center gap-1 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-2 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[#ffe4e6] hover:text-[#be123c] dark:hover:bg-[#3f1d24] dark:hover:text-[#fda4af] sm:gap-1.5 sm:px-3"
-                aria-label="Clear loaded cursors"
-                title="Clear loaded cursors"
+                aria-label={t("header.clear")}
+                title={t("header.clear")}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Clear</span>
+                <span className="hidden sm:inline">{t("header.clear")}</span>
               </button>
             </>
           )}
+
+          {hasItems && onOpenShortcuts && (
+            <button
+              type="button"
+              data-testid="open-shortcuts-btn"
+              onClick={onOpenShortcuts}
+              aria-label={t("header.shortcuts")}
+              title={`${t("header.shortcuts")} (?)`}
+              className="neo-btn-sm hidden h-9 w-9 items-center justify-center bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] sm:inline-flex"
+            >
+              <Keyboard className="h-4 w-4" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="lang-toggle-btn"
+            onClick={toggleLocale}
+            aria-label={t("header.language")}
+            title={t("header.language")}
+            className="neo-btn-sm inline-flex h-9 min-w-[38px] items-center justify-center bg-[var(--bg-btn-secondary)] px-2 font-mono text-[11px] font-bold uppercase text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+          >
+            {locale === "en" ? "EN" : "ID"}
+          </button>
 
           <a
             href={REPO_URL}
@@ -201,8 +229,8 @@ export default function StudioHeader({
             className="neo-btn-sm inline-flex h-9 items-center gap-1 whitespace-nowrap bg-[var(--accent)] px-2.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] sm:gap-1.5 sm:px-3.5"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Demo Theme</span>
-            <span className="sm:hidden">Demo</span>
+            <span className="hidden sm:inline">{t("header.demoTheme")}</span>
+            <span className="sm:hidden">{t("header.demo")}</span>
           </button>
         </div>
       </div>

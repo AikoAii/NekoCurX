@@ -39,6 +39,7 @@ import {
   isUnsupportedArchiveName,
   isZipFile,
 } from "@/lib/nkx/zip-extractor";
+import { isXcursorBytes } from "@/lib/nkx/xcursor-reader";
 import {
   applyProjectSettings,
   checkProjectSettingsFileSize,
@@ -684,8 +685,8 @@ export function useCursorTheme() {
         }
       }
 
-      const cursorEntries = expandedFiles.filter((f) =>
-        isCursorExtension(f.name)
+      const cursorEntries = expandedFiles.filter(
+        (f) => isCursorExtension(f.name) || isXcursorBytes(f.bytes)
       );
 
       const parsedItems =
@@ -1299,6 +1300,33 @@ export function useCursorTheme() {
     [commitHistoryState]
   );
 
+  const handleApplyPixelEffectsToAll = useCallback(
+    (nextEffects: PixelEffectSettings | undefined): number => {
+      let updatedCount = 0;
+      const nextItems = itemsRef.current.map((item) => {
+        if (item.status !== "parsed" || !item.animation) return item;
+        updatedCount += 1;
+        return {
+          ...item,
+          pixelEffects: nextEffects ? { ...nextEffects } : undefined,
+        };
+      });
+      if (updatedCount === 0) return 0;
+
+      itemsRef.current = nextItems;
+      setBuiltSummary(null);
+      setHasManualEdits(true);
+      setItems(nextItems);
+      commitHistoryState(
+        nextItems,
+        primaryByRoleRef.current,
+        optionsRef.current
+      );
+      return updatedCount;
+    },
+    [commitHistoryState]
+  );
+
   const handleBatchNudgeHotspots = useCallback(
     (selectedIds: ReadonlySet<string>, dx: number, dy: number): number => {
       const result = nudgeSelectedHotspots(
@@ -1907,6 +1935,7 @@ export function useCursorTheme() {
     handleAnimationEditChange,
     handleScalingOverrideChange,
     handlePixelEffectsChange,
+    handleApplyPixelEffectsToAll,
     handleBatchNudgeHotspots,
     handleBatchRemoveUnmapped,
     handleBatchResetRoles,

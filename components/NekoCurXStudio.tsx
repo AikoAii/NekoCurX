@@ -51,6 +51,8 @@ import SlotBoard from "./SlotBoard";
 import SessionRestoreBanner from "./SessionRestoreBanner";
 import ToastNotification, { type ToastItem } from "./ToastNotification";
 import ConfirmDialog from "./ConfirmDialog";
+import ShortcutsModal from "./ShortcutsModal";
+import { I18nProvider, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type RightTab = "inspect" | "export";
@@ -65,9 +67,11 @@ interface PendingConfirmAction {
   onConfirm: () => void;
 }
 
-export default function NekoCurXStudio() {
+function NekoCurXStudioContent() {
+  const { t } = useI18n();
   const theme = useCursorTheme();
   const [isDragging, setIsDragging] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [rightTab, setRightTab] = useState<RightTab>("inspect");
   const [mobileTab, setMobileTab] = useState<MobileTab>("list");
   const [leftView, setLeftView] = useState<LeftView>("list");
@@ -191,6 +195,21 @@ export default function NekoCurXStudio() {
       } else if (e.key === " ") {
         e.preventDefault();
         setIsPlaying((prev) => !prev);
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (e.key === "[" || e.key === "]") {
+        e.preventDefault();
+        setIsPlaying(false);
+        setFrameIndex((prev) =>
+          e.key === "]" ? prev + 1 : Math.max(0, prev - 1)
+        );
+      } else if (e.key.toLowerCase() === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShowHotspot((prev) => !prev);
+      } else if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setCompareRaw((prev) => !prev);
       }
     };
 
@@ -778,6 +797,7 @@ export default function NekoCurXStudio() {
           onAddFiles={() => fileInputRef.current?.click()}
           onClearAll={handleClearAll}
           onLoadDemo={handleLoadDemo}
+          onOpenShortcuts={() => setShowShortcuts(true)}
         />
 
         {/* Drag Overlay (flat solid tint, no blur) */}
@@ -1294,6 +1314,16 @@ export default function NekoCurXStudio() {
                               theme.handleScalingOverrideChange
                             }
                             onPixelEffectsChange={theme.handlePixelEffectsChange}
+                            onApplyPixelEffectsToAll={(nextEffects) => {
+                              const count =
+                                theme.handleApplyPixelEffectsToAll(nextEffects);
+                              if (count > 0) {
+                                showToast(
+                                  `${t("fx.appliedAll")} (${count})`,
+                                  "success"
+                                );
+                              }
+                            }}
                             onNotify={showToast}
                             onOpenDesktopSim={() => setPreviewMode("desktop-sim")}
                           />
@@ -1487,7 +1517,19 @@ export default function NekoCurXStudio() {
             onDismiss={() => setPipDismissed(true)}
           />
         )}
+        <ShortcutsModal
+          open={showShortcuts}
+          onClose={() => setShowShortcuts(false)}
+        />
       </div>
     </MotionConfig>
+  );
+}
+
+export default function NekoCurXStudio() {
+  return (
+    <I18nProvider>
+      <NekoCurXStudioContent />
+    </I18nProvider>
   );
 }

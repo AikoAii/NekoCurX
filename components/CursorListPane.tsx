@@ -23,6 +23,7 @@ import {
 import type { BatchScalingEffectPatch } from "@/lib/nkx/batch-actions";
 import BatchActionBar from "./BatchActionBar";
 import CursorCanvas from "./CursorCanvas";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface CursorListPaneProps {
@@ -160,6 +161,7 @@ export default function CursorListPane({
   onSelectFolder,
   onCancelImport,
 }: CursorListPaneProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const selectBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -313,24 +315,24 @@ export default function CursorListPane({
           >
             {(
               [
-                { id: "all", label: "All", count: counts.total, alwaysShow: true },
-                { id: "mapped", label: "Mapped", count: counts.mapped, alwaysShow: true },
-                { id: "extras", label: "Extras", count: counts.extras, alwaysShow: true },
+                { id: "all", label: t("filter.all"), count: counts.total, alwaysShow: true },
+                { id: "mapped", label: t("filter.mapped"), count: counts.mapped, alwaysShow: true },
+                { id: "extras", label: t("filter.extras"), count: counts.extras, alwaysShow: true },
                 {
                   id: "duplicates",
-                  label: "Duplicates",
+                  label: t("filter.duplicates"),
                   count: counts.duplicates ?? 0,
                   alwaysShow: false,
                 },
                 {
                   id: "suggested",
-                  label: "Suggested",
+                  label: t("filter.suggested"),
                   count: counts.suggested ?? 0,
                   alwaysShow: false,
                 },
                 {
                   id: "fallback",
-                  label: "Fallback",
+                  label: t("filter.fallback"),
                   count: counts.fallback ?? 0,
                   alwaysShow: false,
                 },

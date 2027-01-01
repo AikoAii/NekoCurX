@@ -33,6 +33,73 @@ export const DEFAULT_PIXEL_EFFECTS: PixelEffectSettings = {
   tintStrengthPct: 0,
 };
 
+export interface EffectPresetDef {
+  id: "dark-mode" | "pastel" | "monochrome" | "high-contrast";
+  label: string;
+  labelId: string;
+  settings: PixelEffectSettings;
+}
+
+export const EFFECT_PRESETS: ReadonlyArray<EffectPresetDef> = [
+  {
+    id: "dark-mode",
+    label: "Dark Mode",
+    labelId: "Mode Gelap",
+    settings: {
+      invertRgb: false,
+      outlineMode: "light",
+      outlineColor: OUTLINE_LIGHT_COLOR,
+      outlineWidth: 1,
+      outlineConnectivity: 8,
+      brightnessPct: 110,
+    },
+  },
+  {
+    id: "pastel",
+    label: "Pastel",
+    labelId: "Pastel",
+    settings: {
+      invertRgb: false,
+      outlineMode: "none",
+      outlineColor: OUTLINE_LIGHT_COLOR,
+      outlineWidth: 1,
+      outlineConnectivity: 8,
+      saturationPct: 60,
+      brightnessPct: 120,
+      tintColor: "#FBCFE8",
+      tintStrengthPct: 22,
+    },
+  },
+  {
+    id: "monochrome",
+    label: "Monochrome",
+    labelId: "Monokrom",
+    settings: {
+      invertRgb: false,
+      outlineMode: "none",
+      outlineColor: OUTLINE_LIGHT_COLOR,
+      outlineWidth: 1,
+      outlineConnectivity: 8,
+      saturationPct: 0,
+      brightnessPct: 105,
+    },
+  },
+  {
+    id: "high-contrast",
+    label: "High Contrast",
+    labelId: "Kontras Tinggi",
+    settings: {
+      invertRgb: false,
+      outlineMode: "dark",
+      outlineColor: OUTLINE_DARK_COLOR,
+      outlineWidth: 2,
+      outlineConnectivity: 8,
+      saturationPct: 135,
+      brightnessPct: 115,
+    },
+  },
+];
+
 function clampInt(raw: unknown, min: number, max: number, fallback: number): number {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
   return Math.max(min, Math.min(max, Math.round(raw)));

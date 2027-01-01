@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { FolderOpen, Plus, Sparkles, Upload } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import logoImg from "@/public/nekocurx-logo.svg";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ export default function EmptyStateHero({
   onSelectFiles,
   onLoadDemo,
 }: EmptyStateHeroProps) {
+  const { t } = useI18n();
   return (
     <section
       id="converter"
@@ -39,7 +41,7 @@ export default function EmptyStateHero({
 
           {/* Single <h1> */}
           <h1 className="mt-3.5 text-balance text-2xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)] sm:mt-4 sm:text-3xl lg:text-[2rem] lg:leading-[1.15]">
-            Windows to Linux cursor converter
+            {t("hero.title")}
           </h1>
 
           <p className="mx-auto mt-2.5 max-w-xl text-[15px] leading-relaxed text-[var(--ink-secondary)] sm:text-base">
@@ -81,9 +83,7 @@ export default function EmptyStateHero({
             </div>
 
             <p className="mt-4 text-base font-bold tracking-normal text-[var(--ink-primary)] sm:text-lg">
-              {isDragging
-                ? "Release to load files"
-                : "Drop a folder, .zip, or cursor files"}
+              {isDragging ? t("hero.release") : t("hero.dropPrompt")}
             </p>
 
             <p className="mt-1.5 text-[14px] text-[var(--ink-secondary)]">
@@ -117,7 +117,7 @@ export default function EmptyStateHero({
                 className="neo-btn inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
               >
                 <FolderOpen className="h-4 w-4" />
-                Select Folder
+                {t("hero.selectFolder")}
               </button>
 
               <button
@@ -126,7 +126,7 @@ export default function EmptyStateHero({
                 className="neo-btn inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-5 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <Plus className="h-4 w-4" />
-                Choose Files / ZIP
+                {t("hero.selectFiles")}
               </button>
 
               <button
@@ -135,7 +135,7 @@ export default function EmptyStateHero({
                 className="neo-btn inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap bg-[var(--accent-note)] px-5 text-sm font-semibold text-[#111318] hover:bg-[var(--accent-note-hover)]"
               >
                 <Sparkles className="h-4 w-4" />
-                Try Demo
+                {t("hero.tryDemo")}
               </button>
             </div>
 

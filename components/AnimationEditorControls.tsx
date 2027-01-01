@@ -18,6 +18,7 @@ import {
 } from "@/lib/nkx/animation-edits";
 import {
   DEFAULT_TINT_COLOR,
+  EFFECT_PRESETS,
   MAX_BRIGHTNESS_PCT,
   MAX_HUE_ROTATE_DEG,
   MAX_SATURATION_PCT,
@@ -33,6 +34,7 @@ import {
   normalizePixelEffects,
   sanitizeHexColor,
 } from "@/lib/nkx/pixel-effects";
+import { useI18n } from "@/lib/i18n";
 import {
   MIN_FRAME_DELAY_MS,
   type AnimationEditSettings,
@@ -81,6 +83,9 @@ interface AnimationEditorControlsProps {
     nextEffects: PixelEffectSettings | undefined,
     coalesceKey?: string | null
   ) => void;
+  onApplyPixelEffectsToAll?: (
+    nextEffects: PixelEffectSettings | undefined
+  ) => void;
 }
 
 const SCALING_OPTIONS: ReadonlyArray<{ value: ScalingOverride; label: string }> =
@@ -125,7 +130,9 @@ export default function AnimationEditorControls({
   onToggleOnionSkin,
   onAnimationEditChange,
   onPixelEffectsChange,
+  onApplyPixelEffectsToAll,
 }: AnimationEditorControlsProps) {
+  const { locale, t } = useI18n();
   const edits = normalizeAnimationEdits(animationEdits);
   const effects = normalizePixelEffects(pixelEffects);
   const hasEdits = !isDefaultAnimationEdits(edits);
@@ -338,9 +345,52 @@ export default function AnimationEditorControls({
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-link)] hover:bg-[var(--accent-soft)]"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Reset
+                  {t("fx.reset")}
                 </button>
               )}
+            </div>
+
+            {/* Built-in Presets */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  {t("fx.presets")}
+                </span>
+                {onApplyPixelEffectsToAll && (
+                  <button
+                    type="button"
+                    data-testid="effect-apply-all"
+                    onClick={() =>
+                      onApplyPixelEffectsToAll(
+                        isDefaultPixelEffects(effects)
+                          ? undefined
+                          : compactPixelEffects(effects)
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-link)] hover:bg-[var(--accent-soft)]"
+                  >
+                    {t("fx.applyAll")}
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+                {EFFECT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`effect-preset-${preset.id}`}
+                    onClick={() =>
+                      onPixelEffectsChange(
+                        compactPixelEffects(preset.settings),
+                        null
+                      )
+                    }
+                    className="rounded-md border-[1.5px] border-[var(--border-color)]/45 bg-[var(--bg-surface)] px-1.5 py-1 text-[10.5px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-color)] hover:bg-[var(--accent-soft)]"
+                  >
+                    {locale === "id" ? preset.labelId : preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -512,7 +562,7 @@ export default function AnimationEditorControls({
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
-                    <span>Hue</span>
+                    <span>{t("fx.hue")}</span>
                     <span className="font-mono tabular-nums text-[var(--ink-primary)]">
                       {(effects.hueRotateDeg ?? 0) > 0 ? "+" : ""}
                       {effects.hueRotateDeg ?? 0}°
@@ -538,7 +588,7 @@ export default function AnimationEditorControls({
 
                 <label className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
-                    <span>Saturation</span>
+                    <span>{t("fx.saturation")}</span>
                     <span className="font-mono tabular-nums text-[var(--ink-primary)]">
                       {effects.saturationPct ?? 100}%
                     </span>
@@ -563,7 +613,7 @@ export default function AnimationEditorControls({
 
                 <label className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
-                    <span>Brightness</span>
+                    <span>{t("fx.brightness")}</span>
                     <span className="font-mono tabular-nums text-[var(--ink-primary)]">
                       {effects.brightnessPct ?? 100}%
                     </span>
@@ -588,7 +638,7 @@ export default function AnimationEditorControls({
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
-                    <span>Tint</span>
+                    <span>{t("fx.tint")}</span>
                     <div className="inline-flex items-center gap-1.5">
                       <input
                         type="color"

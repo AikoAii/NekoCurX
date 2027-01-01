@@ -97,6 +97,9 @@ interface CursorInspectorProps {
     nextEffects: PixelEffectSettings | undefined,
     coalesceKey?: string | null
   ) => void;
+  onApplyPixelEffectsToAll?: (
+    nextEffects: PixelEffectSettings | undefined
+  ) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
   onOpenDesktopSim?: () => void;
 }
@@ -140,6 +143,7 @@ export default function CursorInspector({
   onAnimationEditChange,
   onScalingOverrideChange,
   onPixelEffectsChange,
+  onApplyPixelEffectsToAll,
   onNotify,
   onOpenDesktopSim,
 }: CursorInspectorProps) {
@@ -971,6 +975,7 @@ export default function CursorInspector({
               }
             : undefined
         }
+        onApplyPixelEffectsToAll={onApplyPixelEffectsToAll}
       />
 
       {/* Live CSS Cursor Playground (Collapsible Accordion) */}
