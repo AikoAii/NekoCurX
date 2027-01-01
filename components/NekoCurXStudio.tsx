@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   AlertTriangle,
+  Film,
   LayoutGrid,
   List,
   Loader2,
   Monitor,
+  Palette,
   Upload,
+  Wrench,
   X,
 } from "lucide-react";
 import { useCursorTheme } from "@/hooks/useCursorTheme";
@@ -59,6 +62,26 @@ type RightTab = "inspect" | "export";
 type MobileTab = "list" | "inspect" | "export";
 type LeftView = "list" | "slots";
 type PreviewMode = "playground" | "desktop-sim";
+type WorkspaceMode = "simple" | "advanced";
+type AdvancedCategory =
+  | "animation"
+  | "appearance"
+  | "organization"
+  | "preview"
+  | "diagnostics";
+
+const ADVANCED_CATEGORIES: ReadonlyArray<{
+  id: AdvancedCategory;
+  label: string;
+  shortLabel: string;
+  icon: typeof Film;
+}> = [
+  { id: "animation", label: "Animation Editing", shortLabel: "Animation", icon: Film },
+  { id: "appearance", label: "Appearance & Scaling", shortLabel: "Appearance", icon: Palette },
+  { id: "organization", label: "Cursor Organization", shortLabel: "Organize", icon: LayoutGrid },
+  { id: "preview", label: "Preview & Simulation", shortLabel: "Preview", icon: Monitor },
+  { id: "diagnostics", label: "Diagnostics & Utilities", shortLabel: "Diagnostics", icon: Wrench },
+];
 
 interface PendingConfirmAction {
   title: string;
@@ -72,6 +95,9 @@ function NekoCurXStudioContent() {
   const theme = useCursorTheme();
   const [isDragging, setIsDragging] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("simple");
+  const [advancedCategory, setAdvancedCategory] =
+    useState<AdvancedCategory>("animation");
   const [rightTab, setRightTab] = useState<RightTab>("inspect");
   const [mobileTab, setMobileTab] = useState<MobileTab>("list");
   const [leftView, setLeftView] = useState<LeftView>("list");
@@ -339,20 +365,27 @@ function NekoCurXStudioContent() {
       : 0;
   const pipFrames = compareRaw ? rawFrames : inspectFrames;
 
-  const isExportTabActive = isLgViewport
-    ? rightTab === "export"
-    : mobileTab === "export";
+  const isExportTabActive =
+    workspaceMode === "simple"
+      ? isLgViewport
+        ? rightTab === "export"
+        : mobileTab === "export"
+      : advancedCategory === "diagnostics";
   const isMainCanvasVisible =
     theme.items.length > 0 &&
-    previewMode === "playground" &&
-    (isLgViewport ? rightTab === "inspect" : mobileTab === "inspect");
-  const isInspectPipEligible =
-    isMainCanvasVisible && leftView === "list" && !isExportTabActive;
+    ((workspaceMode === "simple" &&
+      previewMode === "playground" &&
+      (isLgViewport ? rightTab === "inspect" : mobileTab === "inspect")) ||
+      (workspaceMode === "advanced" &&
+        (advancedCategory === "animation" ||
+          advancedCategory === "appearance" ||
+          (advancedCategory === "organization" && leftView === "list"))));
+  const isInspectPipEligible = isMainCanvasVisible && !isExportTabActive;
   const isSlotBoardPipEligible =
     theme.items.length > 0 &&
-    previewMode === "playground" &&
-    leftView === "slots" &&
-    !isExportTabActive;
+    workspaceMode === "advanced" &&
+    advancedCategory === "organization" &&
+    leftView === "slots";
   const hasValidSelectedCursor = Boolean(
     theme.selectedItem &&
       selectedNormalized &&
@@ -493,9 +526,29 @@ function NekoCurXStudioContent() {
     scrollToPreviewStageNow();
   }, [isLgViewport, leftView, mobileTab, rightTab, scrollToPreviewStageNow]);
 
+  const openAdvancedTools = useCallback((category?: AdvancedCategory) => {
+    setWorkspaceMode("advanced");
+    if (category) {
+      setAdvancedCategory(category);
+      setPreviewMode(category === "preview" ? "desktop-sim" : "playground");
+    } else {
+      setPreviewMode((prev) =>
+        prev === "desktop-sim" ? "desktop-sim" : "playground"
+      );
+    }
+  }, []);
+
+  const returnToSimpleWorkspace = useCallback(() => {
+    setWorkspaceMode("simple");
+    setPreviewMode("playground");
+    setLeftView("list");
+  }, []);
+
   const performClearAll = useCallback(
     (scrollTargetId?: string) => {
       theme.handleClearAll();
+      setWorkspaceMode("simple");
+      setAdvancedCategory("animation");
       setRightTab("inspect");
       setMobileTab("list");
       setLeftView("list");
@@ -558,8 +611,10 @@ function NekoCurXStudioContent() {
       }
       return;
     }
+    setWorkspaceMode("simple");
     setRightTab("inspect");
     setMobileTab("list");
+    setLeftView("list");
     setPreviewMode("playground");
     window.scrollTo({ top: 0, behavior: "smooth" });
     showToast(
@@ -571,8 +626,10 @@ function NekoCurXStudioContent() {
 
   const handleRestoreWorkspace = useCallback(() => {
     theme.handleRestoreWorkspace();
+    setWorkspaceMode("simple");
     setRightTab("inspect");
     setMobileTab("list");
+    setLeftView("list");
     setPreviewMode("playground");
     window.scrollTo({ top: 0, behavior: "smooth" });
     showToast("Returned to your workspace", "info");
@@ -628,8 +685,10 @@ function NekoCurXStudioContent() {
   const handleRestorePersisted = useCallback(async () => {
     const ok = await theme.handleRestorePersistedSession();
     if (ok) {
+      setWorkspaceMode("simple");
       setRightTab("inspect");
       setMobileTab("list");
+      setLeftView("list");
       setPreviewMode("playground");
       showToast("Saved session restored (Undo reset)", "info");
     } else {
@@ -689,6 +748,22 @@ function NekoCurXStudioContent() {
     }
   };
 
+  const handleAdvancedTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = ADVANCED_CATEGORIES.findIndex((c) => c.id === advancedCategory);
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      const next = ADVANCED_CATEGORIES[(idx + 1) % ADVANCED_CATEGORIES.length].id;
+      openAdvancedTools(next);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      const next =
+        ADVANCED_CATEGORIES[
+          (idx - 1 + ADVANCED_CATEGORIES.length) % ADVANCED_CATEGORIES.length
+        ].id;
+      openAdvancedTools(next);
+    }
+  };
+
   const isPartialExport = preflight.failedCount > 0 && preflight.validCount > 0;
   const hasIssues = preflight.warningCount > 0 || preflight.errorCount > 0;
   const exportBadgeLabel =
@@ -708,6 +783,255 @@ function NekoCurXStudioContent() {
       : isPartialExport
       ? `${preflight.failedCount} file(s) failed to decode and will be skipped; ${preflight.validCount} valid cursor(s) can be exported.`
       : undefined;
+
+  const renderCursorListPane = () => (
+    <CursorListPane
+      items={theme.filteredItems}
+      allItems={theme.items}
+      selectedId={theme.selectedItem?.id ?? null}
+      filterMode={theme.filterMode}
+      counts={theme.counts}
+      duplicateRoles={duplicateRolesSet}
+      primaryByRole={theme.primaryByRole}
+      infFileName={theme.infFileName}
+      isLoading={theme.isLoading}
+      statusMessage={theme.statusMessage}
+      decodeProgress={theme.decodeProgress}
+      scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
+      mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
+      onFilterChange={theme.setFilterMode}
+      onFocusItem={theme.setSelectedId}
+      onSelectItem={(id) => {
+        theme.setSelectedId(id);
+        setRightTab("inspect");
+        setMobileTab("inspect");
+      }}
+      onRoleChange={theme.handleRoleChange}
+      onSetPrimary={theme.handleSetPrimary}
+      onRemoveItem={theme.handleRemoveItem}
+      onBatchNudgeHotspots={(ids, dx, dy) => {
+        const count = theme.handleBatchNudgeHotspots(ids, dx, dy);
+        if (count > 0) {
+          showToast(
+            `Nudged hotspot on ${count} cursor${count === 1 ? "" : "s"}`,
+            "info"
+          );
+        }
+      }}
+      onBatchRemoveUnmapped={(ids, count) => {
+        setConfirmState({
+          title: `Remove ${count} unmapped cursor${count === 1 ? "" : "s"}?`,
+          description:
+            "Selected unmapped cursors will be removed from the workspace. You can restore them with 1× Undo.",
+          confirmLabel: "Remove unmapped",
+          onConfirm: () => {
+            setConfirmState(null);
+            const removed = theme.handleBatchRemoveUnmapped(ids);
+            if (removed > 0) {
+              showToast(
+                `Removed ${removed} unmapped cursor${removed === 1 ? "" : "s"}`,
+                "info"
+              );
+            }
+          },
+        });
+      }}
+      onBatchResetRoles={(ids, count) => {
+        setConfirmState({
+          title: `Reset roles for ${count} cursor${count === 1 ? "" : "s"}?`,
+          description:
+            "Selected cursors will revert to their auto-detected roles (or unmapped if none matched). You can restore previous assignments with 1× Undo.",
+          confirmLabel: "Reset roles",
+          onConfirm: () => {
+            setConfirmState(null);
+            const changed = theme.handleBatchResetRoles(ids);
+            if (changed > 0) {
+              showToast(
+                `Reset ${changed} role${changed === 1 ? "" : "s"}`,
+                "info"
+              );
+            }
+          },
+        });
+      }}
+      onBatchApplyScalingEffect={(ids, patch) => {
+        const changed = theme.handleBatchApplyScalingEffect(ids, patch);
+        if (changed > 0) {
+          showToast(
+            `Updated ${changed} cursor${changed === 1 ? "" : "s"}`,
+            "success"
+          );
+        }
+      }}
+      onSelectFolder={() => folderInputRef.current?.click()}
+      onCancelImport={handleCancelImport}
+    />
+  );
+
+  const renderInspector = (
+    viewMode: "simple" | "advanced",
+    advancedSection:
+      | "all"
+      | "animation"
+      | "appearance"
+      | "hotspot"
+      | "preview"
+      | "diagnostics" = "all"
+  ) => (
+    <CursorInspector
+      item={theme.selectedItem}
+      linuxFriendly={theme.options.linuxFriendly}
+      scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
+      targetSizes={theme.options.targetSizes}
+      fitMode={theme.options.fitMode}
+      allowUpscaling={theme.options.allowUpscaling}
+      upscaleAlgorithm={theme.options.upscaleAlgorithm}
+      downscaleAlgorithm={theme.options.downscaleAlgorithm}
+      mirrorLeftHanded={theme.options.mirrorLeftHanded}
+      previewSurface={previewSurface}
+      onPreviewSurfaceChange={setPreviewSurface}
+      compareRaw={compareRaw}
+      onCompareRawChange={setCompareRaw}
+      isPlaying={isPlaying}
+      onIsPlayingChange={setIsPlaying}
+      frameIndex={frameIndex}
+      onFrameIndexChange={setFrameIndex}
+      selectedSize={selectedSize}
+      onSelectedSizeChange={setSelectedSize}
+      showHotspot={showHotspot}
+      onShowHotspotChange={setShowHotspot}
+      isMainCanvasPlaying={isPlaying && isMainCanvasVisible}
+      isInspectActive={isInspectPipEligible}
+      panelVisibleHint={`${workspaceMode}:${advancedCategory}:${mobileTab}:${leftView}:${isLgViewport}`}
+      previewStageRef={previewStageRef}
+      onCanvasScrolledOutChange={setIsCanvasScrolledOut}
+      onCanvasVisibleResetDismiss={handleResetPipDismiss}
+      onFrameTick={handleCanvasFrameTick}
+      onHotspotChange={theme.handleHotspotChange}
+      onAnimationEditChange={theme.handleAnimationEditChange}
+      onScalingOverrideChange={theme.handleScalingOverrideChange}
+      onPixelEffectsChange={theme.handlePixelEffectsChange}
+      onApplyPixelEffectsToAll={(nextEffects) => {
+        const count = theme.handleApplyPixelEffectsToAll(nextEffects);
+        if (count > 0) {
+          showToast(`${t("fx.appliedAll")} (${count})`, "success");
+        }
+      }}
+      onNotify={showToast}
+      onOpenDesktopSim={() => openAdvancedTools("preview")}
+      viewMode={viewMode}
+      advancedSection={advancedSection}
+      onOpenAdvanced={openAdvancedTools}
+    />
+  );
+
+  const renderExportPanel = (
+    mode: "simple" | "advanced" | "appearance" | "diagnostics"
+  ) => (
+    <ExportPanel
+      items={theme.items}
+      options={exportOptions}
+      onOptionsChange={theme.updateOptions}
+      builtSummary={theme.builtSummary}
+      onBuilt={theme.setBuiltSummary}
+      onExportSettings={theme.handleExportSettings}
+      onImportSettings={theme.handleImportSettings}
+      onAutoFillMissingRoles={(strategy) => {
+        const res = theme.handleAutoFillMissingRoles(strategy);
+        if (res.addedItems.length === 0) {
+          showToast(
+            res.skippedCount > 0
+              ? "No matching theme cursors to borrow"
+              : "All standard roles are already mapped",
+            "info"
+          );
+        } else {
+          const parts: string[] = [];
+          if (res.borrowedCount > 0) parts.push(`${res.borrowedCount} borrowed`);
+          if (res.geometricCount > 0)
+            parts.push(`${res.geometricCount} procedural`);
+          showToast(
+            `Added ${res.addedItems.length} fallback role${
+              res.addedItems.length === 1 ? "" : "s"
+            } (${parts.join(", ")})`,
+            "success"
+          );
+        }
+      }}
+      onClearFallbackRoles={() => {
+        const removed = theme.handleClearFallbackRoles();
+        if (removed > 0) {
+          showToast(
+            `Cleared ${removed} fallback role${removed === 1 ? "" : "s"}`,
+            "info"
+          );
+        }
+      }}
+      onPreferAniDuplicates={() => {
+        const changed = theme.handlePreferAniDuplicates();
+        if (changed > 0) {
+          showToast(
+            `Set animated .ani primary for ${changed} role${
+              changed === 1 ? "" : "s"
+            }`,
+            "success"
+          );
+        } else {
+          showToast("Animated .ani cursors are already primary", "info");
+        }
+      }}
+      onRemoveStaticDuplicates={() => {
+        const dupCount = preflight.aniDuplicateRoles.reduce(
+          (sum, entry) => sum + entry.staticDuplicateIds.length,
+          0
+        );
+        if (dupCount === 0) return;
+        setConfirmState({
+          title: `Remove ${dupCount} duplicate static cursor${
+            dupCount === 1 ? "" : "s"
+          }?`,
+          description:
+            "Static .cur/.ico duplicates in roles that already have an animated .ani cursor will be removed. Animated .ani cursors will remain primary and you can restore removed files with 1× Undo.",
+          confirmLabel: "Remove duplicate .cur",
+          onConfirm: () => {
+            setConfirmState(null);
+            const removed = theme.handleRemoveStaticDuplicates();
+            if (removed > 0) {
+              showToast(
+                `Removed ${removed} duplicate static cursor${
+                  removed === 1 ? "" : "s"
+                }`,
+                "info"
+              );
+            }
+          },
+        });
+      }}
+      onExportPreviewSheet={handleExportPreviewSheet}
+      onExportWebCursorPack={handleExportWebCursorPack}
+      rememberSession={theme.rememberSession}
+      sessionByteSize={theme.sessionByteSize}
+      sessionWarning={theme.sessionWarning}
+      hasSavedSession={theme.hasPersistedSession}
+      onToggleRememberSession={(enabled) => {
+        theme.handleToggleRememberSession(enabled);
+        showToast(
+          enabled
+            ? "Local session recovery enabled"
+            : "Session recovery off — local copy cleared",
+          "info"
+        );
+      }}
+      onClearSavedSession={() => {
+        void theme.handleClearSavedSession().then(() => {
+          showToast("Saved session cleared", "info");
+        });
+      }}
+      onNotify={showToast}
+      mode={mode}
+      onOpenAdvanced={openAdvancedTools}
+    />
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -736,6 +1060,8 @@ function NekoCurXStudioContent() {
           const outcome = await theme.handleDropDataTransfer(e.dataTransfer);
           if (outcome.cancelled) return;
           if (outcome.loadedCount > 0) {
+            setWorkspaceMode("simple");
+            setPreviewMode("playground");
             showToast(
               `Processed ${outcome.loadedCount} cursor file${
                 outcome.loadedCount === 1 ? "" : "s"
@@ -758,6 +1084,8 @@ function NekoCurXStudioContent() {
             e.target.value = "";
             if (outcome.cancelled) return;
             if (outcome.loadedCount > 0) {
+              setWorkspaceMode("simple");
+              setPreviewMode("playground");
               showToast(
                 `Loaded ${outcome.loadedCount} cursor file${
                   outcome.loadedCount === 1 ? "" : "s"
@@ -781,6 +1109,8 @@ function NekoCurXStudioContent() {
             e.target.value = "";
             if (outcome.cancelled) return;
             if (outcome.loadedCount > 0) {
+              setWorkspaceMode("simple");
+              setPreviewMode("playground");
               showToast(
                 `Imported ${outcome.loadedCount} cursor file${
                   outcome.loadedCount === 1 ? "" : "s"
@@ -925,529 +1255,412 @@ function NekoCurXStudioContent() {
                 onRedo={theme.handleRedo}
                 hasSavedWorkspace={theme.hasSavedWorkspace}
                 onRestoreWorkspace={handleRestoreWorkspace}
+                workspaceMode={workspaceMode}
+                onToggleWorkspaceMode={() =>
+                  workspaceMode === "simple"
+                    ? openAdvancedTools()
+                    : returnToSimpleWorkspace()
+                }
                 onBackHome={handleClearAll}
               />
 
-              {/* Mobile 3-view switcher (< 1024px) */}
-              {previewMode !== "desktop-sim" && (
-              <div
-                role="tablist"
-                aria-label="Workspace views"
-                onKeyDown={handleMobileTabKeyDown}
-                className="neo-card mb-4 grid grid-cols-3 gap-1.5 bg-[var(--bg-subtle)] p-1.5 lg:hidden"
-              >
-                {(
-                  [
-                    { id: "list", label: `List (${theme.counts.total})` },
-                    { id: "inspect", label: "Inspect" },
-                    {
-                      id: "export",
-                      label: "Export",
-                      showWarn: hasIssues,
-                    },
-                  ] as const
-                ).map((tab) => {
-                  const active = mobileTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      id={`mobile-tab-${tab.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      aria-controls={
-                        tab.id === "list"
-                          ? "mobile-panel-list"
-                          : tab.id === "inspect"
-                          ? "panel-inspect"
-                          : "panel-export"
-                      }
-                      tabIndex={active ? 0 : -1}
-                      onClick={() => {
-                        setMobileTab(tab.id);
-                        if (tab.id === "inspect" || tab.id === "export") {
-                          setRightTab(tab.id);
-                        }
-                      }}
-                      className={cn(
-                        "inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] font-semibold tabular-nums transition-colors",
-                        active
-                          ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
-                          : "border-2 border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                      )}
-                    >
-                      <span>{tab.label}</span>
-                      {"showWarn" in tab && tab.showWarn && (
-                        <AlertTriangle
-                          className="h-3.5 w-3.5 text-[var(--accent-warn-ink)]"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              )}
-
-              {/* Full-width Desktop Simulator vs Balanced 2-Column Workspace */}
-              {previewMode === "desktop-sim" ? (
-                <DesktopSimulator
-                  items={theme.items}
-                  primaryByRole={theme.primaryByRole}
-                  options={exportOptions}
-                  onToggleMirror={() => {
-                    const nextMirror = !theme.options.mirrorLeftHanded;
-                    theme.updateOptions({ mirrorLeftHanded: nextMirror });
-                    showToast(
-                      nextMirror
-                        ? "Left-Handed mirror enabled"
-                        : "Left-Handed mirror disabled",
-                      "info"
-                    );
-                  }}
-                  onClose={() => setPreviewMode("playground")}
-                  onNotify={showToast}
-                />
-              ) : (
-              <>
-              {/* Compact Workspace View Toggle (List | Slot Board + Desktop Sim shortcut) */}
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div
-                  role="tablist"
-                  aria-label="Cursor organizer view"
-                  className="inline-flex items-center gap-1 rounded-[9px] border-[1.5px] bg-[var(--bg-surface)] p-1"
-                  style={{ borderColor: "var(--border-color)" }}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    data-testid="view-toggle-list"
-                    aria-selected={leftView === "list"}
-                    onClick={() => setLeftView("list")}
-                    className={cn(
-                      "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold transition-colors",
-                      leftView === "list"
-                        ? "bg-[var(--accent-note)] text-[#111318]"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
-                    )}
+              {workspaceMode === "simple" ? (
+                <>
+                  {/* Mobile 3-view switcher (< 1024px) */}
+                  <div
+                    role="tablist"
+                    aria-label="Workspace views"
+                    onKeyDown={handleMobileTabKeyDown}
+                    className="neo-card mb-4 grid grid-cols-3 gap-1.5 bg-[var(--bg-subtle)] p-1.5 lg:hidden"
                   >
-                    <List className="h-3.5 w-3.5" aria-hidden="true" />
-                    List
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    data-testid="view-toggle-slots"
-                    aria-selected={leftView === "slots"}
-                    onClick={() => {
-                      setLeftView("slots");
-                      setMobileTab("list");
-                    }}
-                    className={cn(
-                      "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold transition-colors",
-                      leftView === "slots"
-                        ? "bg-[var(--accent-note)] text-[#111318]"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
-                    )}
-                  >
-                    <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                    Slot Board
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="workspace-desktop-sim-btn"
-                  onClick={() => setPreviewMode("desktop-sim")}
-                  className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-note)] hover:text-[#111318]"
-                >
-                  <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-                  Desktop Sim
-                </button>
-              </div>
-
-              {/* Balanced 2-Column Workspace */}
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-                {/* Left: Scrollable Cursor List or 15-Role Slot Board */}
-                <div
-                  id="mobile-panel-list"
-                  className={cn(
-                    "lg:col-span-7 lg:block",
-                    mobileTab === "list" ? "block" : "hidden"
-                  )}
-                >
-                  {leftView === "slots" ? (
-                    <SlotBoard
-                      items={theme.items}
-                      selectedId={theme.selectedItem?.id ?? null}
-                      primaryByRole={theme.primaryByRole}
-                      linuxFriendly={theme.options.linuxFriendly}
-                      scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
-                      targetSizes={theme.options.targetSizes}
-                      fitMode={theme.options.fitMode}
-                      allowUpscaling={theme.options.allowUpscaling}
-                      upscaleAlgorithm={theme.options.upscaleAlgorithm}
-                      downscaleAlgorithm={theme.options.downscaleAlgorithm}
-                      mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
-                      onSelectItem={(id) => {
-                        theme.setSelectedId(id);
-                        setRightTab("inspect");
-                        setMobileTab("inspect");
-                      }}
-                      onRoleChange={(id, newRole) => {
-                        theme.handleRoleChange(id, newRole);
-                        theme.setSelectedId(id);
-                      }}
-                      onSetPrimary={(role, itemId) => {
-                        theme.handleSetPrimary(role, itemId);
-                        theme.setSelectedId(itemId);
-                      }}
-                      onNotify={showToast}
-                    />
-                  ) : (
-                    <CursorListPane
-                      items={theme.filteredItems}
-                      allItems={theme.items}
-                      selectedId={theme.selectedItem?.id ?? null}
-                      filterMode={theme.filterMode}
-                      counts={theme.counts}
-                      duplicateRoles={duplicateRolesSet}
-                      primaryByRole={theme.primaryByRole}
-                      infFileName={theme.infFileName}
-                      isLoading={theme.isLoading}
-                      statusMessage={theme.statusMessage}
-                      decodeProgress={theme.decodeProgress}
-                      scaleAlgorithm={theme.options.scaleAlgorithm ?? "bilinear"}
-                      mirrorLeftHanded={Boolean(theme.options.mirrorLeftHanded)}
-                      onFilterChange={theme.setFilterMode}
-                      onFocusItem={theme.setSelectedId}
-                      onSelectItem={(id) => {
-                        theme.setSelectedId(id);
-                        setRightTab("inspect");
-                        setMobileTab("inspect");
-                      }}
-                      onRoleChange={theme.handleRoleChange}
-                      onSetPrimary={theme.handleSetPrimary}
-                      onRemoveItem={theme.handleRemoveItem}
-                      onBatchNudgeHotspots={(ids, dx, dy) => {
-                        const count = theme.handleBatchNudgeHotspots(ids, dx, dy);
-                        if (count > 0) {
-                          showToast(
-                            `Nudged hotspot on ${count} cursor${count === 1 ? "" : "s"}`,
-                            "info"
-                          );
-                        }
-                      }}
-                      onBatchRemoveUnmapped={(ids, count) => {
-                        setConfirmState({
-                          title: `Remove ${count} unmapped cursor${count === 1 ? "" : "s"}?`,
-                          description:
-                            "Selected unmapped cursors will be removed from the workspace. You can restore them with 1× Undo.",
-                          confirmLabel: "Remove unmapped",
-                          onConfirm: () => {
-                            setConfirmState(null);
-                            const removed = theme.handleBatchRemoveUnmapped(ids);
-                            if (removed > 0) {
-                              showToast(
-                                `Removed ${removed} unmapped cursor${removed === 1 ? "" : "s"}`,
-                                "info"
-                              );
+                    {(
+                      [
+                        { id: "list", label: `List (${theme.counts.total})` },
+                        { id: "inspect", label: "Inspect" },
+                        {
+                          id: "export",
+                          label: "Export",
+                          showWarn: hasIssues,
+                        },
+                      ] as const
+                    ).map((tab) => {
+                      const active = mobileTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          id={`mobile-tab-${tab.id}`}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          aria-controls={
+                            tab.id === "list"
+                              ? "mobile-panel-list"
+                              : tab.id === "inspect"
+                              ? "panel-inspect"
+                              : "panel-export"
+                          }
+                          tabIndex={active ? 0 : -1}
+                          onClick={() => {
+                            setMobileTab(tab.id);
+                            if (tab.id === "inspect" || tab.id === "export") {
+                              setRightTab(tab.id);
                             }
-                          },
-                        });
-                      }}
-                      onBatchResetRoles={(ids, count) => {
-                        setConfirmState({
-                          title: `Reset roles for ${count} cursor${count === 1 ? "" : "s"}?`,
-                          description:
-                            "Selected cursors will revert to their auto-detected roles (or unmapped if none matched). You can restore previous assignments with 1× Undo.",
-                          confirmLabel: "Reset roles",
-                          onConfirm: () => {
-                            setConfirmState(null);
-                            const changed = theme.handleBatchResetRoles(ids);
-                            if (changed > 0) {
-                              showToast(
-                                `Reset ${changed} role${changed === 1 ? "" : "s"}`,
-                                "info"
-                              );
-                            }
-                          },
-                        });
-                      }}
-                      onBatchApplyScalingEffect={(ids, patch) => {
-                        const changed = theme.handleBatchApplyScalingEffect(
-                          ids,
-                          patch
-                        );
-                        if (changed > 0) {
-                          showToast(
-                            `Updated ${changed} cursor${changed === 1 ? "" : "s"}`,
-                            "success"
-                          );
-                        }
-                      }}
-                      onSelectFolder={() => folderInputRef.current?.click()}
-                      onCancelImport={handleCancelImport}
-                    />
-                  )}
-                </div>
+                          }}
+                          className={cn(
+                            "inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] font-semibold tabular-nums transition-colors",
+                            active
+                              ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                              : "border-2 border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          <span>{tab.label}</span>
+                          {"showWarn" in tab && tab.showWarn && (
+                            <AlertTriangle
+                              className="h-3.5 w-3.5 text-[var(--accent-warn-ink)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                {/* Right: Sticky Tabbed Panel (Inspect | Export) */}
-                <aside
-                  className={cn(
-                    "lg:sticky lg:top-[5rem] lg:col-span-5 lg:block lg:self-start",
-                    mobileTab === "inspect" || mobileTab === "export"
-                      ? "block"
-                      : "hidden"
-                  )}
-                >
-                  <div className="neo-panel overflow-hidden">
-                    {/* Desktop Right Panel Tablist */}
+                  {/* Balanced 2-Column Simple Workspace */}
+                  <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
                     <div
-                      role="tablist"
-                      aria-label="Inspector and Export"
-                      onKeyDown={handleRightTabKeyDown}
-                      className="hidden border-b-2 bg-[var(--bg-subtle)] p-2.5 lg:block"
-                      style={{ borderColor: "var(--border-color)" }}
+                      id="mobile-panel-list"
+                      className={cn(
+                        "lg:col-span-7 lg:block",
+                        mobileTab === "list" ? "block" : "hidden"
+                      )}
                     >
-                      <div className="grid grid-cols-2 gap-2.5 pb-1 pr-1">
-                        <button
-                          id="tab-inspect"
-                          type="button"
-                          role="tab"
-                          aria-selected={rightTab === "inspect"}
-                          aria-controls="panel-inspect"
-                          tabIndex={rightTab === "inspect" ? 0 : -1}
-                          onClick={() => setRightTab("inspect")}
-                          className={cn(
-                            "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-[7px] px-3 text-[13px] font-semibold transition-colors",
-                            rightTab === "inspect"
-                              ? "neo-btn-sm bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
-                              : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
-                          )}
-                        >
-                          Inspect
-                        </button>
-                        <button
-                          id="tab-export"
-                          type="button"
-                          role="tab"
-                          aria-selected={rightTab === "export"}
-                          aria-controls="panel-export"
-                          tabIndex={rightTab === "export" ? 0 : -1}
-                          onClick={() => setRightTab("export")}
-                          className={cn(
-                            "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 text-[13px] font-semibold transition-colors",
-                            rightTab === "export"
-                              ? "neo-btn-sm bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
-                              : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
-                          )}
-                        >
-                          <span>Export</span>
-                          <span
-                            title={exportBadgeTitle}
-                            className={cn(
-                              "font-mono text-[11px] font-semibold tabular-nums",
-                              preflight.errorCount > 0
-                                ? "text-[var(--accent-danger)]"
-                                : preflight.warningCount > 0
-                                ? "text-[var(--accent-warn-ink)]"
-                                : "text-[var(--accent-link)]"
-                            )}
-                          >
-                            {exportBadgeLabel}
-                          </span>
-                        </button>
-                      </div>
+                      {renderCursorListPane()}
                     </div>
 
-                    {/* Tab Panel Content */}
-                    <AnimatePresence mode="wait" initial={false}>
-                      {rightTab === "inspect" ? (
-                        <motion.div
-                          key="inspect"
-                          id="panel-inspect"
-                          role="tabpanel"
-                          aria-labelledby="tab-inspect"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.12 }}
-                          className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
-                        >
-                          <CursorInspector
-                            item={theme.selectedItem}
-                            linuxFriendly={theme.options.linuxFriendly}
-                            scaleAlgorithm={
-                              theme.options.scaleAlgorithm ?? "bilinear"
-                            }
-                            targetSizes={theme.options.targetSizes}
-                            fitMode={theme.options.fitMode}
-                            allowUpscaling={theme.options.allowUpscaling}
-                            upscaleAlgorithm={theme.options.upscaleAlgorithm}
-                            downscaleAlgorithm={theme.options.downscaleAlgorithm}
-                            mirrorLeftHanded={theme.options.mirrorLeftHanded}
-                            previewSurface={previewSurface}
-                            onPreviewSurfaceChange={setPreviewSurface}
-                            compareRaw={compareRaw}
-                            onCompareRawChange={setCompareRaw}
-                            isPlaying={isPlaying}
-                            onIsPlayingChange={setIsPlaying}
-                            frameIndex={frameIndex}
-                            onFrameIndexChange={setFrameIndex}
-                            selectedSize={selectedSize}
-                            onSelectedSizeChange={setSelectedSize}
-                            showHotspot={showHotspot}
-                            onShowHotspotChange={setShowHotspot}
-                            isMainCanvasPlaying={isPlaying && isMainCanvasVisible}
-                            isInspectActive={isInspectPipEligible}
-                            panelVisibleHint={`${mobileTab}:${leftView}:${isLgViewport}`}
-                            previewStageRef={previewStageRef}
-                            onCanvasScrolledOutChange={setIsCanvasScrolledOut}
-                            onCanvasVisibleResetDismiss={handleResetPipDismiss}
-                            onFrameTick={handleCanvasFrameTick}
-                            onHotspotChange={theme.handleHotspotChange}
-                            onAnimationEditChange={
-                              theme.handleAnimationEditChange
-                            }
-                            onScalingOverrideChange={
-                              theme.handleScalingOverrideChange
-                            }
-                            onPixelEffectsChange={theme.handlePixelEffectsChange}
-                            onApplyPixelEffectsToAll={(nextEffects) => {
-                              const count =
-                                theme.handleApplyPixelEffectsToAll(nextEffects);
-                              if (count > 0) {
-                                showToast(
-                                  `${t("fx.appliedAll")} (${count})`,
-                                  "success"
-                                );
-                              }
-                            }}
-                            onNotify={showToast}
-                            onOpenDesktopSim={() => setPreviewMode("desktop-sim")}
-                          />
-                        </motion.div>
-                      ) : (
-                        <motion.div
-                          key="export"
-                          id="panel-export"
-                          role="tabpanel"
-                          aria-labelledby="tab-export"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.12 }}
-                          className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
-                        >
-                          <ExportPanel
-                            items={theme.items}
-                            options={exportOptions}
-                            onOptionsChange={theme.updateOptions}
-                            builtSummary={theme.builtSummary}
-                            onBuilt={theme.setBuiltSummary}
-                            onExportSettings={theme.handleExportSettings}
-                            onImportSettings={theme.handleImportSettings}
-                            onAutoFillMissingRoles={(strategy) => {
-                              const res = theme.handleAutoFillMissingRoles(strategy);
-                              if (res.addedItems.length === 0) {
-                                showToast(
-                                  res.skippedCount > 0
-                                    ? "No matching theme cursors to borrow"
-                                    : "All standard roles are already mapped",
-                                  "info"
-                                );
-                              } else {
-                                const parts: string[] = [];
-                                if (res.borrowedCount > 0) {
-                                  parts.push(`${res.borrowedCount} borrowed`);
-                                }
-                                if (res.geometricCount > 0) {
-                                  parts.push(`${res.geometricCount} procedural`);
-                                }
-                                showToast(
-                                  `Added ${res.addedItems.length} fallback role${res.addedItems.length === 1 ? "" : "s"} (${parts.join(", ")})`,
-                                  "success"
-                                );
-                              }
-                            }}
-                            onClearFallbackRoles={() => {
-                              const removed = theme.handleClearFallbackRoles();
-                              if (removed > 0) {
-                                showToast(
-                                  `Cleared ${removed} fallback role${removed === 1 ? "" : "s"}`,
-                                  "info"
-                                );
-                              }
-                            }}
-                            onPreferAniDuplicates={() => {
-                              const changed = theme.handlePreferAniDuplicates();
-                              if (changed > 0) {
-                                showToast(
-                                  `Set animated .ani primary for ${changed} role${changed === 1 ? "" : "s"}`,
-                                  "success"
-                                );
-                              } else {
-                                showToast(
-                                  "Animated .ani cursors are already primary",
-                                  "info"
-                                );
-                              }
-                            }}
-                            onRemoveStaticDuplicates={() => {
-                              const dupCount = preflight.aniDuplicateRoles.reduce(
-                                (sum, entry) =>
-                                  sum + entry.staticDuplicateIds.length,
-                                0
-                              );
-                              if (dupCount === 0) return;
-                              setConfirmState({
-                                title: `Remove ${dupCount} duplicate static cursor${dupCount === 1 ? "" : "s"}?`,
-                                description:
-                                  "Static .cur/.ico duplicates in roles that already have an animated .ani cursor will be removed. Animated .ani cursors will remain primary and you can restore removed files with 1× Undo.",
-                                confirmLabel: "Remove duplicate .cur",
-                                onConfirm: () => {
-                                  setConfirmState(null);
-                                  const removed =
-                                    theme.handleRemoveStaticDuplicates();
-                                  if (removed > 0) {
-                                    showToast(
-                                      `Removed ${removed} duplicate static cursor${removed === 1 ? "" : "s"}`,
-                                      "info"
-                                    );
-                                  }
-                                },
-                              });
-                            }}
-                            onExportPreviewSheet={handleExportPreviewSheet}
-                            onExportWebCursorPack={handleExportWebCursorPack}
-                            rememberSession={theme.rememberSession}
-                            sessionByteSize={theme.sessionByteSize}
-                            sessionWarning={theme.sessionWarning}
-                            hasSavedSession={theme.hasPersistedSession}
-                            onToggleRememberSession={(enabled) => {
-                              theme.handleToggleRememberSession(enabled);
-                              showToast(
-                                enabled
-                                  ? "Local session recovery enabled"
-                                  : "Session recovery off — local copy cleared",
-                                "info"
-                              );
-                            }}
-                            onClearSavedSession={() => {
-                              void theme.handleClearSavedSession().then(() => {
-                                showToast("Saved session cleared", "info");
-                              });
-                            }}
-                            onNotify={showToast}
-                          />
-                        </motion.div>
+                    <aside
+                      className={cn(
+                        "lg:sticky lg:top-[5rem] lg:col-span-5 lg:block lg:self-start",
+                        mobileTab === "inspect" || mobileTab === "export"
+                          ? "block"
+                          : "hidden"
                       )}
-                    </AnimatePresence>
+                    >
+                      <div className="neo-panel overflow-hidden">
+                        {/* Desktop Right Panel Tablist */}
+                        <div
+                          role="tablist"
+                          aria-label="Inspector and Export"
+                          onKeyDown={handleRightTabKeyDown}
+                          className="hidden border-b-2 bg-[var(--bg-subtle)] p-2.5 lg:block"
+                          style={{ borderColor: "var(--border-color)" }}
+                        >
+                          <div className="grid grid-cols-2 gap-2.5 pb-1 pr-1">
+                            <button
+                              id="tab-inspect"
+                              type="button"
+                              role="tab"
+                              aria-selected={rightTab === "inspect"}
+                              aria-controls="panel-inspect"
+                              tabIndex={rightTab === "inspect" ? 0 : -1}
+                              onClick={() => setRightTab("inspect")}
+                              className={cn(
+                                "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-[7px] px-3 text-[13px] font-semibold transition-colors",
+                                rightTab === "inspect"
+                                  ? "neo-btn-sm bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
+                                  : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                              )}
+                            >
+                              Inspect
+                            </button>
+                            <button
+                              id="tab-export"
+                              type="button"
+                              role="tab"
+                              aria-selected={rightTab === "export"}
+                              aria-controls="panel-export"
+                              tabIndex={rightTab === "export" ? 0 : -1}
+                              onClick={() => setRightTab("export")}
+                              className={cn(
+                                "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 text-[13px] font-semibold transition-colors",
+                                rightTab === "export"
+                                  ? "neo-btn-sm bg-[var(--bg-btn-secondary)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface)]"
+                                  : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                              )}
+                            >
+                              <span>Export</span>
+                              <span
+                                title={exportBadgeTitle}
+                                className={cn(
+                                  "font-mono text-[11px] font-semibold tabular-nums",
+                                  preflight.errorCount > 0
+                                    ? "text-[var(--accent-danger)]"
+                                    : preflight.warningCount > 0
+                                    ? "text-[var(--accent-warn-ink)]"
+                                    : "text-[var(--accent-link)]"
+                                )}
+                              >
+                                {exportBadgeLabel}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <AnimatePresence mode="wait" initial={false}>
+                          {rightTab === "inspect" ? (
+                            <motion.div
+                              key="inspect-simple"
+                              id="panel-inspect"
+                              role="tabpanel"
+                              aria-labelledby="tab-inspect"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.12 }}
+                              className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
+                            >
+                              {renderInspector("simple", "all")}
+                            </motion.div>
+                          ) : (
+                            <motion.div
+                              key="export-simple"
+                              id="panel-export"
+                              role="tabpanel"
+                              aria-labelledby="tab-export"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.12 }}
+                              className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
+                            >
+                              {renderExportPanel("simple")}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </aside>
                   </div>
-                </aside>
-              </div>
-              </>
+                </>
+              ) : (
+                /* Dedicated Advanced Tools View (5 grouped categories) */
+                <div className="space-y-4">
+                  <div
+                    role="tablist"
+                    aria-label="Advanced tool categories"
+                    onKeyDown={handleAdvancedTabKeyDown}
+                    className="nb-scroll neo-card flex items-center gap-1.5 overflow-x-auto bg-[var(--bg-subtle)] p-1.5"
+                  >
+                    {ADVANCED_CATEGORIES.map((cat) => {
+                      const active = advancedCategory === cat.id;
+                      const Icon = cat.icon;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          role="tab"
+                          data-testid={`advanced-tab-${cat.id}`}
+                          aria-selected={active}
+                          aria-controls={`advanced-panel-${cat.id}`}
+                          tabIndex={active ? 0 : -1}
+                          onClick={() => openAdvancedTools(cat.id)}
+                          className={cn(
+                            "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 text-xs font-semibold transition-colors",
+                            active
+                              ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                              : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="hidden sm:inline">{cat.label}</span>
+                          <span className="sm:hidden">{cat.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {advancedCategory === "animation" && (
+                    <div
+                      id="advanced-panel-animation"
+                      role="tabpanel"
+                      className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
+                    >
+                      <div className="lg:col-span-7">{renderCursorListPane()}</div>
+                      <div
+                        id="panel-inspect"
+                        className="neo-panel overflow-hidden lg:sticky lg:top-[5rem] lg:col-span-5"
+                      >
+                        <div className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto">
+                          {renderInspector("advanced", "animation")}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {advancedCategory === "appearance" && (
+                    <div
+                      id="advanced-panel-appearance"
+                      role="tabpanel"
+                      className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
+                    >
+                      <div
+                        id="panel-inspect"
+                        className="neo-panel overflow-hidden lg:col-span-7"
+                      >
+                        {renderInspector("advanced", "appearance")}
+                      </div>
+                      <div
+                        id="panel-export"
+                        className="neo-panel overflow-hidden lg:sticky lg:top-[5rem] lg:col-span-5"
+                      >
+                        {renderExportPanel("appearance")}
+                      </div>
+                    </div>
+                  )}
+
+                  {advancedCategory === "organization" && (
+                    <div
+                      id="advanced-panel-organization"
+                      role="tabpanel"
+                      className="space-y-3"
+                    >
+                      <div
+                        role="tablist"
+                        aria-label="Cursor organizer view"
+                        className="inline-flex items-center gap-1 rounded-[9px] border-[1.5px] bg-[var(--bg-surface)] p-1"
+                        style={{ borderColor: "var(--border-color)" }}
+                      >
+                        <button
+                          type="button"
+                          role="tab"
+                          data-testid="view-toggle-list"
+                          aria-selected={leftView === "list"}
+                          onClick={() => setLeftView("list")}
+                          className={cn(
+                            "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold transition-colors",
+                            leftView === "list"
+                              ? "bg-[var(--accent-note)] text-[#111318]"
+                              : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          <List className="h-3.5 w-3.5" aria-hidden="true" />
+                          List
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          data-testid="view-toggle-slots"
+                          aria-selected={leftView === "slots"}
+                          onClick={() => setLeftView("slots")}
+                          className={cn(
+                            "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold transition-colors",
+                            leftView === "slots"
+                              ? "bg-[var(--accent-note)] text-[#111318]"
+                              : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                          )}
+                        >
+                          <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                          Slot Board
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                        <div className="lg:col-span-7">
+                          {leftView === "slots" ? (
+                            <SlotBoard
+                              items={theme.items}
+                              selectedId={theme.selectedItem?.id ?? null}
+                              primaryByRole={theme.primaryByRole}
+                              linuxFriendly={theme.options.linuxFriendly}
+                              scaleAlgorithm={
+                                theme.options.scaleAlgorithm ?? "bilinear"
+                              }
+                              targetSizes={theme.options.targetSizes}
+                              fitMode={theme.options.fitMode}
+                              allowUpscaling={theme.options.allowUpscaling}
+                              upscaleAlgorithm={theme.options.upscaleAlgorithm}
+                              downscaleAlgorithm={theme.options.downscaleAlgorithm}
+                              mirrorLeftHanded={Boolean(
+                                theme.options.mirrorLeftHanded
+                              )}
+                              onSelectItem={(id) => theme.setSelectedId(id)}
+                              onRoleChange={(id, newRole) => {
+                                theme.handleRoleChange(id, newRole);
+                                theme.setSelectedId(id);
+                              }}
+                              onSetPrimary={(role, itemId) => {
+                                theme.handleSetPrimary(role, itemId);
+                                theme.setSelectedId(itemId);
+                              }}
+                              onNotify={showToast}
+                            />
+                          ) : (
+                            renderCursorListPane()
+                          )}
+                        </div>
+                        <div
+                          id="panel-inspect"
+                          className="neo-panel overflow-hidden lg:sticky lg:top-[5rem] lg:col-span-5"
+                        >
+                          <div className="nb-scroll overscroll-contain lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto">
+                            {renderInspector("advanced", "hotspot")}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {advancedCategory === "preview" && (
+                    <div
+                      id="advanced-panel-preview"
+                      role="tabpanel"
+                      className="space-y-5"
+                    >
+                      <DesktopSimulator
+                        items={theme.items}
+                        primaryByRole={theme.primaryByRole}
+                        options={exportOptions}
+                        onToggleMirror={() => {
+                          const nextMirror = !theme.options.mirrorLeftHanded;
+                          theme.updateOptions({ mirrorLeftHanded: nextMirror });
+                          showToast(
+                            nextMirror
+                              ? "Left-Handed mirror enabled"
+                              : "Left-Handed mirror disabled",
+                            "info"
+                          );
+                        }}
+                        onClose={returnToSimpleWorkspace}
+                        onNotify={showToast}
+                      />
+                      <div
+                        id="panel-inspect"
+                        className="neo-panel overflow-hidden"
+                      >
+                        {renderInspector("advanced", "preview")}
+                      </div>
+                    </div>
+                  )}
+
+                  {advancedCategory === "diagnostics" && (
+                    <div
+                      id="advanced-panel-diagnostics"
+                      role="tabpanel"
+                      className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
+                    >
+                      <div
+                        id="panel-export"
+                        className="neo-panel overflow-hidden lg:col-span-7"
+                      >
+                        {renderExportPanel("diagnostics")}
+                      </div>
+                      <div
+                        id="panel-inspect"
+                        className="neo-panel overflow-hidden lg:sticky lg:top-[5rem] lg:col-span-5"
+                      >
+                        {renderInspector("advanced", "diagnostics")}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}

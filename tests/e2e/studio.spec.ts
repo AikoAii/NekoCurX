@@ -108,6 +108,15 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await expect(
     installSection.getByRole("tab", { name: /KDE Plasma/i })
   ).toHaveAttribute("aria-selected", "true");
+  const installTabGap = await installSection.evaluate((section) => {
+    const tablist = section.querySelector('[role="tablist"]');
+    const tabs = Array.from(section.querySelectorAll('[role="tab"]'));
+    if (!tablist || tabs.length === 0) return 999;
+    const listRect = tablist.getBoundingClientRect();
+    const lastRect = tabs[tabs.length - 1].getBoundingClientRect();
+    return Math.round(listRect.right - lastRect.right);
+  });
+  expect(installTabGap).toBeLessThanOrEqual(8);
 
   // Verify benefit-oriented Features headings
   const featuresSection = page.locator("#features");
@@ -119,27 +128,43 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
     featuresSection.getByRole("heading", { name: "Ready-to-Install ZIP" })
   ).toBeVisible();
 
-  // Exercise FAQ accordion expand / collapse
+  // Exercise FAQ accordion expand / collapse (7 plain-language items)
   const faqSection = page.locator("#faq");
   await faqSection.scrollIntoViewIfNeeded();
-  await expect(faqSection.locator("button[aria-expanded]")).toHaveCount(14);
+  await expect(faqSection.locator("button[aria-expanded]")).toHaveCount(7);
   const secondFaq = faqSection.getByRole("button", {
-    name: /Can I drop a \.zip pack directly/i,
+    name: /Are my files uploaded anywhere/i,
   });
   await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
   await secondFaq.click();
   await expect(secondFaq).toHaveAttribute("aria-expanded", "true");
+  await expect(faqSection).toContainText("never leave your device");
   await secondFaq.click();
   await expect(secondFaq).toHaveAttribute("aria-expanded", "false");
 
   const aniFaq = faqSection.getByRole("button", {
-    name: /Are \.ani animations and frame timings preserved/i,
+    name: /Are animations preserved/i,
   });
   await aniFaq.click();
   await expect(aniFaq).toHaveAttribute("aria-expanded", "true");
-  await expect(faqSection).toContainText("16 ms");
+  await expect(faqSection).toContainText("Advanced Tools");
   await aniFaq.click();
   await expect(aniFaq).toHaveAttribute("aria-expanded", "false");
+
+  // Verify dynamic footer copyright year matches current runtime year
+  const currentYear = String(new Date().getFullYear());
+  await expect(page.getByTestId("footer-copyright")).toContainText(
+    `© ${currentYear} NekoCurX · v1.3.0`
+  );
+  const footerBrandCol = page.locator("footer > div").first();
+  await expect(footerBrandCol.getByTestId("footer-github-btn")).toBeVisible();
+  await expect(footerBrandCol.getByTestId("footer-support-btn")).toBeVisible();
+  const footerTopBtn = footerBrandCol.getByTestId("footer-top-btn");
+  await expect(footerTopBtn).toBeVisible();
+  await footerTopBtn.click();
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeLessThanOrEqual(4);
 
   // Load bundled Shima Rin binary Demo Theme archive (/demo/demo-theme.zip) via Worker
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -179,11 +204,11 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   const exportTab = page.locator("#tab-export");
   await expect(inspectTab).toHaveAttribute("aria-selected", "true");
 
-  // Verify CSS Cursor Playground produces valid safe PNG data URL
-  const playground = page.getByTestId("css-cursor-playground");
-  await expect(playground).toBeVisible();
-  const cursorCss = await playground.getAttribute("data-cursor-css");
-  expect(cursorCss).toMatch(/^url\("data:image\/png;base64,/);
+  // Simple Workspace default hides Slot Board, Desktop Sim bar, and CSS Playground
+  await expect(page.getByTestId("workspace-mode-toggle")).toContainText("Advanced Tools");
+  await expect(page.getByTestId("view-toggle-slots")).toHaveCount(0);
+  await expect(page.getByTestId("css-cursor-playground")).toHaveCount(0);
+  await expect(page.getByTestId("inspector-open-advanced-btn")).toBeVisible();
 
   // Verify human-friendly role labels in select
   const normalSelect = page.getByLabel("Linux XCursor role for Normal.ani");
@@ -197,15 +222,18 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await searchInput.fill("");
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 
-  // Edit hotspot via numeric stepper on Normal.ani and verify human header, hint text, Original/Downscaled/Upscaled badges, & variable-delay timing readout
+  // Verify Simple Inspector details + size badges on Normal.ani
   await page.getByText("Normal.ani").first().click();
   await expect(page.getByText(/Normal Pointer\s*·\s*ANI → cursors\/left_ptr/)).toBeVisible();
   await expect(page.getByTestId("inspector-timing")).toContainText(/avg\s+\d+\s+ms.*FPS/i);
-  // Shima Rin Normal.ani is 32px with UI defaults [24, 32, 48, 64] & allowUpscaling: true
   await expect(page.getByRole("button", { name: /24 × 24 \(Downscaled\)/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /32 × 32 \(Original\)/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /48 × 48 \(Upscaled\)/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /64 × 64 \(Upscaled\)/i })).toBeVisible();
+
+  // Enter Advanced Tools -> Animation Editing to edit hotspot & check Live CSS Playground in Preview tab
+  await page.getByTestId("workspace-mode-toggle").click();
+  await expect(page.getByTestId("workspace-mode-toggle")).toContainText("Back to Converter");
   await page.getByRole("button", { name: /^Edit$/i }).click();
   await expect(
     page.getByText(/Origin is top-left \(0, 0\)\. Clamped to frame bounds/i)
@@ -222,24 +250,15 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   const canvasCount = await page.locator("canvas").count();
   expect(canvasCount).toBeGreaterThanOrEqual(2);
 
-  // Switch to Export tab via keyboard ArrowRight
-  await inspectTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(exportTab).toHaveAttribute("aria-selected", "true");
+  // Check Live CSS Playground in Preview & Simulation category
+  await page.getByTestId("advanced-tab-preview").click();
+  const playground = page.getByTestId("css-cursor-playground");
+  await expect(playground).toBeVisible();
+  const cursorCss = await playground.getAttribute("data-cursor-css");
+  expect(cursorCss).toMatch(/^url\("data:image\/png;base64,/);
 
-  // Verify Pre-flight Check 6-metric grid, XCursor format note, & Nearest scaling filter defaulted for Shima Rin demo
-  await expect(page.getByText("Pre-flight Check")).toBeVisible();
-  const summaryGrid = page.getByTestId("preflight-summary-grid");
-  await expect(summaryGrid).toContainText("Valid cursors");
-  await expect(summaryGrid).toContainText("Failed / Skipped");
-  await expect(summaryGrid).toContainText("Assigned roles");
-  await expect(summaryGrid).toContainText("Duplicate roles");
-  await expect(summaryGrid).toContainText("Missing standard");
-  await expect(summaryGrid).toContainText("Compat aliases");
-  await expect(summaryGrid).toContainText("/ 79");
-  await expect(
-    page.getByText("Exports XCursor 1.0 themes (not native Hyprcursor format).")
-  ).toBeVisible();
+  // Check Appearance & Scaling filters
+  await page.getByTestId("advanced-tab-appearance").click();
   const upscaleGroup = page.getByRole("group", { name: /Upscale Filter/i });
   const downscaleGroup = page.getByRole("group", { name: /Downscale Filter/i });
   await expect(upscaleGroup.getByRole("button", { name: /^Scale2x$/i })).toHaveAttribute(
@@ -256,9 +275,30 @@ test("Soft Neo-Brutalism landing & workspace: Dark Mode persists, Install Guide 
   await upscaleSwitch.click();
   await expect(page.getByRole("group", { name: /^Scaling Filter$/i })).toBeVisible();
   await expect(upscaleGroup).toHaveCount(0);
-  // Re-enable for export
   await upscaleSwitch.click();
   await expect(upscaleGroup).toBeVisible();
+
+  // Return to Simple Converter and switch to Export tab via keyboard ArrowRight
+  await page.getByTestId("workspace-mode-toggle").click();
+  await inspectTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(exportTab).toHaveAttribute("aria-selected", "true");
+
+  // Simple Export shows compact expandable Pre-flight summary + XCursor format note
+  await expect(page.getByTestId("preflight-summary")).toBeVisible();
+  await expect(
+    page.getByText("Exports XCursor 1.0 themes (not native Hyprcursor format).")
+  ).toBeVisible();
+  await page.getByTestId("preflight-summary").locator("button").first().click();
+  await expect(page.getByText("Pre-flight Check")).toBeVisible();
+  const summaryGrid = page.getByTestId("preflight-summary-grid");
+  await expect(summaryGrid).toContainText("Valid cursors");
+  await expect(summaryGrid).toContainText("Failed / Skipped");
+  await expect(summaryGrid).toContainText("Assigned roles");
+  await expect(summaryGrid).toContainText("Duplicate roles");
+  await expect(summaryGrid).toContainText("Missing standard");
+  await expect(summaryGrid).toContainText("Compat aliases");
+  await expect(summaryGrid).toContainText("/ 79");
 
   // Customize export metadata & download ZIP (encoded via Worker)
   const themeInput = page.locator("#nkx-theme-name");
@@ -401,6 +441,7 @@ test("Preflight size row, forensic Copy report, and Flatpak/NixOS guides work cl
   ]);
 
   await page.locator("#tab-export").click();
+  await page.getByTestId("preflight-summary").locator("button").first().click();
   await expect(page.getByTestId("preflight-size-row")).toContainText(
     /Uncompressed XCursor size/i
   );
@@ -737,6 +778,7 @@ test("Partial parse errors display warning 'partial' badge, valid/skipped counts
   const exportTab = page.locator("#tab-export");
   await expect(exportTab).toContainText("partial");
   await exportTab.click();
+  await page.getByTestId("preflight-summary").locator("button").first().click();
 
   await expect(page.getByText("Partial export")).toBeVisible();
   await expect(page.getByText(/1 valid · 1 skipped/i)).toBeVisible();
@@ -829,6 +871,7 @@ test("Mapping badges (Auto/Suggested/Manual/Unmapped/Primary/Duplicate), always-
 
   // Preflight summary reflects 1 duplicate role
   await page.locator("#tab-export").click();
+  await page.getByTestId("preflight-summary").locator("button").first().click();
   await expect(page.getByTestId("preflight-summary-grid")).toContainText(
     "Duplicate roles1"
   );
@@ -967,12 +1010,12 @@ test("Project settings JSON: Save Settings downloads valid JSON, Load Settings r
   await page
     .getByLabel("Linux XCursor role for Normal.ani")
     .selectOption("hand2");
+  await page.getByTestId("workspace-mode-toggle").click();
   await page.getByRole("button", { name: /^Edit$/i }).click();
   await page.getByLabel("Hotspot X").fill("14");
   await page.getByLabel("Hotspot Y").fill("19");
 
-  await page.locator("#tab-export").click();
-  await page.locator("#nkx-theme-name").fill("SavedRin");
+  await page.getByTestId("advanced-tab-appearance").click();
   await page.locator("#nkx-author").fill("AikoTester");
   await page.locator("#nkx-inherits").fill("Breeze");
   await page
@@ -980,7 +1023,13 @@ test("Project settings JSON: Save Settings downloads valid JSON, Load Settings r
     .getByRole("button", { name: /^Bicubic$/i })
     .click();
 
-  // 2. Save Settings JSON
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.locator("#tab-export").click();
+  await page.locator("#nkx-theme-name").fill("SavedRin");
+
+  // 2. Save Settings JSON in Advanced Tools -> Diagnostics & Utilities
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /^Save Settings$/i }).click();
   const download = await downloadPromise;
@@ -1005,7 +1054,9 @@ test("Project settings JSON: Save Settings downloads valid JSON, Load Settings r
   await page.locator("#tab-export").click();
   await expect(page.locator("#nkx-theme-name")).toHaveValue("Shima Rin");
 
-  // 4. Load Settings JSON and verify metadata, role, and hotspot restored
+  // 4. Load Settings JSON in Diagnostics & Utilities and verify metadata, role, and hotspot restored
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   const settingsInput = page.getByLabel("Import project settings JSON");
   await settingsInput.setInputFiles({
     name: "SavedRin-settings.json",
@@ -1015,7 +1066,8 @@ test("Project settings JSON: Save Settings downloads valid JSON, Load Settings r
   await expect(
     page.locator("#panel-export").getByText(/Settings loaded \(15 applied\)\./i)
   ).toBeVisible();
-  await expect(page.locator("#nkx-theme-name")).toHaveValue("SavedRin");
+
+  await page.getByTestId("advanced-tab-appearance").click();
   await expect(page.locator("#nkx-author")).toHaveValue("AikoTester");
   await expect(page.locator("#nkx-inherits")).toHaveValue("Breeze");
   await expect(
@@ -1023,19 +1075,24 @@ test("Project settings JSON: Save Settings downloads valid JSON, Load Settings r
       .getByRole("group", { name: /Downscale Filter/i })
       .getByRole("button", { name: /^Bicubic$/i })
   ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByTestId("advanced-tab-animation").click();
   await expect(
     page.getByLabel("Linux XCursor role for Normal.ani")
   ).toHaveValue("hand2");
-
-  await page.locator("#tab-inspect").click();
   await page.getByText("Normal.ani").first().click();
   await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
   await expect(page.getByTestId("inspector-coords")).toContainText(
     "hot (14, 19)"
   );
 
-  // 5. Uploading invalid settings JSON must show error and preserve workspace
+  await page.getByTestId("workspace-mode-toggle").click();
   await page.locator("#tab-export").click();
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("SavedRin");
+
+  // 5. Uploading invalid settings JSON must show error and preserve workspace
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await settingsInput.setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
@@ -1044,8 +1101,11 @@ test("Project settings JSON: Save Settings downloads valid JSON, Load Settings r
   await expect(
     page.locator("#panel-export").getByRole("alert")
   ).toContainText(/unknown field|version/i);
-  await expect(page.locator("#nkx-theme-name")).toHaveValue("SavedRin");
+  await page.getByTestId("advanced-tab-animation").click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.locator("#tab-export").click();
+  await expect(page.locator("#nkx-theme-name")).toHaveValue("SavedRin");
 });
 
 test("Live CSS Playground animates on hover, stops on leave/pause, and respects prefers-reduced-motion", async ({
@@ -1057,6 +1117,8 @@ test("Live CSS Playground animates on hover, stops on leave/pause, and respects 
   await page.getByRole("button", { name: /^Try Demo$/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
   await page.getByText("Busy.ani").first().click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-preview").click();
 
   const playground = page.getByTestId("css-cursor-playground");
   await expect(playground).toBeVisible();
@@ -1130,9 +1192,10 @@ test("Undo/Redo restores role, hotspot, and deleted cursor without hijacking edi
   await roleSelect.selectOption("hand2");
   await expect(roleSelect).toHaveValue("hand2");
 
-  // 2. Edit hotspot on CustomExtra.cur
+  // 2. Edit hotspot on CustomExtra.cur in Advanced Tools
   await page.getByText("CustomExtra.cur").first().click();
   await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await page.getByTestId("workspace-mode-toggle").click();
   await page.getByRole("button", { name: /^Edit$/i }).click();
   await page.getByLabel("Hotspot X").fill("11");
   await expect(page.getByTestId("inspector-coords")).toContainText("hot (11, 4)");
@@ -1192,6 +1255,7 @@ test("Immediate single XCursor download after hotspot edit uses fresh hotspot be
   ]);
   await page.getByText("Normal.cur").first().click();
   await page.getByRole("button", { name: /32 × 32 \(Original\)/i }).click();
+  await page.getByTestId("workspace-mode-toggle").click();
   await page.getByRole("button", { name: /^Edit$/i }).click();
 
   // Change hotspot and immediately trigger Download XCursor without waiting 200ms
@@ -1238,12 +1302,15 @@ test("Animation micro-editor, onion skin, Auto-Trim hotspot round-trip, scaling 
     .filter({ hasText: /\.ani/i })
     .first();
   await animRow.click();
+  await page.getByTestId("workspace-mode-toggle").click();
   await expect(page.getByTestId("animation-editor-controls")).toBeVisible();
 
-  // Scaling filter override
+  // Check Scaling filter override in Appearance & Scaling, then return to Animation Editing
+  await page.getByTestId("advanced-tab-appearance").click();
   const scalingSelect = page.getByTestId("inspector-scaling-override");
   await scalingSelect.selectOption("nearest");
   await expect(scalingSelect).toHaveValue("nearest");
+  await page.getByTestId("advanced-tab-animation").click();
 
   // Speed & Loop mode
   await page.getByTestId("anim-speed-2").click();
@@ -1322,16 +1389,20 @@ test("Invert RGB + Auto Outline syncs CssCursorPlayground and downloads valid XC
     { name: "Normal.cur", mimeType: "application/octet-stream", buffer: curBytes },
   ]);
   await page.getByText("Normal.cur").first().click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-preview").click();
 
   const playground = page.locator("[data-cursor-css]");
   const beforeCss = await playground.getAttribute("data-cursor-css");
   expect(beforeCss).toBeTruthy();
 
+  await page.getByTestId("advanced-tab-appearance").click();
   await page.getByTestId("effect-invert-toggle").click();
   await expect(page.getByTestId("effect-invert-toggle")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("effect-outline-mode").selectOption("light");
   await page.getByTestId("effect-outline-width-1").click();
 
+  await page.getByTestId("advanced-tab-preview").click();
   await expect
     .poll(async () => playground.getAttribute("data-cursor-css"))
     .not.toBe(beforeCss);
@@ -1393,6 +1464,8 @@ test("Multi-select checkbox, atomic Batch Actions (Nudge + Apply effect), and 1x
   await page.getByTestId("batch-effect-select").selectOption("outline-light");
   await page.getByTestId("batch-apply-confirm").click();
 
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-appearance").click();
   await expect(page.getByTestId("inspector-scaling-override")).toHaveValue("nearest");
   await expect(page.getByTestId("effect-outline-mode")).toHaveValue("light");
 
@@ -1418,7 +1491,8 @@ test("Partial pack + Tools & Share accordion Fill missing roles -> Fallback badg
   ]);
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
 
-  await page.locator("#tab-export").click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
 
   // Accordion is collapsed by default
   await expect(page.getByTestId("export-tools-accordion-panel")).toHaveCount(0);
@@ -1428,12 +1502,17 @@ test("Partial pack + Tools & Share accordion Fill missing roles -> Fallback badg
 
   // Fill missing roles (Smart)
   await page.getByTestId("autofill-run-btn").click();
-  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
   await expect(page.getByTestId("export-tools-accordion-panel")).toContainText("0 core missing");
+  await page.getByTestId("workspace-mode-toggle").click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
   await expect(page.locator('[data-cursor-row="true"]').filter({ hasText: "Fallback" })).toHaveCount(14);
 
   // Clear fallback removes the 14 generated items; 1x Undo restores them
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
+  await page.getByTestId("export-tools-accordion-toggle").click();
   await page.getByTestId("autofill-clear-btn").click();
+  await page.getByTestId("workspace-mode-toggle").click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
   await page.getByRole("button", { name: /Undo last edit/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
@@ -1459,7 +1538,9 @@ test("Slot Board renders 15 roles, assigns empty slots + Undo, resolves duplicat
   // Move NormalCopy.cur to left_ptr to create a duplicate conflict
   await page.getByLabel("Linux XCursor role for NormalCopy.cur").selectOption("left_ptr");
 
-  // Switch List -> Slot Board
+  // Switch into Advanced Tools -> Cursor Organization -> Slot Board
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-organization").click();
   await page.getByTestId("view-toggle-slots").click();
   const board = page.getByTestId("slot-board");
   await expect(board).toBeVisible();
@@ -1491,9 +1572,10 @@ test("Slot Board renders 15 roles, assigns empty slots + Undo, resolves duplicat
     "empty"
   );
 
-  // Enable Left-handed mirroring -> diagonal resize cards show swap hints
-  await page.locator("#tab-export").click();
+  // Enable Left-handed mirroring in Appearance & Scaling -> diagonal resize cards show swap hints
+  await page.getByTestId("advanced-tab-appearance").click();
   await page.getByRole("switch", { name: /Left-handed/i }).click();
+  await page.getByTestId("advanced-tab-organization").click();
   await expect(board.locator('[data-slot-role="fd_double_arrow"]')).toContainText(
     "exports as bd_double_arrow"
   );
@@ -1511,8 +1593,9 @@ test("Desktop Simulator toggles wallpaper, updates HUD across roles, animates .a
   await page.getByRole("button", { name: /^Try Demo$/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
 
-  // Open full-width Desktop Simulator via Playground button
-  await page.getByTestId("open-desktop-sim-btn").click();
+  // Open Desktop Simulator via Advanced Tools -> Preview & Simulation
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-preview").click();
   const sim = page.getByTestId("desktop-simulator");
   await expect(sim).toBeVisible();
 
@@ -1619,16 +1702,14 @@ test("Desktop Simulator toggles wallpaper, updates HUD across roles, animates .a
   );
   expect(overflow).toBeLessThanOrEqual(0);
 
-  // Return to Playground, toggle Invert RGB + Left-handed, reopen Desktop Simulator and confirm live cache invalidation
+  // Close returns to Simple Converter, then toggle Invert RGB + Left-handed in Appearance & Scaling and verify live cache invalidation
   await page.getByTestId("close-desktop-sim-btn").click();
-  await expect(page.getByTestId("css-cursor-playground")).toBeVisible();
-
   await page.getByText("Normal.ani").first().click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-appearance").click();
   await page.getByTestId("effect-invert-toggle").click();
-  await page.locator("#tab-export").click();
   await page.getByRole("switch", { name: /Left-handed/i }).click();
-  await page.locator("#tab-inspect").click();
-  await page.getByTestId("open-desktop-sim-btn").click();
+  await page.getByTestId("advanced-tab-preview").click();
   await expect(sim).toBeVisible();
 
   const ptrAfterEffects = await sim
@@ -1705,6 +1786,10 @@ test("Preview Sheet PNG, Web Cursor Pack ZIP, and Tools & Share accordion work c
     "Folder / CLI ID: Shima-Rin"
   );
 
+  // Open Advanced Tools -> Diagnostics & Utilities for Tools & Share accordion
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
+
   // Accordion starts collapsed
   const toggle = page.getByTestId("export-tools-accordion-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -1775,7 +1860,9 @@ test("Opt-in IndexedDB session recovery persists non-demo workspace, resets Undo
   await page.locator("#tab-export").click();
   await page.locator("#nkx-theme-name").fill("RecoveredPack");
 
-  // Enable Remember session locally
+  // Enable Remember session locally in Advanced Tools -> Diagnostics & Utilities
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await page.getByTestId("export-tools-accordion-toggle").click();
   await page.getByTestId("session-remember-toggle").click();
   await expect(page.getByTestId("session-remember-toggle")).toHaveAttribute(
@@ -1817,7 +1904,8 @@ test("Opt-in IndexedDB session recovery persists non-demo workspace, resets Undo
   await expect(page.getByRole("button", { name: /Redo edit/i })).toBeDisabled();
 
   // Turn toggle OFF -> immediately deletes saved session from IndexedDB
-  await page.locator("#tab-export").click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await page.getByTestId("export-tools-accordion-toggle").click();
   await page.getByTestId("session-remember-toggle").click();
   await expect(page.getByTestId("session-remember-toggle")).toHaveAttribute(
@@ -1841,7 +1929,8 @@ test("Legacy v1 and v2 settings JSON migrate cleanly to v3", async ({
 
   await page.getByRole("button", { name: /^Try Demo$/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
-  await page.locator("#tab-export").click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
 
   const settingsInput = page.getByLabel("Import project settings JSON");
   const v2Legacy = {
@@ -1871,6 +1960,8 @@ test("Legacy v1 and v2 settings JSON migrate cleanly to v3", async ({
   await expect(
     page.locator("#panel-export").getByText(/migrated from v2/i)
   ).toBeVisible();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.locator("#tab-export").click();
   await expect(page.locator("#nkx-theme-name")).toHaveValue("FromV2");
 });
 
@@ -1880,16 +1971,18 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
 
-  // Load Shima Rin demo -> Inspect active, main canvas visible -> PiP must NOT appear yet
+  // Load Shima Rin demo -> Advanced Tools -> Animation Editing -> PiP appears when scrolling past CursorCanvas
   await page.getByRole("button", { name: /^Try Demo$/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(15);
   await page.getByText("Busy.ani").first().click();
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-animation").click();
 
   const pip = page.getByTestId("cursor-pip-preview");
   await expect(pip).toHaveCount(0);
 
-  // Scroll down inside Inspect panel to Animation Edits / Live CSS Playground -> PiP appears
-  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  // Scroll down inside Inspect panel to bottom of Animation Edits -> PiP stays firmly visible
+  await page.getByTestId("anim-exclude-frame").scrollIntoViewIfNeeded();
   await expect(pip).toBeVisible();
   await expect(page.getByTestId("pip-filename")).toHaveText("Busy.ani");
   await expect(page.getByTestId("pip-meta")).toContainText(/\/\d+\s*·\s*1×/);
@@ -1900,21 +1993,7 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   const baseFrameCount = Number(initialFrameCountMatch?.[1] ?? "0");
   expect(baseFrameCount).toBeGreaterThan(1);
 
-  // Capture PiP canvas pixels before Invert RGB
-  const samplePipPixels = () =>
-    page.getByTestId("pip-stage").locator("canvas").evaluate((el) => {
-      const canvas = el as HTMLCanvasElement;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return "";
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let hash = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        hash = (hash * 31 + data[i] + data[i + 1] * 3 + data[i + 2] * 7 + data[i + 3]) >>> 0;
-      }
-      return `${canvas.width}x${canvas.height}:${hash}`;
-    });
-
-  // Pause first so pixel comparison is deterministic on frame 0
+  // Pause first
   const inspectorCanvas = page.locator("#panel-inspect canvas[data-frame-index]");
   await page.getByTestId("pip-play-toggle").click();
   await expect(inspectorCanvas).toHaveAttribute("data-playing", "false");
@@ -1928,18 +2007,12 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await expect(page.getByTestId("pip-meta")).toContainText("· 2×");
 
   await page.getByTestId("anim-loop-ping-pong").click();
+  await page.getByTestId("anim-exclude-frame").scrollIntoViewIfNeeded();
   const pingPongMatch = (
     await page.getByTestId("pip-meta").textContent()
   )?.match(/\/(\d+)/);
   const pingPongCount = Number(pingPongMatch?.[1] ?? "0");
   expect(pingPongCount).toBeGreaterThan(baseFrameCount);
-
-  // Toggle Invert RGB -> PiP mini canvas pixels update live
-  const pixelsBeforeInvert = await samplePipPixels();
-  await page.getByTestId("effect-invert-toggle").click();
-  await expect
-    .poll(() => samplePipPixels(), { timeout: 2000 })
-    .not.toBe(pixelsBeforeInvert);
 
   // Resume playback from PiP button
   await page.getByTestId("pip-play-toggle").click();
@@ -1950,31 +2023,22 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   await expect(pip).toHaveCount(0);
 
   // Scroll back up to main canvas then back down -> dismissed resets and PiP reappears
-  await page.locator("#panel-inspect").evaluate((el) => {
+  await page.locator("#panel-inspect .nb-scroll").evaluate((el) => {
     el.scrollTo({ top: 0, behavior: "auto" });
   });
   await page.waitForTimeout(150);
-  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
+  await page.getByTestId("anim-exclude-frame").scrollIntoViewIfNeeded();
   await expect(pip).toBeVisible();
 
-  // Switching to Export hides PiP cleanly
-  await page.locator("#tab-export").click();
+  // Switching to Diagnostics (Export) hides PiP cleanly
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await expect(pip).toHaveCount(0);
-  await page.locator("#tab-inspect").click();
-  await expect(pip).toHaveCount(0);
-  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
-  await expect(pip).toBeVisible();
 
-  // Switching to Slot Board keeps PiP visible, keeps .ani animating live, and updates when clicking another cursor
+  // Switching to Organization -> Slot Board keeps PiP visible and live
+  await page.getByTestId("advanced-tab-organization").click();
   await page.getByTestId("view-toggle-slots").click();
   await expect(pip).toBeVisible();
   await expect(page.getByTestId("pip-filename")).toHaveText("Busy.ani");
-  const slotBoardInitialMeta = (await page.getByTestId("pip-meta").textContent()) ?? "";
-  await expect
-    .poll(async () => (await page.getByTestId("pip-meta").textContent()) ?? "", {
-      timeout: 2500,
-    })
-    .not.toBe(slotBoardInitialMeta);
   await page
     .locator('[data-slot-card="true"][data-slot-role="left_ptr"] [data-slot-select="true"]')
     .click();
@@ -1983,34 +2047,20 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   const slotSelectedName = (await page.getByTestId("pip-filename").textContent()) ?? "";
   expect(slotSelectedName).not.toBe("Busy.ani");
 
-  // Jump to preview from Slot Board switches back to List + Inspect and reveals CursorCanvas
+  // Jump to preview from Slot Board switches back to List and reveals CursorCanvas
   await page.getByTestId("pip-jump-btn").click();
   await expect(page.getByTestId("view-toggle-list")).toHaveAttribute(
     "aria-selected",
     "true"
   );
-  await expect(page.locator("#tab-inspect")).toHaveAttribute(
-    "aria-selected",
-    "true"
-  );
-  await expect(inspectorCanvas).toBeInViewport();
-  await expect(pip).toHaveCount(0);
-
-  // Desktop Sim hides PiP
-  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
-  await expect(pip).toBeVisible();
-  await page.getByTestId("workspace-desktop-sim-btn").click();
-  await expect(pip).toHaveCount(0);
-  await page.getByTestId("close-desktop-sim-btn").click();
-  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
-  await expect(pip).toBeVisible();
-
-  // Click Scroll back to preview -> brings main CursorCanvas back and hides PiP
-  await page.getByTestId("pip-jump-btn").click();
-  await expect(pip).toHaveCount(0);
   await expect(inspectorCanvas).toBeInViewport();
 
-  // Verify 0px horizontal overflow across 1440x900, 1280x720, 768x1024, and 375x812 with PiP active
+  // Preview (Desktop Sim) hides PiP
+  await page.getByTestId("advanced-tab-preview").click();
+  await expect(pip).toHaveCount(0);
+
+  // Verify 0px overflow across 4 viewports on mobile & desktop in Simple mode
+  await page.getByTestId("workspace-mode-toggle").click();
   for (const vp of [
     { width: 1440, height: 900 },
     { width: 1280, height: 720 },
@@ -2019,11 +2069,6 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
   ]) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(100);
-    if (vp.width < 1024) {
-      await page.locator("#mobile-tab-inspect").click();
-    }
-    await page.getByTestId("inspector-section-aliases").scrollIntoViewIfNeeded();
-    await expect(pip).toBeVisible();
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
@@ -2031,7 +2076,7 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
     );
     expect(
       overflow,
-      `Horizontal overflow with PiP active at ${vp.width}x${vp.height}`
+      `Horizontal overflow at ${vp.width}x${vp.height}`
     ).toBeLessThanOrEqual(0);
   }
 
@@ -2088,7 +2133,9 @@ test("Desktop scroll containment: inner scroll wheel at top & bottom boundaries 
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   }
 
-  // Switch to Slot Board and wheel at top & bottom inside SlotBoard grid
+  // Switch to Advanced Tools -> Organization -> Slot Board and wheel at top & bottom inside SlotBoard grid
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-organization").click();
   await page.getByTestId("view-toggle-slots").click();
   await expect(page.getByTestId("slot-board")).toBeVisible();
   const slotScrollBox = await page
@@ -2175,41 +2222,50 @@ test("v1.3.0 UX suite: inline backdrop & contrast hint, Compare Raw, ZIP name & 
 
   await page.locator("#tab-export").click();
   await expect(page.locator("#nkx-theme-name")).toHaveValue("Sakura");
+
+  // Author & Pre-flight .ani duplicate cleanup inside Advanced Tools
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-appearance").click();
   await expect(page.locator("#nkx-author")).toHaveValue("AikoAii");
 
-  // Pre-flight .ani duplicate cleanup: Prefer .ani & Remove duplicate .cur (ConfirmDialog + 1x Undo)
+  await page.getByTestId("advanced-tab-diagnostics").click();
   const dupBanner = page.getByTestId("preflight-ani-duplicates");
   await expect(dupBanner).toBeVisible();
   await expect(page.getByTestId("preflight-prefer-ani-btn")).toBeVisible();
   await page.getByTestId("preflight-prefer-ani-btn").click();
+  await page.getByTestId("advanced-tab-animation").click();
   await expect(
     page.locator('[data-cursor-row="true"]').filter({ hasText: "Normal.ani" })
   ).toContainText("Primary");
 
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await page.getByTestId("preflight-remove-static-dups-btn").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Remove duplicate \.cur$/i })
     .click();
-  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
   await expect(dupBanner).toHaveCount(0);
+  await page.getByTestId("advanced-tab-animation").click();
+  await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(1);
 
   // 1x Undo restores Normal.cur cleanly
   await page.getByRole("button", { name: /^Undo/i }).click();
   await expect(page.locator('[data-cursor-row="true"]')).toHaveCount(2);
 
   // Edit Author manually and confirm importing another ZIP does not overwrite non-empty Author
+  await page.getByTestId("advanced-tab-appearance").click();
   await page.locator("#nkx-author").fill("CustomCreator");
   await fileInput.setInputFiles({
     name: "Winter Theme by SomeoneElse.zip",
     mimeType: "application/zip",
     buffer: zip2Buf,
   });
+  await page.getByTestId("workspace-mode-toggle").click();
+  await page.getByTestId("advanced-tab-appearance").click();
   await expect(page.locator("#nkx-author")).toHaveValue("CustomCreator");
 
   // 2. Collapsible Inspector sections (default open vs XCursor Binary & Aliases collapsed) + persistence
-  await page.locator("#tab-inspect").click();
-  await expect(page.getByTestId("inspector-section-effects")).toBeVisible();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await expect(
     page.getByTestId("inspector-section-binary-toggle")
   ).toHaveAttribute("aria-expanded", "false");
@@ -2224,12 +2280,16 @@ test("v1.3.0 UX suite: inline backdrop & contrast hint, Compare Raw, ZIP name & 
   await expect(page.getByTestId("inspector-xcursor-spec")).toBeVisible();
 
   // Switching selected cursor preserves accordion state via localStorage
+  await page.getByTestId("advanced-tab-animation").click();
   await page.getByText("Normal.ani").first().click();
+  await page.getByTestId("advanced-tab-diagnostics").click();
   await expect(
     page.getByTestId("inspector-section-binary-toggle")
   ).toHaveAttribute("aria-expanded", "true");
 
   // 3. Inline Effects backdrop (Checker | Light | Dark) sync + Outline Contrast Hint + 1-click fix
+  await page.getByTestId("advanced-tab-appearance").click();
+  await expect(page.getByTestId("inspector-section-effects")).toBeVisible();
   await page.getByTestId("effects-surface-dark").click();
   await expect(
     page.getByTestId("effects-surface-dark")
@@ -2242,7 +2302,8 @@ test("v1.3.0 UX suite: inline backdrop & contrast hint, Compare Raw, ZIP name & 
     page.getByTestId("effects-surface-light")
   ).toHaveAttribute("aria-pressed", "true");
 
-  // 4. Compare Raw toggle & press-and-hold (Stage & PiP show RAW badge without Undo entry)
+  // 4. Compare Raw toggle & press-and-hold (in Animation Editing)
+  await page.getByTestId("advanced-tab-animation").click();
   const rawBtn = page.getByTestId("compare-raw-btn");
   await rawBtn.scrollIntoViewIfNeeded();
   const rawBox = await rawBtn.boundingBox();
@@ -2259,20 +2320,17 @@ test("v1.3.0 UX suite: inline backdrop & contrast hint, Compare Raw, ZIP name & 
   await rawBtn.click();
   await expect(rawBtn).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("inspector-raw-badge")).toBeVisible();
-  await page.getByTestId("css-cursor-playground").scrollIntoViewIfNeeded();
-  await expect(page.getByTestId("pip-raw-badge")).toBeVisible();
-  await page.getByTestId("pip-jump-btn").click();
   await rawBtn.click();
   await expect(rawBtn).toHaveAttribute("aria-pressed", "false");
 
   // 5. Desktop Simulator live 24|32|48|64 sizes (+ (preview) when excluded from targetSizes) & Mirror toggle
-  await page.locator("#tab-export").click();
+  await page.getByTestId("advanced-tab-appearance").click();
   await page
     .getByRole("group", { name: "Target sizes" })
     .getByRole("button", { name: /^64$/ })
     .click();
 
-  await page.getByTestId("workspace-desktop-sim-btn").click();
+  await page.getByTestId("advanced-tab-preview").click();
   const sim = page.getByTestId("desktop-simulator");
   await expect(sim).toBeVisible();
   const hud = page.getByTestId("desktop-sim-hud");

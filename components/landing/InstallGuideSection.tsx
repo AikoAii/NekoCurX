@@ -81,7 +81,7 @@ export default function InstallGuideSection({
             role="tablist"
             aria-label="Linux desktop install guides"
             onKeyDown={handleKeyDown}
-            className="nb-scroll flex gap-2 overflow-x-auto pb-2 pr-2 sm:flex-wrap sm:overflow-visible sm:pb-1 sm:pr-1"
+            className="nb-scroll flex items-center gap-2 overflow-x-auto pb-2 pr-2 sm:flex-wrap sm:overflow-visible sm:pb-1 sm:pr-1"
           >
             {INSTALL_TARGETS.map((tab) => {
               const selected = tab.id === activeTab;
@@ -99,7 +99,7 @@ export default function InstallGuideSection({
                     onTabChange(tab.id);
                   }}
                   className={cn(
-                    "whitespace-nowrap rounded-[7px] px-3 py-2 text-[13px] font-semibold transition-colors duration-100",
+                    "inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[7px] px-3 py-2 text-center text-[13px] font-semibold transition-colors duration-100 sm:flex-auto",
                     selected
                       ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
                       : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/75 hover:text-[var(--ink-primary)]"

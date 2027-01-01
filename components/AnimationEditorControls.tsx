@@ -86,6 +86,7 @@ interface AnimationEditorControlsProps {
   onApplyPixelEffectsToAll?: (
     nextEffects: PixelEffectSettings | undefined
   ) => void;
+  visibleSections?: ReadonlyArray<"scaling" | "effects" | "animation">;
 }
 
 const SCALING_OPTIONS: ReadonlyArray<{ value: ScalingOverride; label: string }> =
@@ -131,7 +132,11 @@ export default function AnimationEditorControls({
   onAnimationEditChange,
   onPixelEffectsChange,
   onApplyPixelEffectsToAll,
+  visibleSections,
 }: AnimationEditorControlsProps) {
+  const showScaling = !visibleSections || visibleSections.includes("scaling");
+  const showEffects = !visibleSections || visibleSections.includes("effects");
+  const showAnimation = !visibleSections || visibleSections.includes("animation");
   const { locale, t } = useI18n();
   const edits = normalizeAnimationEdits(animationEdits);
   const effects = normalizePixelEffects(pixelEffects);
@@ -233,6 +238,7 @@ export default function AnimationEditorControls({
   return (
     <div className="space-y-3">
       {/* Per-Cursor Scaling Filter Override */}
+      {showScaling && (
       <InspectorSection
         id="inspector-scaling"
         testId="inspector-section-scaling"
@@ -282,9 +288,10 @@ export default function AnimationEditorControls({
           </select>
         </div>
       </InspectorSection>
+      )}
 
       {/* Dark-Mode Survival Effects (Invert RGB + Auto Outline + Inline Preview Surface) */}
-      {onPixelEffectsChange && (
+      {showEffects && onPixelEffectsChange && (
         <InspectorSection
           id="inspector-effects"
           testId="inspector-section-effects"
@@ -694,7 +701,7 @@ export default function AnimationEditorControls({
       )}
 
       {/* Animation Micro-Editor (visible for multi-frame cursors or active edits) */}
-      {showAnimationEditor && (
+      {showAnimation && showAnimationEditor && (
         <InspectorSection
           id="inspector-animation"
           testId="inspector-section-animation"

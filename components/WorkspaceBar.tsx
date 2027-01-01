@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Redo2,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Undo2,
 } from "lucide-react";
@@ -29,6 +30,8 @@ interface WorkspaceBarProps {
   onRedo?: () => void;
   hasSavedWorkspace?: boolean;
   onRestoreWorkspace?: () => void;
+  workspaceMode?: "simple" | "advanced";
+  onToggleWorkspaceMode?: () => void;
   onBackHome: () => void;
 }
 
@@ -42,6 +45,8 @@ export default function WorkspaceBar({
   onRedo,
   hasSavedWorkspace = false,
   onRestoreWorkspace,
+  workspaceMode = "simple",
+  onToggleWorkspaceMode,
   onBackHome,
 }: WorkspaceBarProps) {
   const { t } = useI18n();
@@ -129,34 +134,57 @@ export default function WorkspaceBar({
         )}
       </div>
 
-      <div className="flex items-center gap-2 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
-        <span>
-          <strong className="font-semibold text-[var(--ink-primary)]">
-            {counts.total}
-          </strong>{" "}
-          {counts.total === 1 ? t("bar.cursor") : t("bar.cursors")}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          <strong className="font-semibold text-emerald-700 dark:text-emerald-400">
-            {counts.mapped}
-          </strong>{" "}
-          {t("bar.mapped")}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          <strong className="font-semibold text-[var(--accent-warn-ink)]">
-            {counts.extras}
-          </strong>{" "}
-          {t("bar.extras")}
-        </span>
-        {counts.errors > 0 && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="font-semibold text-[var(--accent-warn-ink)]">
-              {counts.errors} {t("bar.skip")}
-            </span>
-          </>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 font-mono text-[12.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+          <span>
+            <strong className="font-semibold text-[var(--ink-primary)]">
+              {counts.total}
+            </strong>{" "}
+            {counts.total === 1 ? t("bar.cursor") : t("bar.cursors")}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            <strong className="font-semibold text-emerald-700 dark:text-emerald-400">
+              {counts.mapped}
+            </strong>{" "}
+            {t("bar.mapped")}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            <strong className="font-semibold text-[var(--accent-warn-ink)]">
+              {counts.extras}
+            </strong>{" "}
+            {t("bar.extras")}
+          </span>
+          {counts.errors > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-semibold text-[var(--accent-warn-ink)]">
+                {counts.errors} {t("bar.skip")}
+              </span>
+            </>
+          )}
+        </div>
+
+        {onToggleWorkspaceMode && (
+          <button
+            type="button"
+            data-testid="workspace-mode-toggle"
+            onClick={onToggleWorkspaceMode}
+            className="neo-btn-sm inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--bg-btn-secondary)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-note)] hover:text-[#111318]"
+          >
+            {workspaceMode === "advanced" ? (
+              <>
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Converter
+              </>
+            ) : (
+              <>
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                Advanced Tools
+              </>
+            )}
+          </button>
         )}
       </div>
     </div>

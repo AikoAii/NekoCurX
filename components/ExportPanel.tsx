@@ -2,11 +2,15 @@
 
 import { useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   Loader2,
   Save,
+  SlidersHorizontal,
   Upload,
 } from "lucide-react";
 import {
@@ -55,6 +59,15 @@ interface ExportPanelProps {
   onToggleRememberSession?: (enabled: boolean) => void;
   onClearSavedSession?: () => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
+  mode?: "simple" | "advanced" | "appearance" | "diagnostics";
+  onOpenAdvanced?: (
+    section?:
+      | "animation"
+      | "appearance"
+      | "organization"
+      | "preview"
+      | "diagnostics"
+  ) => void;
 }
 
 type PreviewTab = "index" | "metadata" | "install" | "uninstall";
@@ -114,12 +127,27 @@ export default function ExportPanel({
   onToggleRememberSession,
   onClearSavedSession,
   onNotify,
+  mode = "simple",
+  onOpenAdvanced,
 }: ExportPanelProps) {
+  const showMetadataName = mode === "simple" || mode === "advanced";
+  const showMetadataExtra = mode === "appearance" || mode === "advanced";
+  const showScalingToggle =
+    mode === "simple" || mode === "appearance" || mode === "advanced";
+  const showAdvancedScaling = mode === "appearance" || mode === "advanced";
+  const showSimplePreflight = mode === "simple";
+  const showFullPreflightDirect =
+    mode === "diagnostics" || mode === "advanced";
+  const showToolsAccordion = mode === "diagnostics" || mode === "advanced";
+  const showSettingsJson = mode === "diagnostics" || mode === "advanced";
+  const showPrimaryExport = mode === "simple" || mode === "advanced";
+
   const [isBuilding, setIsBuilding] = useState(false);
   const [buildProgress, setBuildProgress] = useState<PipelineProgress | null>(
     null
   );
   const [buildError, setBuildError] = useState<string | null>(null);
+  const [showFullPreflight, setShowFullPreflight] = useState(false);
   const [settingsFeedback, setSettingsFeedback] = useState<{
     tone: "ok" | "error";
     message: string;
@@ -282,7 +310,9 @@ export default function ExportPanel({
   return (
     <div className="space-y-4 p-4">
       {/* Metadata Form */}
+      {(showMetadataName || showMetadataExtra) && (
       <div className="space-y-3">
+        {showMetadataName && (
         <div>
           <label
             htmlFor="nkx-theme-name"
@@ -314,7 +344,10 @@ export default function ExportPanel({
             </p>
           )}
         </div>
+        )}
 
+        {showMetadataExtra && (
+        <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label
@@ -378,11 +411,19 @@ export default function ExportPanel({
             style={{ borderColor: "var(--border-color)" }}
           />
         </div>
+        </>
+        )}
       </div>
+      )}
 
       {/* Scaling & Transform Options */}
+      {showScalingToggle && (
       <div
-        className="space-y-3 border-t-[1.5px] pt-4"
+        className={cn(
+          "space-y-3",
+          (showMetadataName || showMetadataExtra) &&
+            "border-t-[1.5px] pt-4"
+        )}
         style={{ borderColor: "var(--border-hairline)" }}
       >
         <button
@@ -462,6 +503,8 @@ export default function ExportPanel({
             </div>
 
             {/* Allow Upscaling */}
+            {showAdvancedScaling && (
+            <>
             <button
               type="button"
               role="switch"
@@ -679,10 +722,13 @@ export default function ExportPanel({
                 </div>
               </div>
             )}
+            </>
+            )}
           </div>
         )}
 
         {/* Left-Handed Mirror Toggle (independent of Linux-Friendly Scaling) */}
+        {showAdvancedScaling && (
         <button
           type="button"
           role="switch"
@@ -720,23 +766,100 @@ export default function ExportPanel({
             />
           </span>
         </button>
+        )}
       </div>
+      )}
 
-      {/* Pre-flight Check */}
-      <PreflightReportPanel
-        report={preflight}
-        failedItems={failedItems}
-        onCopied={(msg) => onNotify?.(msg, "info")}
-        onPreferAni={onPreferAniDuplicates}
-        onRemoveStaticDuplicates={onRemoveStaticDuplicates}
-      />
+      {/* Pre-flight Check (Compact summary in simple mode, full in diagnostics/advanced) */}
+      {showSimplePreflight && (
+        <div
+          data-testid="preflight-summary"
+          className="rounded-lg border-[1.5px] bg-[var(--bg-subtle)]/70"
+          style={{
+            borderColor:
+              preflight.errorCount > 0
+                ? "var(--accent-danger)"
+                : preflight.warningCount > 0
+                ? "var(--border-color)"
+                : "var(--border-hairline)",
+          }}
+        >
+          <button
+            type="button"
+            aria-expanded={showFullPreflight}
+            onClick={() => setShowFullPreflight((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+              {preflight.errorCount > 0 || preflight.warningCount > 0 ? (
+                <AlertTriangle
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    preflight.errorCount > 0
+                      ? "text-[var(--accent-danger)]"
+                      : "text-[var(--accent-warn-ink)]"
+                  )}
+                  aria-hidden="true"
+                />
+              ) : (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="truncate">
+                {preflight.errorCount > 0
+                  ? `${preflight.errorCount} error${preflight.errorCount === 1 ? "" : "s"} found`
+                  : preflight.warningCount > 0
+                  ? `Ready with ${preflight.warningCount} warning${preflight.warningCount === 1 ? "" : "s"}`
+                  : `Ready to export (${preflight.mappedCount} mapped)`}
+              </span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {showFullPreflight ? "Hide" : "Details"}
+              <ChevronDown
+                className={cn(
+                  "h-3.5 w-3.5 transition-transform duration-150",
+                  showFullPreflight && "rotate-180"
+                )}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+          {showFullPreflight && (
+            <div
+              className="border-t-[1.5px] p-2.5"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <PreflightReportPanel
+                report={preflight}
+                failedItems={failedItems}
+                onCopied={(msg) => onNotify?.(msg, "info")}
+                onPreferAni={onPreferAniDuplicates}
+                onRemoveStaticDuplicates={onRemoveStaticDuplicates}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
-      {/* Opt-In Tools & Share Accordion (collapsed by default) */}
-      {(onAutoFillMissingRoles ||
-        onClearFallbackRoles ||
-        onExportPreviewSheet ||
-        onExportWebCursorPack ||
-        onToggleRememberSession) && (
+      {showFullPreflightDirect && (
+        <PreflightReportPanel
+          report={preflight}
+          failedItems={failedItems}
+          onCopied={(msg) => onNotify?.(msg, "info")}
+          onPreferAni={onPreferAniDuplicates}
+          onRemoveStaticDuplicates={onRemoveStaticDuplicates}
+        />
+      )}
+
+      {/* Opt-In Tools & Share Accordion (shown in Diagnostics / Advanced) */}
+      {showToolsAccordion &&
+        (onAutoFillMissingRoles ||
+          onClearFallbackRoles ||
+          onExportPreviewSheet ||
+          onExportWebCursorPack ||
+          onToggleRememberSession) && (
         <ExportToolsAccordion
           missingStandardCount={preflight.missingCoreRoles.length}
           fallbackCount={preflight.fallbackCount}
@@ -754,7 +877,7 @@ export default function ExportPanel({
         />
       )}
 
-      {buildError && (
+      {showPrimaryExport && buildError && (
         <div
           className="rounded-lg border-2 bg-[var(--accent-warn)] px-3 py-2 text-xs font-medium text-[var(--accent-danger)]"
           style={{ borderColor: "var(--accent-danger)" }}
@@ -764,6 +887,7 @@ export default function ExportPanel({
       )}
 
       {/* Primary Export CTA */}
+      {showPrimaryExport && (
       <div className="space-y-2">
         {preflight.extraCount > 0 && (
           <p className="rounded-md border-[1.5px] bg-[var(--accent-warn)] px-3 py-2 text-xs leading-snug text-[var(--accent-warn-ink)]" style={{ borderColor: "var(--border-hairline)" }}>
@@ -806,9 +930,23 @@ export default function ExportPanel({
           {XCURSOR_FORMAT_NOTE}
         </p>
 
-        {(onExportSettings || onImportSettings) && (
-          <div
-            className="space-y-2 border-t-[1.5px] pt-3"
+        {mode === "simple" && onOpenAdvanced && (
+          <button
+            type="button"
+            data-testid="export-open-advanced-btn"
+            onClick={() => onOpenAdvanced("appearance")}
+            className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-[7px] px-3 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            More Export &amp; Scaling Options
+          </button>
+        )}
+      </div>
+      )}
+
+      {showSettingsJson && (onExportSettings || onImportSettings) && (
+        <div
+          className="space-y-2 border-t-[1.5px] pt-3"
             style={{ borderColor: "var(--border-hairline)" }}
           >
             <input
@@ -859,11 +997,10 @@ export default function ExportPanel({
               </p>
             )}
           </div>
-        )}
-      </div>
+      )}
 
       {/* Post-Export Success Banner + File Preview */}
-      {builtSummary && (
+      {showPrimaryExport && builtSummary && (
         <div
           className="space-y-3 border-t-[1.5px] pt-4"
           style={{ borderColor: "var(--border-hairline)" }}

@@ -13,6 +13,7 @@ import {
   MousePointerClick,
   Pause,
   Play,
+  SlidersHorizontal,
 } from "lucide-react";
 import type {
   AnimationEditSettings,
@@ -102,6 +103,9 @@ interface CursorInspectorProps {
   ) => void;
   onNotify?: (message: string, tone?: "success" | "info") => void;
   onOpenDesktopSim?: () => void;
+  viewMode?: "simple" | "advanced";
+  advancedSection?: "all" | "animation" | "appearance" | "hotspot" | "preview" | "diagnostics";
+  onOpenAdvanced?: (section?: "animation" | "appearance" | "organization" | "preview" | "diagnostics") => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -146,7 +150,17 @@ export default function CursorInspector({
   onApplyPixelEffectsToAll,
   onNotify,
   onOpenDesktopSim,
+  viewMode = "simple",
+  advancedSection = "all",
+  onOpenAdvanced,
 }: CursorInspectorProps) {
+  const isSimple = viewMode === "simple";
+  const showAdvancedAnim = !isSimple && (advancedSection === "all" || advancedSection === "animation");
+  const showAdvancedAppearance = !isSimple && (advancedSection === "all" || advancedSection === "appearance");
+  const showAdvancedHotspot = !isSimple && (advancedSection === "all" || advancedSection === "hotspot");
+  const showAdvancedPreview = !isSimple && (advancedSection === "all" || advancedSection === "preview");
+  const showAdvancedDiagnostics = !isSimple && (advancedSection === "all" || advancedSection === "diagnostics");
+  const showStageAdvancedControls = showAdvancedAnim || showAdvancedHotspot || showAdvancedPreview || (!isSimple && advancedSection === "all");
   const [editHotspot, setEditHotspot] = useState(false);
   const [onionSkin, setOnionSkin] = useState(false);
   const [sectionsState, setSectionsState] = useState<InspectorSectionsState>(
@@ -626,76 +640,80 @@ export default function CursorInspector({
           className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-md border-[1.5px] bg-[var(--bg-surface)] p-1"
           style={{ borderColor: "var(--border-color)" }}
         >
-          <button
-            type="button"
-            data-testid="compare-raw-btn"
-            aria-pressed={compareRaw}
-            onPointerDown={handleComparePointerDown}
-            onPointerUp={handleComparePointerRelease}
-            onPointerLeave={handleComparePointerCancelOrLeave}
-            onPointerCancel={handleComparePointerCancelOrLeave}
-            onClick={handleCompareClick}
-            title="Click or press-and-hold to compare raw unedited source"
-            className={cn(
-              "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-bold transition-colors",
-              compareRaw
-                ? "bg-[var(--accent-note)] text-[#111318]"
-                : "text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-            )}
-          >
-            <Eye className="h-3 w-3" aria-hidden="true" />
-            <span>Raw</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onShowHotspotChange(true);
-              setEditHotspot((v) => !v);
-            }}
-            aria-pressed={editHotspot}
-            className={cn(
-              "rounded px-2 py-1 text-[11px] font-bold transition-colors",
-              editHotspot
-                ? "bg-[#e11d48] text-white"
-                : "text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-            )}
-            title="Click or drag on canvas to set hotspot"
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => onShowHotspotChange(!showHotspot)}
-            aria-label="Toggle hotspot crosshair"
-            className={cn(
-              "rounded p-1 transition-colors",
-              showHotspot
-                ? "bg-[#e11d48]/15 text-[var(--accent-danger)]"
-                : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            )}
-            title="Toggle hotspot crosshair"
-          >
-            <Crosshair className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setPixelated((v) => !v)}
-            aria-label="Toggle nearest-neighbor pixel grid"
-            className={cn(
-              "rounded p-1 transition-colors",
-              pixelated
-                ? "bg-[var(--accent-soft)] text-[var(--accent-link)]"
-                : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            )}
-            title="Toggle nearest-neighbor pixel grid"
-          >
-            <Grid3X3 className="h-3.5 w-3.5" />
-          </button>
-          <span
-            className="mx-0.5 h-3.5 w-[1.5px]"
-            style={{ backgroundColor: "var(--border-hairline)" }}
-            aria-hidden="true"
-          />
+          {showStageAdvancedControls && (
+            <>
+              <button
+                type="button"
+                data-testid="compare-raw-btn"
+                aria-pressed={compareRaw}
+                onPointerDown={handleComparePointerDown}
+                onPointerUp={handleComparePointerRelease}
+                onPointerLeave={handleComparePointerCancelOrLeave}
+                onPointerCancel={handleComparePointerCancelOrLeave}
+                onClick={handleCompareClick}
+                title="Click or press-and-hold to compare raw unedited source"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-bold transition-colors",
+                  compareRaw
+                    ? "bg-[var(--accent-note)] text-[#111318]"
+                    : "text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                )}
+              >
+                <Eye className="h-3 w-3" aria-hidden="true" />
+                <span>Raw</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onShowHotspotChange(true);
+                  setEditHotspot((v) => !v);
+                }}
+                aria-pressed={editHotspot}
+                className={cn(
+                  "rounded px-2 py-1 text-[11px] font-bold transition-colors",
+                  editHotspot
+                    ? "bg-[#e11d48] text-white"
+                    : "text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                )}
+                title="Click or drag on canvas to set hotspot"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => onShowHotspotChange(!showHotspot)}
+                aria-label="Toggle hotspot crosshair"
+                className={cn(
+                  "rounded p-1 transition-colors",
+                  showHotspot
+                    ? "bg-[#e11d48]/15 text-[var(--accent-danger)]"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                )}
+                title="Toggle hotspot crosshair"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPixelated((v) => !v)}
+                aria-label="Toggle nearest-neighbor pixel grid"
+                className={cn(
+                  "rounded p-1 transition-colors",
+                  pixelated
+                    ? "bg-[var(--accent-soft)] text-[var(--accent-link)]"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                )}
+                title="Toggle nearest-neighbor pixel grid"
+              >
+                <Grid3X3 className="h-3.5 w-3.5" />
+              </button>
+              <span
+                className="mx-0.5 h-3.5 w-[1.5px]"
+                style={{ backgroundColor: "var(--border-hairline)" }}
+                aria-hidden="true"
+              />
+            </>
+          )}
           {(
             [
               { id: "mist", bg: "checkerboard-sm", title: "Mist checkerboard" },
@@ -918,183 +936,217 @@ export default function CursorInspector({
             </div>
           </div>
 
-          <FrameFilmstrip
-            frames={frames}
-            activeFrameIndex={safeFrameIdx}
-            isPlaying={isPlaying}
-            pixelated={compareRaw ? false : effectivePixelated}
-            onSelectFrame={(idx) => {
-              onIsPlayingChange(false);
-              onFrameIndexChange(idx);
-            }}
-          />
+          {!isSimple && (
+            <FrameFilmstrip
+              frames={frames}
+              activeFrameIndex={safeFrameIdx}
+              isPlaying={isPlaying}
+              pixelated={compareRaw ? false : effectivePixelated}
+              onSelectFrame={(idx) => {
+                onIsPlayingChange(false);
+                onFrameIndexChange(idx);
+              }}
+            />
+          )}
         </div>
       )}
 
-      {/* Scaling Filter, Effects, and Animation Edits (Collapsible Accordions) */}
-      <AnimationEditorControls
-        linuxFriendly={linuxFriendly}
-        scalingOverride={item.scalingOverride ?? "follow"}
-        onScalingOverrideChange={(override) =>
-          onScalingOverrideChange?.(item.id, override)
-        }
-        rawFrameCount={rawFrameCount}
-        activeRawFrameIndex={activeRawFrameIdx}
-        activeRawFrameDelayMs={activeRawFrameDelayMs}
-        effectiveFrameCount={frames.length}
-        animationEdits={item.animationEdits}
-        pixelEffects={item.pixelEffects}
-        onionSkin={onionSkin}
-        wasTrimmed={Boolean(activeSizeMeta?.wasTrimmed)}
-        trimSkippedAllTransparent={Boolean(
-          activeSizeMeta?.trimSkippedAllTransparent
-        )}
-        trimmedDimensionsLabel={
-          activeSizeMeta
-            ? `${activeSizeMeta.trimWidth}×${activeSizeMeta.trimHeight}`
-            : undefined
-        }
-        previewSurface={previewSurface}
-        onPreviewSurfaceChange={onPreviewSurfaceChange}
-        sectionsState={sectionsState}
-        onToggleSection={handleToggleSection}
-        onToggleOnionSkin={() => {
-          setOnionSkin((prev) => {
-            const next = !prev;
-            if (next) onIsPlayingChange(false);
-            return next;
-          });
-        }}
-        onAnimationEditChange={(nextEdits, coalesceKey) => {
-          onAnimationEditChange?.(item.id, nextEdits, coalesceKey);
-        }}
-        onPixelEffectsChange={
-          onPixelEffectsChange
-            ? (nextEffects, coalesceKey) => {
-                onPixelEffectsChange(item.id, nextEffects, coalesceKey);
-              }
-            : undefined
-        }
-        onApplyPixelEffectsToAll={onApplyPixelEffectsToAll}
-      />
-
-      {/* Live CSS Cursor Playground (Collapsible Accordion) */}
-      <InspectorSection
-        id="inspector-css-playground"
-        testId="inspector-section-css"
-        title="Live CSS Playground"
-        icon={
-          <MousePointerClick
-            className="h-3.5 w-3.5 shrink-0 text-[var(--accent-link)]"
-            aria-hidden="true"
-          />
-        }
-        open={sectionsState.cssPlayground}
-        onToggle={() => handleToggleSection("cssPlayground")}
-      >
-        <CssCursorPlayground
-          frames={frames}
-          activeFrameIndex={safeFrameIdx}
-          isPlaying={isPlaying}
-          scaleAlgorithm={
-            activeOrigin === "upscaled"
-              ? effectiveUpscaleAlgo
-              : effectiveDownscaleAlgo
-          }
-          roleName={roleLabel}
-          onCopied={(msg) => onNotify?.(msg, "success")}
-          onOpenDesktopSim={onOpenDesktopSim}
-        />
-      </InspectorSection>
-
-      {/* XCursor Binary Spec (Collapsed by default) */}
-      <InspectorSection
-        id="inspector-binary-spec"
-        testId="inspector-section-binary"
-        title="XCursor Binary"
-        icon={
-          <Binary
-            className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
-            aria-hidden="true"
-          />
-        }
-        summary={
-          !sectionsState.binarySpec && xcursorMeta
-            ? formatBytes(xcursorMeta.header.byteLength)
-            : undefined
-        }
-        open={sectionsState.binarySpec}
-        onToggle={() => handleToggleSection("binarySpec")}
-      >
+      {/* Simple Workspace quiet entry point into Advanced Tools */}
+      {isSimple && onOpenAdvanced && (
         <div
-          className="grid grid-cols-2 gap-4 text-xs"
-          data-testid="inspector-xcursor-spec"
-          data-pending={isMetaPending ? "true" : "false"}
+          className="border-t-[1.5px] pt-3.5"
+          style={{ borderColor: "var(--border-hairline)" }}
         >
-          <div>
-            <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-              <span className="whitespace-nowrap">Header</span>
-              <span
-                aria-live="polite"
-                className={cn(
-                  "sr-only font-mono text-[10.5px] font-medium text-[var(--ink-secondary)] transition-opacity duration-100 sm:not-sr-only sm:inline-block sm:w-[66px]",
-                  isMetaPending ? "sm:opacity-100" : "sm:opacity-0"
-                )}
-              >
-                {isMetaPending ? "Updating…" : ""}
-              </span>
-            </div>
-            <div
-              className={cn(
-                "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
-                isMetaPending && "opacity-65"
-              )}
-            >
-              {xcursorMeta
-                ? `${xcursorMeta.header.magic} v${xcursorMeta.header.version} · ${formatBytes(xcursorMeta.header.byteLength)}`
-                : "—"}
-            </div>
-          </div>
-          <div>
-            <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
-              Embedded Chunks
-            </div>
-            <div
-              className={cn(
-                "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
-                isMetaPending && "opacity-65"
-              )}
-            >
-              {xcursorMeta
-                ? `${xcursorMeta.header.imageCount} image${
-                    xcursorMeta.header.imageCount === 1 ? "" : "s"
-                  }${normalized.jifRate ? ` · ${normalized.jifRate} jif` : ""}`
-                : "—"}
-            </div>
-          </div>
+          <button
+            type="button"
+            data-testid="inspector-open-advanced-btn"
+            onClick={() => onOpenAdvanced(isAnimated ? "animation" : "appearance")}
+            className="neo-btn-sm inline-flex h-9 w-full items-center justify-center gap-1.5 bg-[var(--bg-btn-secondary)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-note)] hover:text-[#111318]"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            Customize in Advanced Tools
+          </button>
         </div>
-      </InspectorSection>
+      )}
 
-      {/* Compatibility Aliases (Collapsed by default) */}
-      {symlinks.length > 0 && (
+      {/* Scaling Filter, Effects, and Animation Edits (Advanced Tools only) */}
+      {(showAdvancedAnim || showAdvancedAppearance) && (
+        <AnimationEditorControls
+          linuxFriendly={linuxFriendly}
+          scalingOverride={item.scalingOverride ?? "follow"}
+          onScalingOverrideChange={(override) =>
+            onScalingOverrideChange?.(item.id, override)
+          }
+          rawFrameCount={rawFrameCount}
+          activeRawFrameIndex={activeRawFrameIdx}
+          activeRawFrameDelayMs={activeRawFrameDelayMs}
+          effectiveFrameCount={frames.length}
+          animationEdits={item.animationEdits}
+          pixelEffects={item.pixelEffects}
+          onionSkin={onionSkin}
+          wasTrimmed={Boolean(activeSizeMeta?.wasTrimmed)}
+          trimSkippedAllTransparent={Boolean(
+            activeSizeMeta?.trimSkippedAllTransparent
+          )}
+          trimmedDimensionsLabel={
+            activeSizeMeta
+              ? `${activeSizeMeta.trimWidth}×${activeSizeMeta.trimHeight}`
+              : undefined
+          }
+          previewSurface={previewSurface}
+          onPreviewSurfaceChange={onPreviewSurfaceChange}
+          sectionsState={sectionsState}
+          onToggleSection={handleToggleSection}
+          onToggleOnionSkin={() => {
+            setOnionSkin((prev) => {
+              const next = !prev;
+              if (next) onIsPlayingChange(false);
+              return next;
+            });
+          }}
+          onAnimationEditChange={(nextEdits, coalesceKey) => {
+            onAnimationEditChange?.(item.id, nextEdits, coalesceKey);
+          }}
+          onPixelEffectsChange={
+            onPixelEffectsChange
+              ? (nextEffects, coalesceKey) => {
+                  onPixelEffectsChange(item.id, nextEffects, coalesceKey);
+                }
+              : undefined
+          }
+          onApplyPixelEffectsToAll={onApplyPixelEffectsToAll}
+          visibleSections={
+            advancedSection === "animation"
+              ? ["animation"]
+              : advancedSection === "appearance"
+              ? ["scaling", "effects"]
+              : undefined
+          }
+        />
+      )}
+
+      {/* Live CSS Cursor Playground (Advanced Preview) */}
+      {showAdvancedPreview && (
         <InspectorSection
-          id="inspector-aliases"
-          testId="inspector-section-aliases"
-          title="Aliases"
+          id="inspector-css-playground"
+          testId="inspector-section-css"
+          title="Live CSS Playground"
           icon={
-            <Link2
-              className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+            <MousePointerClick
+              className="h-3.5 w-3.5 shrink-0 text-[var(--accent-link)]"
               aria-hidden="true"
             />
           }
-          summary={`(${symlinks.length})`}
-          open={sectionsState.aliases}
-          onToggle={() => handleToggleSection("aliases")}
+          open={sectionsState.cssPlayground}
+          onToggle={() => handleToggleSection("cssPlayground")}
         >
-          <p className="font-mono text-[12px] leading-relaxed text-[var(--ink-secondary)]">
-            {symlinks.join(" · ")}
-          </p>
+          <CssCursorPlayground
+            frames={frames}
+            activeFrameIndex={safeFrameIdx}
+            isPlaying={isPlaying}
+            scaleAlgorithm={
+              activeOrigin === "upscaled"
+                ? effectiveUpscaleAlgo
+                : effectiveDownscaleAlgo
+            }
+            roleName={roleLabel}
+            onCopied={(msg) => onNotify?.(msg, "success")}
+            onOpenDesktopSim={onOpenDesktopSim}
+          />
         </InspectorSection>
+      )}
+
+      {/* XCursor Binary Spec & Aliases (Advanced Diagnostics) */}
+      {showAdvancedDiagnostics && (
+        <>
+          <InspectorSection
+            id="inspector-binary-spec"
+            testId="inspector-section-binary"
+            title="XCursor Binary"
+            icon={
+              <Binary
+                className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+                aria-hidden="true"
+              />
+            }
+            summary={
+              !sectionsState.binarySpec && xcursorMeta
+                ? formatBytes(xcursorMeta.header.byteLength)
+                : undefined
+            }
+            open={sectionsState.binarySpec}
+            onToggle={() => handleToggleSection("binarySpec")}
+          >
+            <div
+              className="grid grid-cols-2 gap-4 text-xs"
+              data-testid="inspector-xcursor-spec"
+              data-pending={isMetaPending ? "true" : "false"}
+            >
+              <div>
+                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                  <span className="whitespace-nowrap">Header</span>
+                  <span
+                    aria-live="polite"
+                    className={cn(
+                      "sr-only font-mono text-[10.5px] font-medium text-[var(--ink-secondary)] transition-opacity duration-100 sm:not-sr-only sm:inline-block sm:w-[66px]",
+                      isMetaPending ? "sm:opacity-100" : "sm:opacity-0"
+                    )}
+                  >
+                    {isMetaPending ? "Updating…" : ""}
+                  </span>
+                </div>
+                <div
+                  className={cn(
+                    "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
+                    isMetaPending && "opacity-65"
+                  )}
+                >
+                  {xcursorMeta
+                    ? `${xcursorMeta.header.magic} v${xcursorMeta.header.version} · ${formatBytes(xcursorMeta.header.byteLength)}`
+                    : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                  Embedded Chunks
+                </div>
+                <div
+                  className={cn(
+                    "mt-0.5 min-h-[1.25rem] font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums transition-opacity duration-100",
+                    isMetaPending && "opacity-65"
+                  )}
+                >
+                  {xcursorMeta
+                    ? `${xcursorMeta.header.imageCount} image${
+                        xcursorMeta.header.imageCount === 1 ? "" : "s"
+                      }${normalized.jifRate ? ` · ${normalized.jifRate} jif` : ""}`
+                    : "—"}
+                </div>
+              </div>
+            </div>
+          </InspectorSection>
+
+          {symlinks.length > 0 && (
+            <InspectorSection
+              id="inspector-aliases"
+              testId="inspector-section-aliases"
+              title="Aliases"
+              icon={
+                <Link2
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+                  aria-hidden="true"
+                />
+              }
+              summary={`(${symlinks.length})`}
+              open={sectionsState.aliases}
+              onToggle={() => handleToggleSection("aliases")}
+            >
+              <p className="font-mono text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                {symlinks.join(" · ")}
+              </p>
+            </InspectorSection>
+          )}
+        </>
       )}
     </div>
   );
