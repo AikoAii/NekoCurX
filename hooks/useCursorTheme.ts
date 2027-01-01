@@ -30,6 +30,7 @@ import { isNkxError } from "@/lib/nkx/errors";
 import {
   IMPORT_READ_CHUNK_SIZE,
   filterImportCandidates,
+  isCursorExtension,
   isIgnoredOsFile,
   type AcceptedImportCandidate,
 } from "@/lib/nkx/import-limits";
@@ -85,7 +86,13 @@ import {
   type WorkspaceHistoryState,
 } from "@/lib/nkx/workspace-history";
 
-export type FilterMode = "all" | "mapped" | "extras";
+export type FilterMode =
+  | "all"
+  | "mapped"
+  | "extras"
+  | "duplicates"
+  | "suggested"
+  | "fallback";
 export type InputSourceKind = "ZIP Archive" | "Folder" | "Files" | "Demo" | null;
 
 export interface RawFileEntry {
@@ -443,6 +450,24 @@ export function useCursorTheme() {
     [items, selectedId]
   );
 
+  const duplicateRoleSet = useMemo(() => {
+    const roleCounts = new Map<string, number>();
+    for (const item of items) {
+      if (item.status !== "parsed" || item.isExtra || item.assignedRole === "extras") {
+        continue;
+      }
+      roleCounts.set(
+        item.assignedRole,
+        (roleCounts.get(item.assignedRole) ?? 0) + 1
+      );
+    }
+    const dups = new Set<string>();
+    for (const [role, count] of roleCounts.entries()) {
+      if (count > 1) dups.add(role);
+    }
+    return dups;
+  }, [items]);
+
   const filteredItems = useMemo(() => {
     if (filterMode === "mapped") {
       return items.filter((i) => i.status === "parsed" && !i.isExtra);
@@ -450,16 +475,57 @@ export function useCursorTheme() {
     if (filterMode === "extras") {
       return items.filter((i) => i.status === "parsed" && i.isExtra);
     }
+    if (filterMode === "duplicates") {
+      return items.filter(
+        (i) =>
+          i.status === "parsed" &&
+          !i.isExtra &&
+          duplicateRoleSet.has(i.assignedRole)
+      );
+    }
+    if (filterMode === "suggested") {
+      return items.filter(
+        (i) =>
+          i.status === "parsed" &&
+          !i.isExtra &&
+          i.matchSource === "suggested"
+      );
+    }
+    if (filterMode === "fallback") {
+      return items.filter(
+        (i) =>
+          i.status === "parsed" &&
+          (i.matchSource === "fallback" || Boolean(i.isGeneratedFallback))
+      );
+    }
     return items;
-  }, [items, filterMode]);
+  }, [items, filterMode, duplicateRoleSet]);
 
   const counts = useMemo(() => {
     const parsed = items.filter((i) => i.status === "parsed");
     const mapped = parsed.filter((i) => !i.isExtra).length;
     const extras = parsed.filter((i) => i.isExtra).length;
     const errors = items.length - parsed.length;
-    return { total: items.length, parsed: parsed.length, mapped, extras, errors };
-  }, [items]);
+    const duplicates = parsed.filter(
+      (i) => !i.isExtra && duplicateRoleSet.has(i.assignedRole)
+    ).length;
+    const suggested = parsed.filter(
+      (i) => !i.isExtra && i.matchSource === "suggested"
+    ).length;
+    const fallback = parsed.filter(
+      (i) => i.matchSource === "fallback" || Boolean(i.isGeneratedFallback)
+    ).length;
+    return {
+      total: items.length,
+      parsed: parsed.length,
+      mapped,
+      extras,
+      errors,
+      duplicates,
+      suggested,
+      fallback,
+    };
+  }, [items, duplicateRoleSet]);
 
   /**
    * Dirty semantics:
@@ -618,14 +684,9 @@ export function useCursorTheme() {
         }
       }
 
-      const cursorEntries = expandedFiles.filter((f) => {
-        const lower = f.name.toLowerCase();
-        return (
-          lower.endsWith(".ani") ||
-          lower.endsWith(".cur") ||
-          lower.endsWith(".ico")
-        );
-      });
+      const cursorEntries = expandedFiles.filter((f) =>
+        isCursorExtension(f.name)
+      );
 
       const parsedItems =
         cursorEntries.length > 0

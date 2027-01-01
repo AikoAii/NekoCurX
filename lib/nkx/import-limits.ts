@@ -10,12 +10,22 @@ export const IGNORED_OS_BASENAMES = new Set([
   "desktop.ini",
 ]);
 
-export const CURSOR_EXTENSIONS = new Set([".ani", ".cur", ".ico"]);
+export const CURSOR_EXTENSIONS = new Set([
+  ".ani",
+  ".cur",
+  ".ico",
+  ".png",
+  ".gif",
+  ".webp",
+]);
 export const UNSUPPORTED_ARCHIVE_EXTENSIONS = new Set([".rar", ".7z"]);
 export const SUPPORTED_EXTENSIONS = new Set([
   ".ani",
   ".cur",
   ".ico",
+  ".png",
+  ".gif",
+  ".webp",
   ".inf",
   ".zip",
 ]);

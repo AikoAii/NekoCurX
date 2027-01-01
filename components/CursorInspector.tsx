@@ -47,6 +47,7 @@ import {
 import AnimationEditorControls from "./AnimationEditorControls";
 import CursorCanvas from "./CursorCanvas";
 import CssCursorPlayground from "./CssCursorPlayground";
+import FrameFilmstrip from "./FrameFilmstrip";
 import InspectorSection from "./InspectorSection";
 import { cn } from "@/lib/utils";
 
@@ -913,26 +914,16 @@ export default function CursorInspector({
             </div>
           </div>
 
-          <div className="mt-2.5 flex gap-1 overflow-x-auto pb-0.5">
-            {frames.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => {
-                  onIsPlayingChange(false);
-                  onFrameIndexChange(idx);
-                }}
-                aria-label={`Jump to frame ${idx + 1}`}
-                className={cn(
-                  "h-2 min-w-[14px] flex-1 rounded-sm border transition-colors",
-                  !isPlaying && idx === safeFrameIdx
-                    ? "border-[var(--border-color)] bg-[var(--accent)]"
-                    : "border-[var(--border-color)]/35 bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)]"
-                )}
-                title={`Jump to frame ${idx + 1}`}
-              />
-            ))}
-          </div>
+          <FrameFilmstrip
+            frames={frames}
+            activeFrameIndex={safeFrameIdx}
+            isPlaying={isPlaying}
+            pixelated={compareRaw ? false : effectivePixelated}
+            onSelectFrame={(idx) => {
+              onIsPlayingChange(false);
+              onFrameIndexChange(idx);
+            }}
+          />
         </div>
       )}
 

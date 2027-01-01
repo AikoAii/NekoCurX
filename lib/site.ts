@@ -15,7 +15,7 @@ export const SITE_DESCRIPTION =
   "Convert Windows .ani, .cur, .ico, and .zip cursor packs into Linux XCursor 1.0 themes for X11, Wayland, Hyprland, and Niri.";
 
 export const ACCEPT_FILES =
-  ".ani,.cur,.ico,.inf,.zip,application/zip,application/x-zip-compressed";
+  ".ani,.cur,.ico,.png,.gif,.webp,.inf,.zip,application/zip,application/x-zip-compressed";
 
 /** Exact counts sourced from assets/compat_aliases.json */
 export const COMPAT_ROLE_COUNT = 15;

@@ -2,6 +2,10 @@ import { NkxError } from "./errors";
 import { MIN_FRAME_DELAY_MS, type CursorAnimation, type CursorFrame, type CursorSize } from "./types";
 import { findChild, findChildren, parseRiff } from "./riff";
 import { decodeIconData, type DecodeIconOptions } from "./ico-decoder";
+import {
+  detectRasterImageFormat,
+  readRasterImageCursor,
+} from "./image-decoder";
 
 export const MAX_ANI_FRAMES = 512;
 export const MAX_ANI_STEPS = 1024;
@@ -206,8 +210,9 @@ async function readCur(
 }
 
 /**
- * Reads a Windows .ani or .cur binary buffer into a CursorAnimation.
- * Peeks the first 4 bytes for "RIFF" magic.
+ * Reads a Windows .ani/.cur/.ico or raster .png/.gif/.webp buffer into a CursorAnimation.
+ * Detects raster image signatures first (so WebP is not mistaken for RIFF/ACON),
+ * then checks for "RIFF" magic (.ani) before falling back to .cur/.ico decoding.
  */
 export async function readCursorBytes(
   bytes: Uint8Array,
@@ -216,8 +221,13 @@ export async function readCursorBytes(
   if (bytes.length < 4) {
     throw new NkxError(
       "INVALID_ICON_DATA",
-      "File is too small to be a valid .ani or .cur cursor"
+      "File is too small to be a valid cursor or image"
     );
+  }
+
+  const rasterFormat = detectRasterImageFormat(bytes);
+  if (rasterFormat) {
+    return readRasterImageCursor(bytes, rasterFormat);
   }
 
   const isRiff =

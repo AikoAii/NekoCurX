@@ -41,6 +41,7 @@ describe("zip-extractor", () => {
     zip.file("Thumbs.db", new Uint8Array([0]));
     zip.file("desktop.ini", "junk");
     zip.file("README.txt", "ignore me");
+    zip.file("cover.jpg", new Uint8Array([0xff, 0xd8]));
     zip.file("preview.png", new Uint8Array([0x89, 0x50]));
     zip.file("XX/evil.cur", new Uint8Array([1, 2, 3]));
 
@@ -61,7 +62,7 @@ describe("zip-extractor", () => {
     );
 
     expect(result.suggestedThemeName).toBe("CleanPack");
-    expect(result.entries.map((e) => e.name)).toEqual(["Normal.cur"]);
+    expect(result.entries.map((e) => e.name)).toEqual(["Normal.cur", "preview.png"]);
     expect(result.infEntry).toBeNull();
     expect(result.warnings.some((w) => w.includes(".."))).toBe(true);
   });

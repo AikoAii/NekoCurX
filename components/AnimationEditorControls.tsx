@@ -17,8 +17,18 @@ import {
   toggleExcludedFrameIndex,
 } from "@/lib/nkx/animation-edits";
 import {
+  DEFAULT_TINT_COLOR,
+  MAX_BRIGHTNESS_PCT,
+  MAX_HUE_ROTATE_DEG,
+  MAX_SATURATION_PCT,
+  MAX_TINT_STRENGTH_PCT,
+  MIN_BRIGHTNESS_PCT,
+  MIN_HUE_ROTATE_DEG,
+  MIN_SATURATION_PCT,
+  MIN_TINT_STRENGTH_PCT,
   OUTLINE_DARK_COLOR,
   OUTLINE_LIGHT_COLOR,
+  compactPixelEffects,
   isDefaultPixelEffects,
   normalizePixelEffects,
   sanitizeHexColor,
@@ -148,7 +158,7 @@ export default function AnimationEditorControls({
   ) => {
     const merged = normalizePixelEffects({ ...effects, ...patch });
     onPixelEffectsChange?.(
-      isDefaultPixelEffects(merged) ? undefined : merged,
+      isDefaultPixelEffects(merged) ? undefined : compactPixelEffects(merged),
       coalesceKey ?? null
     );
   };
@@ -492,6 +502,143 @@ export default function AnimationEditorControls({
                 bounds.
               </p>
             )}
+
+            {/* Color Adjustments (Hue, Saturation, Brightness, Tint) */}
+            <div
+              className="space-y-2 border-t-[1.5px] pt-2.5"
+              style={{ borderColor: "var(--border-hairline)" }}
+              data-testid="effect-color-controls"
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span>Hue</span>
+                    <span className="font-mono tabular-nums text-[var(--ink-primary)]">
+                      {(effects.hueRotateDeg ?? 0) > 0 ? "+" : ""}
+                      {effects.hueRotateDeg ?? 0}°
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    data-testid="effect-hue-slider"
+                    aria-label="Hue rotation in degrees"
+                    min={MIN_HUE_ROTATE_DEG}
+                    max={MAX_HUE_ROTATE_DEG}
+                    step={1}
+                    value={effects.hueRotateDeg ?? 0}
+                    onChange={(e) =>
+                      emitEffects(
+                        { hueRotateDeg: Number(e.target.value) },
+                        "hueRotateDeg"
+                      )
+                    }
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[var(--accent)]"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span>Saturation</span>
+                    <span className="font-mono tabular-nums text-[var(--ink-primary)]">
+                      {effects.saturationPct ?? 100}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    data-testid="effect-saturation-slider"
+                    aria-label="Saturation percentage"
+                    min={MIN_SATURATION_PCT}
+                    max={MAX_SATURATION_PCT}
+                    step={1}
+                    value={effects.saturationPct ?? 100}
+                    onChange={(e) =>
+                      emitEffects(
+                        { saturationPct: Number(e.target.value) },
+                        "saturationPct"
+                      )
+                    }
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[var(--accent)]"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span>Brightness</span>
+                    <span className="font-mono tabular-nums text-[var(--ink-primary)]">
+                      {effects.brightnessPct ?? 100}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    data-testid="effect-brightness-slider"
+                    aria-label="Brightness percentage"
+                    min={MIN_BRIGHTNESS_PCT}
+                    max={MAX_BRIGHTNESS_PCT}
+                    step={1}
+                    value={effects.brightnessPct ?? 100}
+                    onChange={(e) =>
+                      emitEffects(
+                        { brightnessPct: Number(e.target.value) },
+                        "brightnessPct"
+                      )
+                    }
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[var(--accent)]"
+                  />
+                </label>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span>Tint</span>
+                    <div className="inline-flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        data-testid="effect-tint-color"
+                        aria-label="Tint color"
+                        value={sanitizeHexColor(
+                          effects.tintColor,
+                          DEFAULT_TINT_COLOR
+                        )}
+                        onChange={(e) =>
+                          emitEffects(
+                            {
+                              tintColor: sanitizeHexColor(
+                                e.target.value,
+                                DEFAULT_TINT_COLOR
+                              ),
+                              tintStrengthPct:
+                                (effects.tintStrengthPct ?? 0) > 0
+                                  ? effects.tintStrengthPct
+                                  : 35,
+                            },
+                            "tintColor"
+                          )
+                        }
+                        className="h-4 w-5 cursor-pointer rounded border border-[var(--border-color)] bg-transparent p-0"
+                      />
+                      <span className="font-mono tabular-nums text-[var(--ink-primary)]">
+                        {effects.tintStrengthPct ?? 0}%
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    data-testid="effect-tint-slider"
+                    aria-label="Tint strength percentage"
+                    min={MIN_TINT_STRENGTH_PCT}
+                    max={MAX_TINT_STRENGTH_PCT}
+                    step={1}
+                    value={effects.tintStrengthPct ?? 0}
+                    onChange={(e) =>
+                      emitEffects(
+                        { tintStrengthPct: Number(e.target.value) },
+                        "tintStrengthPct"
+                      )
+                    }
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[var(--accent)]"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </InspectorSection>
       )}

@@ -170,4 +170,51 @@ describe("pixel-effects", () => {
     expect(applyPixelEffectsToAnimation(anim, undefined)).toBe(anim);
     expect(applyPixelEffectsToAnimation(anim, DEFAULT_PIXEL_EFFECTS)).toBe(anim);
   });
+
+  it("rotates hue, adjusts saturation/brightness, and applies tint while keeping outline exact", () => {
+    const frame = makeFrame(5, 5);
+    // Pure red pixel at center
+    setPixel(frame, 2, 2, 255, 0, 0, 255);
+    // Transparent dirty pixel
+    setPixel(frame, 0, 0, 200, 100, 50, 0);
+
+    // Hue +120 deg shifts red -> green
+    const hued = applyPixelEffectsToFrame(frame, {
+      ...DEFAULT_PIXEL_EFFECTS,
+      hueRotateDeg: 120,
+    });
+    const [hr, hg, hb, ha] = getPixel(hued, 2, 2);
+    expect(hg).toBeGreaterThan(240);
+    expect(hr).toBeLessThan(10);
+    expect(hb).toBeLessThan(10);
+    expect(ha).toBe(255);
+    expect(getPixel(hued, 0, 0)).toEqual([0, 0, 0, 0]);
+
+    // Saturation 0% -> grayscale
+    const gray = applyPixelEffectsToFrame(frame, {
+      ...DEFAULT_PIXEL_EFFECTS,
+      saturationPct: 0,
+    });
+    expect(getPixel(gray, 2, 2)).toEqual([128, 128, 128, 255]);
+
+    // Brightness 50% -> halves channels
+    const dark = applyPixelEffectsToFrame(frame, {
+      ...DEFAULT_PIXEL_EFFECTS,
+      brightnessPct: 50,
+    });
+    expect(getPixel(dark, 2, 2)).toEqual([128, 0, 0, 255]);
+
+    // Tint 50% blue over pure red + white outline stays pure white
+    const tinted = applyPixelEffectsToFrame(frame, {
+      invertRgb: false,
+      outlineMode: "light",
+      outlineColor: OUTLINE_LIGHT_COLOR,
+      outlineWidth: 1,
+      outlineConnectivity: 4,
+      tintColor: "#0000FF",
+      tintStrengthPct: 50,
+    });
+    expect(getPixel(tinted, 2, 2)).toEqual([128, 0, 128, 255]);
+    expect(getPixel(tinted, 2, 1)).toEqual([255, 255, 255, 255]);
+  });
 });

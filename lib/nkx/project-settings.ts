@@ -6,8 +6,16 @@ import {
 } from "./animation-edits";
 import { linuxCursorRoles } from "./detector";
 import {
+  MAX_BRIGHTNESS_PCT,
+  MAX_HUE_ROTATE_DEG,
+  MAX_SATURATION_PCT,
+  MAX_TINT_STRENGTH_PCT,
+  MIN_BRIGHTNESS_PCT,
+  MIN_HUE_ROTATE_DEG,
+  MIN_SATURATION_PCT,
+  MIN_TINT_STRENGTH_PCT,
+  compactPixelEffects,
   isDefaultPixelEffects,
-  normalizePixelEffects,
   sanitizeHexColor,
 } from "./pixel-effects";
 import {
@@ -131,6 +139,11 @@ const PIXEL_EFFECTS_ALLOWED_KEYS = new Set([
   "outlineColor",
   "outlineWidth",
   "outlineConnectivity",
+  "hueRotateDeg",
+  "saturationPct",
+  "brightnessPct",
+  "tintColor",
+  "tintStrengthPct",
 ]);
 const HOTSPOT_ALLOWED_KEYS = new Set(["x", "y"]);
 
@@ -329,7 +342,7 @@ export function serializeProjectSettings(
     }
 
     if (item.pixelEffects && !isDefaultPixelEffects(item.pixelEffects)) {
-      override.pixelEffects = normalizePixelEffects(item.pixelEffects);
+      override.pixelEffects = compactPixelEffects(item.pixelEffects);
     }
 
     overrides[rawKey] = override;
@@ -608,15 +621,86 @@ function validatePixelEffects(
     };
   }
 
+  const pixelEffects: PixelEffectSettings = {
+    invertRgb: rawValue.invertRgb,
+    outlineMode: rawValue.outlineMode as OutlineMode,
+    outlineColor: sanitizeHexColor(rawValue.outlineColor),
+    outlineWidth: rawValue.outlineWidth,
+    outlineConnectivity: rawValue.outlineConnectivity,
+  };
+
+  if ("hueRotateDeg" in rawValue && rawValue.hueRotateDeg !== undefined) {
+    if (
+      typeof rawValue.hueRotateDeg !== "number" ||
+      !Number.isFinite(rawValue.hueRotateDeg) ||
+      rawValue.hueRotateDeg < MIN_HUE_ROTATE_DEG ||
+      rawValue.hueRotateDeg > MAX_HUE_ROTATE_DEG
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "hueRotateDeg" for "${entryKey}" must be between ${MIN_HUE_ROTATE_DEG} and ${MAX_HUE_ROTATE_DEG}.`,
+      };
+    }
+    pixelEffects.hueRotateDeg = Math.round(rawValue.hueRotateDeg);
+  }
+  if ("saturationPct" in rawValue && rawValue.saturationPct !== undefined) {
+    if (
+      typeof rawValue.saturationPct !== "number" ||
+      !Number.isFinite(rawValue.saturationPct) ||
+      rawValue.saturationPct < MIN_SATURATION_PCT ||
+      rawValue.saturationPct > MAX_SATURATION_PCT
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "saturationPct" for "${entryKey}" must be between ${MIN_SATURATION_PCT} and ${MAX_SATURATION_PCT}.`,
+      };
+    }
+    pixelEffects.saturationPct = Math.round(rawValue.saturationPct);
+  }
+  if ("brightnessPct" in rawValue && rawValue.brightnessPct !== undefined) {
+    if (
+      typeof rawValue.brightnessPct !== "number" ||
+      !Number.isFinite(rawValue.brightnessPct) ||
+      rawValue.brightnessPct < MIN_BRIGHTNESS_PCT ||
+      rawValue.brightnessPct > MAX_BRIGHTNESS_PCT
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "brightnessPct" for "${entryKey}" must be between ${MIN_BRIGHTNESS_PCT} and ${MAX_BRIGHTNESS_PCT}.`,
+      };
+    }
+    pixelEffects.brightnessPct = Math.round(rawValue.brightnessPct);
+  }
+  if ("tintColor" in rawValue && rawValue.tintColor !== undefined) {
+    if (
+      typeof rawValue.tintColor !== "string" ||
+      !HEX_COLOR_RE.test(rawValue.tintColor.trim())
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "tintColor" for "${entryKey}" must be a valid hex color (#RGB or #RRGGBB).`,
+      };
+    }
+    pixelEffects.tintColor = sanitizeHexColor(rawValue.tintColor);
+  }
+  if ("tintStrengthPct" in rawValue && rawValue.tintStrengthPct !== undefined) {
+    if (
+      typeof rawValue.tintStrengthPct !== "number" ||
+      !Number.isFinite(rawValue.tintStrengthPct) ||
+      rawValue.tintStrengthPct < MIN_TINT_STRENGTH_PCT ||
+      rawValue.tintStrengthPct > MAX_TINT_STRENGTH_PCT
+    ) {
+      return {
+        ok: false,
+        error: `Invalid settings file: "tintStrengthPct" for "${entryKey}" must be between ${MIN_TINT_STRENGTH_PCT} and ${MAX_TINT_STRENGTH_PCT}.`,
+      };
+    }
+    pixelEffects.tintStrengthPct = Math.round(rawValue.tintStrengthPct);
+  }
+
   return {
     ok: true,
-    pixelEffects: {
-      invertRgb: rawValue.invertRgb,
-      outlineMode: rawValue.outlineMode as OutlineMode,
-      outlineColor: sanitizeHexColor(rawValue.outlineColor),
-      outlineWidth: rawValue.outlineWidth,
-      outlineConnectivity: rawValue.outlineConnectivity,
-    },
+    pixelEffects: compactPixelEffects(pixelEffects),
   };
 }
 
@@ -1251,7 +1335,7 @@ export function applyProjectSettings(
         ? {
             pixelEffects: isDefaultPixelEffects(override.pixelEffects)
               ? undefined
-              : normalizePixelEffects(override.pixelEffects),
+              : compactPixelEffects(override.pixelEffects),
           }
         : {}),
     };

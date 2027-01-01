@@ -27,7 +27,7 @@ export interface AnimationEditSettings {
 export type OutlineMode = "none" | "light" | "dark" | "custom";
 
 export interface PixelEffectSettings {
-  /** Invert R/G/B while preserving original alpha channel (runs BEFORE outline) */
+  /** Invert R/G/B while preserving original alpha channel (runs BEFORE color adjustments and outline) */
   invertRgb: boolean;
   /** Outline preset mode (default "none") */
   outlineMode: OutlineMode;
@@ -37,6 +37,16 @@ export interface PixelEffectSettings {
   outlineWidth: 1 | 2;
   /** Neighbor connectivity for outline dilation */
   outlineConnectivity: 4 | 8;
+  /** Hue rotation in degrees (-180..180, default 0) */
+  hueRotateDeg?: number;
+  /** Saturation percentage (0..200, default 100) */
+  saturationPct?: number;
+  /** Brightness percentage (50..200, default 100) */
+  brightnessPct?: number;
+  /** Optional tint hex color (#RRGGBB) */
+  tintColor?: string;
+  /** Tint blend strength percentage (0..100, default 0) */
+  tintStrengthPct?: number;
 }
 
 export interface CursorFrame {
@@ -58,7 +68,7 @@ export interface CursorSize {
 
 export interface CursorAnimation {
   sizes: CursorSize[];
-  sourceFormat: "ANI" | "CUR";
+  sourceFormat: "ANI" | "CUR" | "PNG" | "GIF" | "WEBP";
   jifRate?: number;
   numSteps?: number;
   hasSequence?: boolean;

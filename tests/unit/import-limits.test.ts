@@ -35,6 +35,8 @@ describe("import-limits", () => {
       { name: "Thumbs.db", size: 4096 },
       { name: "desktop.ini", size: 256 },
       { name: "preview.png", size: 1024 },
+      { name: "spin.gif", size: 1024 },
+      { name: "pointer.webp", size: 1024 },
       { name: "cover.jpg", size: 2048 },
       { name: "notes.txt", size: 512 },
       { name: "old-pack.rar", size: 9000 },
@@ -53,24 +55,30 @@ describe("import-limits", () => {
 
     expect(readCalls).toBe(candidates.length);
     expect(result.accepted.map((a) => a.item.name)).toEqual([
+      "preview.png",
+      "spin.gif",
+      "pointer.webp",
       "install.inf",
       "Normal.ani",
       "Link.cur",
       "pack.zip",
     ]);
     expect(result.accepted.map((a) => a.kind)).toEqual([
+      "cursor",
+      "cursor",
+      "cursor",
       "inf",
       "cursor",
       "cursor",
       "zip",
     ]);
-    expect(result.skippedUnsupportedCount).toBe(3);
+    expect(result.skippedUnsupportedCount).toBe(2);
     expect(result.skippedArchiveCount).toBe(2);
     expect(result.rejectedForLimitsCount).toBe(0);
     expect(result.warnings).toHaveLength(2);
     expect(result.warnings[0]).toContain("Skipped 2 unsupported archives");
     expect(result.warnings[0]).toContain("old-pack.rar");
-    expect(result.warnings[1]).toContain("Skipped 3 unsupported files (jpg, png, txt).");
+    expect(result.warnings[1]).toContain("Skipped 2 unsupported files (jpg, txt).");
   });
 
   it("enforces per-file, per-zip, file-count, and total-byte limits", () => {

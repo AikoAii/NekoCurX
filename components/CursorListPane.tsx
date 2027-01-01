@@ -36,6 +36,9 @@ interface CursorListPaneProps {
     mapped: number;
     extras: number;
     errors: number;
+    duplicates?: number;
+    suggested?: number;
+    fallback?: number;
   };
   duplicateRoles?: ReadonlySet<string>;
   primaryByRole?: Record<string, string>;
@@ -304,37 +307,61 @@ export default function CursorListPane({
       >
         <div className="flex flex-wrap items-center gap-2.5 pb-0.5 pr-0.5">
           <div
-            className="inline-flex items-center gap-1.5"
+            className="inline-flex flex-wrap items-center gap-1.5"
             role="group"
             aria-label="Filter cursors"
           >
             {(
               [
-                { id: "all", label: "All", count: counts.total },
-                { id: "mapped", label: "Mapped", count: counts.mapped },
-                { id: "extras", label: "Extras", count: counts.extras },
+                { id: "all", label: "All", count: counts.total, alwaysShow: true },
+                { id: "mapped", label: "Mapped", count: counts.mapped, alwaysShow: true },
+                { id: "extras", label: "Extras", count: counts.extras, alwaysShow: true },
+                {
+                  id: "duplicates",
+                  label: "Duplicates",
+                  count: counts.duplicates ?? 0,
+                  alwaysShow: false,
+                },
+                {
+                  id: "suggested",
+                  label: "Suggested",
+                  count: counts.suggested ?? 0,
+                  alwaysShow: false,
+                },
+                {
+                  id: "fallback",
+                  label: "Fallback",
+                  count: counts.fallback ?? 0,
+                  alwaysShow: false,
+                },
               ] as const
-            ).map((tab) => {
-              const active = filterMode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onFilterChange(tab.id)}
-                  className={cn(
-                    "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[12.5px] font-semibold transition-colors duration-100",
-                    active
-                      ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
-                      : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/80 hover:text-[var(--ink-primary)]"
-                  )}
-                >
-                  <span>{tab.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums">
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+            )
+              .filter(
+                (tab) =>
+                  tab.alwaysShow || tab.count > 0 || filterMode === tab.id
+              )
+              .map((tab) => {
+                const active = filterMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-testid={`filter-tab-${tab.id}`}
+                    onClick={() => onFilterChange(tab.id)}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[12.5px] font-semibold transition-colors duration-100",
+                      active
+                        ? "neo-btn-sm bg-[var(--accent-note)] text-[#111318] hover:bg-[var(--accent-note-hover)]"
+                        : "border-2 border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/80 hover:text-[var(--ink-primary)]"
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums">
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
           </div>
 
           {infFileName && (
