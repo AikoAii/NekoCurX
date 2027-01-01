@@ -382,9 +382,11 @@ export async function decodeIconData(
     );
   }
 
+  const MAX_TOTAL_ICON_DECODED_BYTES = 64 * 1024 * 1024; // 64 MB
   const isCur = type === 2;
   const pngDecoder = options.pngDecoder ?? browserPngDecoder;
   const frames: CursorFrame[] = [];
+  let totalDecodedBytes = 0;
   let lastError: Error | null = null;
 
   for (let i = 0; i < count; i++) {
@@ -416,8 +418,22 @@ export async function decodeIconData(
         expectedHeight,
         pngDecoder
       );
+      totalDecodedBytes += frame.rgbaPixels.byteLength;
+      if (totalDecodedBytes > MAX_TOTAL_ICON_DECODED_BYTES) {
+        throw new NkxError(
+          "INVALID_ICON_DATA",
+          "ICO/CUR decoded pixel data exceeds the 64 MB safety limit"
+        );
+      }
       frames.push(frame);
     } catch (err) {
+      if (
+        err instanceof NkxError &&
+        err.code === "INVALID_ICON_DATA" &&
+        err.message.includes("safety limit")
+      ) {
+        throw err;
+      }
       lastError = err instanceof Error ? err : new Error(String(err));
     }
   }

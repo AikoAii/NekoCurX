@@ -29,7 +29,7 @@ export default function StudioHeader({
   onLoadDemo,
   onOpenShortcuts,
 }: StudioHeaderProps) {
-  const { locale, toggleLocale, t } = useI18n();
+  const { t } = useI18n();
   const [activeId, setActiveId] = useState<string>("converter");
 
   useEffect(() => {
@@ -198,17 +198,6 @@ export default function StudioHeader({
               <Keyboard className="h-4 w-4" />
             </button>
           )}
-
-          <button
-            type="button"
-            data-testid="lang-toggle-btn"
-            onClick={toggleLocale}
-            aria-label={t("header.language")}
-            title={t("header.language")}
-            className="neo-btn-sm inline-flex h-9 min-w-[38px] items-center justify-center bg-[var(--bg-btn-secondary)] px-2 font-mono text-[11px] font-bold uppercase text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-          >
-            {locale === "en" ? "EN" : "ID"}
-          </button>
 
           <a
             href={REPO_URL}

@@ -605,7 +605,9 @@ export function useCursorTheme() {
           try {
             const extracted = await extractCursorEntriesFromZip(
               entry.bytes,
-              entry.name
+              entry.name,
+              undefined,
+              signal
             );
             if (isStale()) return 0;
             collectedWarnings.push(...extracted.warnings);
@@ -614,7 +616,7 @@ export function useCursorTheme() {
             }
             expandedFiles.push(...extracted.entries);
           } catch (err) {
-            if (isStale()) return 0;
+            if (isStale() || isAbortError(err)) return 0;
             collectedWarnings.push(
               isNkxError(err)
                 ? err.message

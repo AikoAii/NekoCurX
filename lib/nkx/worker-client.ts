@@ -22,6 +22,13 @@ interface PendingRequest {
   cleanupAbort?: () => void;
 }
 
+class WorkerUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkerUnavailableError";
+  }
+}
+
 let workerInstance: Worker | null = null;
 let workerDisabled = false;
 let nextRequestId = 1;
@@ -77,8 +84,17 @@ function getWorker(): Worker | null {
       { type: "module" }
     );
 
-    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-      const msg = event.data;
+    worker.onmessage = (event: MessageEvent<unknown>) => {
+      const raw = event.data;
+      if (
+        !raw ||
+        typeof raw !== "object" ||
+        typeof (raw as { id?: unknown }).id !== "number" ||
+        typeof (raw as { type?: unknown }).type !== "string"
+      ) {
+        return;
+      }
+      const msg = raw as WorkerResponse;
       const entry = pending.get(msg.id);
       if (!entry) return;
 
@@ -105,7 +121,7 @@ function getWorker(): Worker | null {
       workerDisabled = true;
       workerInstance.terminate();
       workerInstance = null;
-      failAllPending(new Error("Web Worker failed to load"));
+      failAllPending(new WorkerUnavailableError("Web Worker failed to load"));
     };
 
     workerInstance = worker;
@@ -127,7 +143,7 @@ function sendToWorker(
 
   const worker = getWorker();
   if (!worker) {
-    return Promise.reject(new Error("Web Worker unavailable"));
+    return Promise.reject(new WorkerUnavailableError("Web Worker unavailable"));
   }
 
   return new Promise<WorkerResponse>((resolve, reject) => {
@@ -158,7 +174,11 @@ function sendToWorker(
     } catch (err) {
       pending.delete(request.id);
       cleanupAbort?.();
-      reject(err instanceof Error ? err : new Error("Worker postMessage failed"));
+      reject(
+        new WorkerUnavailableError(
+          err instanceof Error ? err.message : "Worker postMessage failed"
+        )
+      );
     }
   });
 }
@@ -262,7 +282,10 @@ export async function decodeCursorBatch(
     if (isAbortError(err) || signal?.aborted) {
       throw createAbortError();
     }
-    // Graceful fallback to main thread if Worker fails or is blocked
+    if (!(err instanceof WorkerUnavailableError)) {
+      throw err;
+    }
+    // Graceful fallback to main thread only when Worker is unavailable/blocked
   }
 
   return decodeBatchOnMainThread(entries, infMap, onProgress, signal);
@@ -296,7 +319,10 @@ export async function buildThemeArchiveAsync(
     if (isAbortError(err) || signal?.aborted) {
       throw createAbortError();
     }
-    // Graceful fallback to main thread if Worker fails or is blocked
+    if (!(err instanceof WorkerUnavailableError)) {
+      throw err;
+    }
+    // Graceful fallback to main thread only when Worker is unavailable/blocked
   }
 
   const validCount = items.filter((i) => i.status === "parsed" && i.animation).length;

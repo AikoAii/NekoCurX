@@ -169,15 +169,9 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<AppLocale>("en");
 
+  // Partial EN/ID toggle is temporarily disabled until all panels are translated.
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === "id" || saved === "en") {
-        setLocaleState(saved);
-      }
-    } catch {
-      // ignore storage errors
-    }
+    setLocaleState("en");
   }, []);
 
   const setLocale = useCallback((next: AppLocale) => {

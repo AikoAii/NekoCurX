@@ -79,4 +79,40 @@ describe("xcursor-reader", () => {
     expect(detectCursorRole("watch", null).linuxName).toBe("watch");
     expect(detectCursorRole("wait", null).linuxName).toBe("watch");
   });
+
+  it("rejects XCursor binaries whose total decoded pixels exceed the 64 MB safety limit", () => {
+    const dim = 512;
+    const pixelBytes = dim * dim * 4; // 1 MB per frame
+    const ntoc = 65; // 65 MB decoded via reused offset
+    const headerSize = 16;
+    const tocBytes = ntoc * 12;
+    const chunkOffset = headerSize + tocBytes;
+    const total = chunkOffset + 36 + pixelBytes;
+    const buf = new Uint8Array(total);
+    const view = new DataView(buf.buffer);
+
+    buf.set([0x58, 0x63, 0x75, 0x72], 0); // "Xcur"
+    view.setUint32(4, headerSize, true);
+    view.setUint32(8, 0x00010000, true);
+    view.setUint32(12, ntoc, true);
+
+    for (let i = 0; i < ntoc; i++) {
+      const off = headerSize + i * 12;
+      view.setUint32(off, 0xfffd0002, true);
+      view.setUint32(off + 4, dim, true);
+      view.setUint32(off + 8, chunkOffset, true);
+    }
+
+    view.setUint32(chunkOffset, 36, true);
+    view.setUint32(chunkOffset + 4, 0xfffd0002, true);
+    view.setUint32(chunkOffset + 8, dim, true);
+    view.setUint32(chunkOffset + 12, 1, true);
+    view.setUint32(chunkOffset + 16, dim, true);
+    view.setUint32(chunkOffset + 20, dim, true);
+    view.setUint32(chunkOffset + 24, 0, true);
+    view.setUint32(chunkOffset + 28, 0, true);
+    view.setUint32(chunkOffset + 32, 0, true);
+
+    expect(() => readXcursorBytes(buf)).toThrow(/64 MB safety limit/);
+  });
 });

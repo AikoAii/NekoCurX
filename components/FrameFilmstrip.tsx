@@ -14,6 +14,15 @@ interface FrameFilmstripProps {
 
 const MAX_THUMBNAIL_FRAMES = 64;
 
+let sharedThumbScratchCanvas: HTMLCanvasElement | null = null;
+
+function getSharedScratchCanvas(): HTMLCanvasElement {
+  if (!sharedThumbScratchCanvas) {
+    sharedThumbScratchCanvas = document.createElement("canvas");
+  }
+  return sharedThumbScratchCanvas;
+}
+
 function FrameThumbCanvas({
   frame,
   pixelated,
@@ -30,21 +39,25 @@ function FrameThumbCanvas({
     if (!ctx) return;
 
     const { width, height, rgbaPixels } = frame;
-    if (width <= 0 || height <= 0) return;
+    if (width <= 0 || height <= 0 || rgbaPixels.byteLength < width * height * 4) {
+      return;
+    }
 
-    const offscreen = document.createElement("canvas");
-    offscreen.width = width;
-    offscreen.height = height;
-    const octx = offscreen.getContext("2d");
-    if (!octx) return;
+    const scratch = getSharedScratchCanvas();
+    if (scratch.width !== width) scratch.width = width;
+    if (scratch.height !== height) scratch.height = height;
+    const sctx = scratch.getContext("2d");
+    if (!sctx) return;
 
-    const data = new Uint8ClampedArray(rgbaPixels.length);
-    data.set(rgbaPixels);
-    octx.putImageData(new ImageData(data, width, height), 0, 0);
+    // Build ImageData directly from current buffer bytes (no WeakMap) so mutated buffers can never serve stale thumbnails.
+    const data = new Uint8ClampedArray(width * height * 4);
+    data.set(rgbaPixels.subarray(0, width * height * 4));
+    sctx.clearRect(0, 0, width, height);
+    sctx.putImageData(new ImageData(data, width, height), 0, 0);
 
     const target = 32;
-    canvas.width = target;
-    canvas.height = target;
+    if (canvas.width !== target) canvas.width = target;
+    if (canvas.height !== target) canvas.height = target;
     ctx.clearRect(0, 0, target, target);
     ctx.imageSmoothingEnabled = !pixelated;
     const scale = Math.min(target / width, target / height);
@@ -52,7 +65,7 @@ function FrameThumbCanvas({
     const drawH = Math.max(1, Math.round(height * scale));
     const dx = Math.floor((target - drawW) / 2);
     const dy = Math.floor((target - drawH) / 2);
-    ctx.drawImage(offscreen, 0, 0, width, height, dx, dy, drawW, drawH);
+    ctx.drawImage(scratch, 0, 0, width, height, dx, dy, drawW, drawH);
   }, [frame, pixelated]);
 
   return (

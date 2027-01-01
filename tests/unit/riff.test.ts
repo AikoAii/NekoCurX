@@ -37,4 +37,39 @@ describe("parseRiff", () => {
       expect((err as NkxError).code).toBe("INVALID_RIFF_HEADER");
     }
   });
+
+  it("rejects RIFF containers exceeding MAX_RIFF_DEPTH (16)", () => {
+    const depth = 18;
+    let payload: Uint8Array = new Uint8Array(0);
+    for (let i = 0; i < depth; i++) {
+      const id = i === depth - 1 ? "RIFF" : "LIST";
+      const form = i === depth - 1 ? "ACON" : "fram";
+      const size = 4 + payload.length;
+      const box = new Uint8Array(8 + size);
+      const view = new DataView(box.buffer);
+      box.set(new TextEncoder().encode(id), 0);
+      view.setUint32(4, size, true);
+      box.set(new TextEncoder().encode(form), 8);
+      box.set(payload, 12);
+      payload = box;
+    }
+    expect(() => parseRiff(payload)).toThrow(/maximum depth/);
+  });
+
+  it("rejects RIFF streams exceeding MAX_RIFF_CHUNKS (4096)", () => {
+    const chunkCount = 4097;
+    const bodySize = 4 + chunkCount * 8; // formType + empty JUNK chunks
+    const buf = new Uint8Array(8 + bodySize);
+    const view = new DataView(buf.buffer);
+    buf.set(new TextEncoder().encode("RIFF"), 0);
+    view.setUint32(4, bodySize, true);
+    buf.set(new TextEncoder().encode("ACON"), 8);
+    let pos = 12;
+    for (let i = 0; i < chunkCount; i++) {
+      buf.set(new TextEncoder().encode("JUNK"), pos);
+      view.setUint32(pos + 4, 0, true);
+      pos += 8;
+    }
+    expect(() => parseRiff(buf)).toThrow(/maximum limit/);
+  });
 });

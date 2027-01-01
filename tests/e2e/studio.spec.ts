@@ -486,9 +486,9 @@ work="Busy.ani"
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
 
-  // Verify Choose Files / ZIP button and file input accept attribute
+  // Verify Select Files button and file input accept attribute
   await expect(
-    page.getByRole("button", { name: /Choose Files \/ ZIP/i })
+    page.getByRole("button", { name: /^Select Files$/i })
   ).toBeVisible();
   const fileInput = page.locator('input[type="file"][accept*=".zip"]');
   await fileInput.setInputFiles({
@@ -922,7 +922,7 @@ test("Performance & contrast: list thumbnails stay static on frame 0 while inspe
   await page.getByText("Busy.ani").first().click();
 
   const listCanvases = page.locator('[data-cursor-row="true"] canvas');
-  const inspectorCanvas = page.locator("#panel-inspect canvas");
+  const inspectorCanvas = page.locator("#panel-inspect canvas[data-frame-index]");
 
   await expect(listCanvases).toHaveCount(15);
   await expect(inspectorCanvas).toHaveAttribute("data-playing", "true");
@@ -1259,7 +1259,7 @@ test("Animation micro-editor, onion skin, Auto-Trim hotspot round-trip, scaling 
 
   // Onion skin toggle pauses playback and activates data-onion-skin
   await page.getByTestId("anim-onionskin-toggle").click();
-  await expect(page.locator("#panel-inspect canvas")).toHaveAttribute(
+  await expect(page.locator("#panel-inspect canvas[data-frame-index]")).toHaveAttribute(
     "data-onion-skin",
     "true"
   );
@@ -1278,7 +1278,7 @@ test("Animation micro-editor, onion skin, Auto-Trim hotspot round-trip, scaling 
     "true"
   );
   await page.getByRole("button", { name: /^Edit$/i }).click();
-  const canvasBox = await page.locator("#panel-inspect canvas").boundingBox();
+  const canvasBox = await page.locator("#panel-inspect canvas[data-frame-index]").boundingBox();
   expect(canvasBox).toBeTruthy();
   await page.mouse.click(
     canvasBox!.x + canvasBox!.width * 0.5,
@@ -1915,7 +1915,7 @@ test("Floating PiP Preview appears when scrolling past CursorCanvas in Inspect, 
     });
 
   // Pause first so pixel comparison is deterministic on frame 0
-  const inspectorCanvas = page.locator("#panel-inspect canvas");
+  const inspectorCanvas = page.locator("#panel-inspect canvas[data-frame-index]");
   await page.getByTestId("pip-play-toggle").click();
   await expect(inspectorCanvas).toHaveAttribute("data-playing", "false");
   await expect(page.getByTestId("pip-play-toggle")).toHaveAttribute(

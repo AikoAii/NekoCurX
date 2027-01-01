@@ -217,7 +217,17 @@ export function deserializeSessionRecord(raw: unknown): LoadSessionResult {
         }
         const revivedFrames = [];
         for (const frame of cs.frames) {
-          if (!frame || typeof frame.width !== "number" || typeof frame.height !== "number") {
+          if (
+            !frame ||
+            typeof frame.width !== "number" ||
+            typeof frame.height !== "number" ||
+            !Number.isInteger(frame.width) ||
+            !Number.isInteger(frame.height) ||
+            frame.width <= 0 ||
+            frame.height <= 0 ||
+            frame.width > 1024 ||
+            frame.height > 1024
+          ) {
             return { ok: false, reason: "corrupt" };
           }
           let rgbaPixels: Uint8ClampedArray;
@@ -233,6 +243,9 @@ export function deserializeSessionRecord(raw: unknown): LoadSessionResult {
           } else if (rawPixels instanceof ArrayBuffer) {
             rgbaPixels = new Uint8ClampedArray(rawPixels);
           } else {
+            return { ok: false, reason: "corrupt" };
+          }
+          if (rgbaPixels.byteLength !== frame.width * frame.height * 4) {
             return { ok: false, reason: "corrupt" };
           }
           revivedFrames.push({ ...frame, rgbaPixels });
@@ -253,10 +266,8 @@ export function deserializeSessionRecord(raw: unknown): LoadSessionResult {
       ? (obj.primaryByRole as Record<string, string>)
       : {};
 
-  const byteSize =
-    typeof obj.byteSize === "number" && Number.isFinite(obj.byteSize) && obj.byteSize >= 0
-      ? obj.byteSize
-      : estimateSessionBytes(revivedItems, options, primaryByRole);
+  // Always recompute byte size from the actual revived payload instead of trusting stored metadata
+  const byteSize = estimateSessionBytes(revivedItems, options, primaryByRole);
 
   if (byteSize > MAX_SESSION_BYTES) {
     return { ok: false, reason: "corrupt" };

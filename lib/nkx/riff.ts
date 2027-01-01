@@ -27,11 +27,33 @@ export function findChildren(chunk: RiffChunk, id: string): RiffChunk[] {
   return chunk.children.filter((c) => c.id === id);
 }
 
+const MAX_RIFF_DEPTH = 16;
+const MAX_RIFF_CHUNKS = 4096;
+
+interface RiffParseState {
+  chunkCount: number;
+}
+
 function parseChunk(
   bytes: Uint8Array,
   offset: number,
-  limit: number
+  limit: number,
+  depth: number,
+  state: RiffParseState
 ): { chunk: RiffChunk; nextOffset: number } {
+  if (depth > MAX_RIFF_DEPTH) {
+    throw new NkxError(
+      "INVALID_RIFF_HEADER",
+      `RIFF container nesting exceeds maximum depth (${MAX_RIFF_DEPTH})`
+    );
+  }
+  state.chunkCount += 1;
+  if (state.chunkCount > MAX_RIFF_CHUNKS) {
+    throw new NkxError(
+      "INVALID_RIFF_HEADER",
+      `RIFF chunk count exceeds maximum limit (${MAX_RIFF_CHUNKS})`
+    );
+  }
   if (offset + 8 > limit) {
     throw new NkxError(
       "INVALID_RIFF_HEADER",
@@ -59,11 +81,18 @@ function parseChunk(
 
     while (pos + 8 <= containerEnd) {
       try {
-        const res = parseChunk(bytes, pos, containerEnd);
+        const res = parseChunk(bytes, pos, containerEnd, depth + 1, state);
         if (res.nextOffset <= pos) break;
         children.push(res.chunk);
         pos = res.nextOffset;
-      } catch {
+      } catch (err) {
+        if (
+          err instanceof NkxError &&
+          (err.message.includes("maximum limit") ||
+            err.message.includes("maximum depth"))
+        ) {
+          throw err;
+        }
         // Stop gracefully on trailing padding or malformed tail chunk
         break;
       }
@@ -104,7 +133,8 @@ export function parseRiff(buffer: Uint8Array): RiffChunk {
       "Buffer too small to contain a valid RIFF header"
     );
   }
-  const { chunk } = parseChunk(buffer, 0, buffer.length);
+  const state: RiffParseState = { chunkCount: 0 };
+  const { chunk } = parseChunk(buffer, 0, buffer.length, 0, state);
   if (chunk.id !== "RIFF") {
     throw new NkxError(
       "INVALID_RIFF_HEADER",

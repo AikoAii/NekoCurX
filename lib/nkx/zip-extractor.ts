@@ -125,6 +125,19 @@ function getMetadataUncompressedSize(entry: JSZip.JSZipObject): number | null {
     : null;
 }
 
+function getMetadataCompressedSize(entry: JSZip.JSZipObject): number | null {
+  const internal = entry as unknown as {
+    _data?: { compressedSize?: unknown };
+  };
+  const size = internal._data?.compressedSize;
+  return typeof size === "number" && Number.isFinite(size) && size >= 0
+    ? size
+    : null;
+}
+
+const MAX_COMPRESSION_RATIO = 1000;
+const RATIO_CHECK_MIN_UNCOMPRESSED_BYTES = 1024 * 1024; // 1 MB
+
 export function isZipFile(file: { name: string; type?: string }): boolean {
   return isZipCandidate(file);
 }
@@ -133,11 +146,25 @@ export function isUnsupportedArchiveName(name: string): boolean {
   return isUnsupportedArchiveExtension(name);
 }
 
+function createAbortError(message = "Import cancelled"): Error {
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+}
+
 export async function extractCursorEntriesFromZip(
   bytes: Uint8Array,
   zipFileName: string,
-  limitOverrides?: Partial<ZipExtractionLimits>
+  limitOverrides?: Partial<ZipExtractionLimits>,
+  signal?: AbortSignal
 ): Promise<ZipExtractionResult> {
+  throwIfAborted(signal);
   const limits: ZipExtractionLimits = {
     ...DEFAULT_ZIP_LIMITS,
     ...limitOverrides,
@@ -187,11 +214,14 @@ export async function extractCursorEntriesFromZip(
   const warnings: string[] = [];
   const cursorEntries: ExtractedZipEntry[] = [];
   const infEntries: ExtractedZipEntry[] = [];
+  const seenNormalizedPaths = new Set<string>();
   let nonDirCount = 0;
   let totalUncompressed = 0;
   let skippedTraversal = 0;
+  let skippedDuplicates = 0;
 
   for (const zipObj of allObjects) {
+    throwIfAborted(signal);
     if (zipObj.dir) continue;
 
     const rawEntryName =
@@ -205,6 +235,13 @@ export async function extractCursorEntriesFromZip(
 
     const relPath = normalized.path;
     if (!relPath || isMacOsJunk(relPath)) continue;
+
+    const dedupeKey = relPath.toLowerCase();
+    if (seenNormalizedPaths.has(dedupeKey)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    seenNormalizedPaths.add(dedupeKey);
 
     const baseName = getBasename(relPath);
     if (IGNORED_BASENAMES.has(baseName.toLowerCase())) continue;
@@ -226,12 +263,18 @@ export async function extractCursorEntriesFromZip(
     }
 
     const maybeExtensionlessXcur =
-      ext === "" && isExtensionlessCursorCandidate(baseName);
+      ext === "" &&
+      isExtensionlessCursorCandidate(baseName) &&
+      /(^|\/)cursors\//i.test(relPath);
     if (!CURSOR_EXTENSIONS.has(ext) && ext !== ".inf" && !maybeExtensionlessXcur) {
       continue;
     }
 
     const declaredSize = getMetadataUncompressedSize(zipObj);
+    const compressedSize = getMetadataCompressedSize(zipObj);
+    // Pre-decompression metadata checks act as an initial filter before JSZip buffers the entry.
+    // Note: JSZip v3 exposes sizes via internal `_data` and lacks streaming byte-capped inflate,
+    // so spoofed metadata can still cause transient allocation during `async("uint8array")`.
     if (declaredSize !== null) {
       if (declaredSize > limits.maxSingleEntryBytes) {
         throw new NkxError(
@@ -243,6 +286,17 @@ export async function extractCursorEntriesFromZip(
         throw new NkxError(
           "ZIP_TOO_LARGE",
           `Archive "${zipFileName}" exceeds the ${formatMb(limits.maxTotalUncompressedBytes)} extracted size limit.`
+        );
+      }
+      if (
+        declaredSize >= RATIO_CHECK_MIN_UNCOMPRESSED_BYTES &&
+        compressedSize !== null &&
+        (compressedSize === 0 ||
+          declaredSize / compressedSize > MAX_COMPRESSION_RATIO)
+      ) {
+        throw new NkxError(
+          "ZIP_TOO_LARGE",
+          `Entry "${relPath}" has a suspicious compression ratio and was rejected for safety.`
         );
       }
     }
@@ -264,7 +318,10 @@ export async function extractCursorEntriesFromZip(
         err instanceof Error ? err.message : String(err)
       );
     }
+    throwIfAborted(signal);
 
+    // Defensive post-decompression checks: reject oversized/suspicious payloads from further
+    // processing or retention (these do NOT prevent peak allocation during JSZip inflation).
     if (entryBytes.byteLength > limits.maxSingleEntryBytes) {
       throw new NkxError(
         "ZIP_TOO_LARGE",
@@ -273,6 +330,25 @@ export async function extractCursorEntriesFromZip(
       );
     }
 
+    if (
+      entryBytes.byteLength >= RATIO_CHECK_MIN_UNCOMPRESSED_BYTES &&
+      compressedSize !== null &&
+      (compressedSize === 0 ||
+        entryBytes.byteLength / compressedSize > MAX_COMPRESSION_RATIO)
+    ) {
+      throw new NkxError(
+        "ZIP_TOO_LARGE",
+        `Entry "${relPath}" has a suspicious compression ratio and was rejected for safety.`
+      );
+    }
+
+    if (declaredSize !== null && declaredSize !== entryBytes.byteLength) {
+      warnings.push(
+        `Entry "${relPath}" metadata size (${declaredSize} B) did not match extracted size (${entryBytes.byteLength} B).`
+      );
+    }
+
+    // Count all actually decompressed bytes so discarded entries cannot bypass total budget
     totalUncompressed += entryBytes.byteLength;
     if (totalUncompressed > limits.maxTotalUncompressedBytes) {
       throw new NkxError(
@@ -282,7 +358,6 @@ export async function extractCursorEntriesFromZip(
     }
 
     if (maybeExtensionlessXcur && !isXcursorBytes(entryBytes)) {
-      totalUncompressed -= entryBytes.byteLength;
       continue;
     }
 
@@ -297,6 +372,12 @@ export async function extractCursorEntriesFromZip(
     } else {
       cursorEntries.push(extracted);
     }
+  }
+
+  if (skippedDuplicates > 0) {
+    warnings.push(
+      `Skipped ${skippedDuplicates} duplicate archive entr${skippedDuplicates === 1 ? "y" : "ies"}.`
+    );
   }
 
   if (skippedTraversal > 0) {

@@ -38,6 +38,8 @@ function loadNkxPipeline() {
     "lib/nkx/effective-pipeline.ts",
     "lib/nkx/batch-actions.ts",
     "lib/nkx/auto-fill.ts",
+    "lib/nkx/image-decoder.ts",
+    "lib/nkx/xcursor-reader.ts",
     "lib/nkx/reader.ts",
     "lib/nkx/role-matcher.ts",
     "lib/nkx/detector.ts",
@@ -288,7 +290,7 @@ function generateBatch(spec) {
   if (spec.includeDummies) {
     const dummies = [
       { name: "readme.txt", bytes: new Uint8Array(256) },
-      { name: "preview.png", bytes: new Uint8Array(1024) },
+      { name: "preview.jpg", bytes: new Uint8Array(1024) },
       { name: "extra-pack.rar", bytes: new Uint8Array(512) },
       { name: ".DS_Store", bytes: new Uint8Array(128) },
       { name: "Thumbs.db", bytes: new Uint8Array(128) },
@@ -309,6 +311,82 @@ function generateBatch(spec) {
 function formatMb(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+function percentile(values, p) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
+  return sorted[Math.max(0, idx)];
+}
+
+function median(values) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
+}
+
+async function runSingleIteration(nkx, spec, candidates) {
+  if (global.gc) global.gc();
+
+  const tFilterStart = performance.now();
+  const filtered = nkx.importLimits.filterImportCandidates(candidates, (c) => ({
+    name: c.name,
+    size: c.size,
+  }));
+  const filterMs = performance.now() - tFilterStart;
+
+  const tParseStart = performance.now();
+  const items = [];
+  for (let i = 0; i < filtered.accepted.length; i++) {
+    const entry = filtered.accepted[i].item;
+    const animation = await nkx.reader.readCursorBytes(entry.bytes);
+    const det = nkx.detector.detectCursorRole(entry.name, null);
+    items.push({
+      id: `bench-${i}`,
+      fileName: entry.name,
+      relativePath: entry.relativePath,
+      fileSize: entry.size,
+      status: "parsed",
+      animation,
+      rawSizes: animation.sizes.map((s) => s.nominalSize),
+      detectedRole: det.linuxName,
+      assignedRole: det.linuxName ?? "extras",
+      matchSource: det.matchSource,
+      isExtra: !det.linuxName,
+    });
+  }
+  const parseMs = performance.now() - tParseStart;
+
+  const tBuildStart = performance.now();
+  const summary = await nkx.themeBuilder.buildThemeArchive(items, {
+    themeName: `Bench-${spec.curCount + spec.aniCount}`,
+    comment: "Benchmark build",
+    author: "Bench",
+    linuxFriendly: true,
+    scaleAlgorithm: "bilinear",
+  });
+  const buildMs = performance.now() - tBuildStart;
+
+  const mem = process.memoryUsage();
+  return {
+    accepted: filtered.accepted.length,
+    skipped: filtered.skippedUnsupportedCount + filtered.skippedArchiveCount,
+    filterMs,
+    parseMs,
+    buildMs,
+    zipBytes: summary.zipBlob.size,
+    rssMb: mem.rss / (1024 * 1024),
+    heapUsedMb: mem.heapUsed / (1024 * 1024),
+    externalMb: mem.external / (1024 * 1024),
+    arrayBuffersMb: mem.arrayBuffers / (1024 * 1024),
+  };
+}
+
+const WARMUP_RUNS = 2;
+const MEASURED_RUNS = 20;
 
 async function runBenchmark() {
   const nkx = loadNkxPipeline();
@@ -346,67 +424,33 @@ async function runBenchmark() {
     const rows = [];
     for (const spec of scenarios) {
       const candidates = generateBatch(spec);
-      if (global.gc) global.gc();
-      const heapStart = process.memoryUsage().heapUsed;
-
-      // 1. Filter candidates
-      const tFilterStart = performance.now();
-      const filtered = nkx.importLimits.filterImportCandidates(candidates, (c) => ({
-        name: c.name,
-        size: c.size,
-      }));
-      const filterMs = performance.now() - tFilterStart;
-
-      // 2. Parse accepted cursor files
-      const tParseStart = performance.now();
-      const items = [];
-      for (let i = 0; i < filtered.accepted.length; i++) {
-        const entry = filtered.accepted[i].item;
-        const animation = await nkx.reader.readCursorBytes(entry.bytes);
-        const det = nkx.detector.detectCursorRole(entry.name, null);
-        items.push({
-          id: `bench-${i}`,
-          fileName: entry.name,
-          relativePath: entry.relativePath,
-          fileSize: entry.size,
-          status: "parsed",
-          animation,
-          rawSizes: animation.sizes.map((s) => s.nominalSize),
-          detectedRole: det.linuxName,
-          assignedRole: det.linuxName ?? "extras",
-          matchSource: det.matchSource,
-          isExtra: !det.linuxName,
-        });
+      for (let w = 0; w < WARMUP_RUNS; w++) {
+        await runSingleIteration(nkx, spec, candidates);
       }
-      const parseMs = performance.now() - tParseStart;
 
-      // 3. Build XCursor ZIP archive
-      const tBuildStart = performance.now();
-      const summary = await nkx.themeBuilder.buildThemeArchive(items, {
-        themeName: `Bench-${spec.curCount + spec.aniCount}`,
-        comment: "Benchmark build",
-        author: "Bench",
-        linuxFriendly: true,
-        scaleAlgorithm: "bilinear",
-      });
-      const buildMs = performance.now() - tBuildStart;
+      const samples = [];
+      for (let r = 0; r < MEASURED_RUNS; r++) {
+        samples.push(await runSingleIteration(nkx, spec, candidates));
+      }
 
-      const heapEnd = process.memoryUsage().heapUsed;
-      const heapDeltaMb = (heapEnd - heapStart) / (1024 * 1024);
-
+      const last = samples[samples.length - 1];
       rows.push({
         Batch: spec.label,
-        Accepted: filtered.accepted.length,
-        Skipped: filtered.skippedUnsupportedCount + filtered.skippedArchiveCount,
-        "Filter (ms)": filterMs.toFixed(2),
-        "Parse (ms)": parseMs.toFixed(1),
-        "Build ZIP (ms)": buildMs.toFixed(1),
-        "ZIP Size": formatMb(summary.zipBlob.size),
-        "Delta Heap": `${heapDeltaMb >= 0 ? "+" : ""}${heapDeltaMb.toFixed(2)} MB`,
+        Runs: `${WARMUP_RUNS}w+${MEASURED_RUNS}`,
+        "Filter med/p95": `${median(samples.map((s) => s.filterMs)).toFixed(2)} / ${percentile(samples.map((s) => s.filterMs), 95).toFixed(2)} ms`,
+        "Parse med/p95": `${median(samples.map((s) => s.parseMs)).toFixed(1)} / ${percentile(samples.map((s) => s.parseMs), 95).toFixed(1)} ms`,
+        "ZIP med/p95": `${median(samples.map((s) => s.buildMs)).toFixed(1)} / ${percentile(samples.map((s) => s.buildMs), 95).toFixed(1)} ms`,
+        "ZIP Size": formatMb(last.zipBytes),
+        "RSS snap (MB)": median(samples.map((s) => s.rssMb)).toFixed(1),
+        "Heap snap (MB)": median(samples.map((s) => s.heapUsedMb)).toFixed(1),
+        "Ext snap (MB)": median(samples.map((s) => s.externalMb)).toFixed(1),
+        "ABuf snap (MB)": median(samples.map((s) => s.arrayBuffersMb)).toFixed(1),
       });
     }
 
-    console.log(`NekoCurX pipeline benchmark (Node ${process.version})`);
+    console.log(
+      `NekoCurX pipeline benchmark (Node ${process.version}, ${WARMUP_RUNS} warm-up + ${MEASURED_RUNS} measured runs; memory values are post-iteration median snapshots, NOT peak memory)`
+    );
     console.table(rows);
   } finally {
     nkx.cleanup();

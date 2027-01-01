@@ -120,6 +120,32 @@ describe("session-store pure helpers and quota/fallback safety", () => {
       ok: false,
       reason: "corrupt",
     });
+
+    const badFrameItem = makeCursorItem("BadPx", 16);
+    badFrameItem.animation!.sizes[0].frames[0].rgbaPixels = new Uint8ClampedArray(10);
+    expect(
+      deserializeSessionRecord({
+        schemaVersion: 1,
+        items: [badFrameItem],
+        options: baseOptions,
+      })
+    ).toEqual({ ok: false, reason: "corrupt" });
+
+    const spoofed = serializeSessionRecord({
+      items: [makeCursorItem("Valid", 16)],
+      options: baseOptions,
+      primaryByRole: {},
+      inputSource: "Files",
+      infFileName: null,
+      selectedId: "Valid",
+    });
+    const actualSize = spoofed.byteSize;
+    spoofed.byteSize = 1;
+    const revived = deserializeSessionRecord(spoofed);
+    expect(revived.ok).toBe(true);
+    if (revived.ok) {
+      expect(revived.record.byteSize).toBe(actualSize);
+    }
   });
 
   it("estimates byte usage accurately and rejects saves exceeding 50 MB without touching IndexedDB", async () => {

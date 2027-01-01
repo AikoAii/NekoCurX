@@ -111,7 +111,10 @@ export function buildWebCursorCss(
   roles: ReadonlyArray<ExportedWebCursorRole>,
   themeName: string
 ): string {
-  const safeTitle = stripIniLineBreaks(themeName) || "ConvertedTheme";
+  const safeTitle = (stripIniLineBreaks(themeName) || "ConvertedTheme").replace(
+    /\*\//g,
+    "* /"
+  );
   const lines: string[] = [
     `/* ${safeTitle} — Web Cursor Pack generated locally by NekoCurX */`,
     `/* Drop this file and ./cursors/ into your website static directory. */`,

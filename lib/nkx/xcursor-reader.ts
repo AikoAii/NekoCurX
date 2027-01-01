@@ -6,6 +6,7 @@ const XCURSOR_IMAGE_TYPE = 0xfffd0002;
 const XCURSOR_IMAGE_HEADER_SIZE = 36;
 const MAX_XCURSOR_IMAGES = 1024;
 const MAX_XCURSOR_DIM = 512;
+export const MAX_TOTAL_XCURSOR_DECODED_BYTES = 64 * 1024 * 1024; // 64 MB
 
 export function isXcursorBytes(bytes: Uint8Array): boolean {
   return (
@@ -54,6 +55,7 @@ export function readXcursorBytes(bytes: Uint8Array): CursorAnimation {
   }
 
   const sizeMap = new Map<number, CursorFrame[]>();
+  let totalDecodedBytes = 0;
 
   for (let i = 0; i < ntoc; i++) {
     const tocOffset = headerSize + i * 12;
@@ -102,6 +104,14 @@ export function readXcursorBytes(bytes: Uint8Array): CursorAnimation {
       throw new NkxError(
         "INVALID_XCURSOR_DATA",
         `Truncated XCursor pixel payload for ${width}x${height} frame`
+      );
+    }
+
+    totalDecodedBytes += pixelByteLen;
+    if (totalDecodedBytes > MAX_TOTAL_XCURSOR_DECODED_BYTES) {
+      throw new NkxError(
+        "INVALID_XCURSOR_DATA",
+        "XCursor decoded pixel data exceeds the 64 MB safety limit"
       );
     }
 

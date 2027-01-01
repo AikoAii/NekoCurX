@@ -117,7 +117,7 @@ function buildInstallScript(
     "SWAPPED=0",
     "cleanup() {",
     "  local status=$?",
-    '  if [[ "${SWAPPED}" -eq 0 && -n "${BACKUP_DIR}" && -e "${BACKUP_DIR}" && ! -e "${DEST}" ]]; then',
+    '  if [[ "${SWAPPED}" -eq 0 && -n "${BACKUP_DIR}" && -e "${BACKUP_DIR}" && ! -e "${DEST}" && ! -L "${DEST}" ]]; then',
     '    mv -- "${BACKUP_DIR}" "${DEST}" || true',
     "  fi",
     '  if [[ -n "${STAGING_DIR}" && -d "${STAGING_DIR}" ]]; then',

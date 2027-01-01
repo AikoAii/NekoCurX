@@ -26,7 +26,9 @@ function resolveFilePath(urlPath) {
   const safePath = path.normalize(cleanPath).replace(/^(\.\.(\/|\\|$))+/, "");
   const candidate = path.join(OUT_DIR, safePath);
 
-  if (!candidate.startsWith(OUT_DIR)) return null;
+  if (candidate !== OUT_DIR && !candidate.startsWith(OUT_DIR + path.sep)) {
+    return null;
+  }
 
   if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
     return candidate;
@@ -42,6 +44,44 @@ function resolveFilePath(urlPath) {
   return null;
 }
 
+function loadSecurityHeaders() {
+  const cspMetaPath = path.join(OUT_DIR, "_csp.json");
+  const vercelJsonPath = path.resolve(process.cwd(), "vercel.json");
+  if (fs.existsSync(vercelJsonPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(vercelJsonPath, "utf8"));
+      const globalRule = cfg?.headers?.find((h) => h.source === "/(.*)");
+      if (globalRule?.headers?.length) {
+        return Object.fromEntries(globalRule.headers.map((h) => [h.key, h.value]));
+      }
+    } catch {
+      // Fall through to _csp.json fallback
+    }
+  }
+  let csp =
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+  if (fs.existsSync(cspMetaPath)) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(cspMetaPath, "utf8"));
+      if (typeof meta.csp === "string" && meta.csp.length > 0) {
+        csp = meta.csp;
+      }
+    } catch {
+      // Keep strict default
+    }
+  }
+  return {
+    "Content-Security-Policy": csp,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy":
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  };
+}
+
+const SECURITY_HEADERS = loadSecurityHeaders();
+
 if (!fs.existsSync(OUT_DIR)) {
   console.error(`Static export directory not found: ${OUT_DIR}. Run "npm run build" first.`);
   process.exit(1);
@@ -50,7 +90,10 @@ if (!fs.existsSync(OUT_DIR)) {
 const server = http.createServer((req, res) => {
   const filePath = resolveFilePath(req.url || "/");
   if (!filePath) {
-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(404, {
+      "Content-Type": "text/plain; charset=utf-8",
+      ...SECURITY_HEADERS,
+    });
     res.end("Not found");
     return;
   }
@@ -59,6 +102,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, {
     "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
     "Cache-Control": "no-store",
+    ...SECURITY_HEADERS,
   });
   fs.createReadStream(filePath).pipe(res);
 });

@@ -7,6 +7,7 @@ import {
 
 export const MAX_IMAGE_CURSOR_DIM = 256;
 export const MAX_IMAGE_ANIMATION_FRAMES = 256;
+export const MAX_TOTAL_IMAGE_DECODED_BYTES = 32 * 1024 * 1024; // 32 MB
 export const DEFAULT_IMAGE_FRAME_DELAY_MS = 100;
 
 export type RasterImageFormat = "PNG" | "GIF" | "WEBP";
@@ -194,6 +195,7 @@ async function decodeWithImageDecoder(
     }
 
     const frames: CursorFrame[] = [];
+    let totalDecodedBytes = 0;
     for (let i = 0; i < frameCount; i++) {
       const result = await decoder.decode({ frameIndex: i });
       const img = result.image;
@@ -205,6 +207,13 @@ async function decodeWithImageDecoder(
           srcW,
           srcH
         );
+        totalDecodedBytes += rgba.byteLength;
+        if (totalDecodedBytes > MAX_TOTAL_IMAGE_DECODED_BYTES) {
+          throw new NkxError(
+            "INVALID_ICON_DATA",
+            "Animated image decoded pixel data exceeds the 32 MB safety limit"
+          );
+        }
         const durationUs =
           typeof img.duration === "number" && img.duration > 0
             ? img.duration
@@ -227,7 +236,14 @@ async function decodeWithImageDecoder(
     }
 
     return frames.length > 0 ? frames : null;
-  } catch {
+  } catch (err) {
+    if (
+      err instanceof NkxError &&
+      err.code === "INVALID_ICON_DATA" &&
+      err.message.includes("safety limit")
+    ) {
+      throw err;
+    }
     return null;
   } finally {
     try {

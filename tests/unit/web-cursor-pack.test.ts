@@ -135,4 +135,21 @@ describe("web-cursor-pack generator", () => {
     expect(result.fileName).toBe("Shima-Rin-Web.zip");
     expect(result.demoHtmlContent).toContain("<h1>Shima Rin</h1>");
   });
+
+  it("escapes CSS comment terminators inside themeName in cursors.css", async () => {
+    const result = await buildWebCursorPack(
+      [makeItem("left_ptr")],
+      {
+        themeName: "Evil */ body{display:none} /*",
+        author: "Aiko",
+        comment: "",
+        linuxFriendly: true,
+        targetSizes: [32],
+      },
+      32,
+      stubEncodePng
+    );
+    expect(result.cssContent.split("\n")[0]).not.toContain("*/ body");
+    expect(result.cssContent.split("\n")[0]).toContain("* / body");
+  });
 });
