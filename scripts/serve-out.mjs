@@ -47,6 +47,23 @@ function resolveFilePath(urlPath) {
 function loadSecurityHeaders() {
   const cspMetaPath = path.join(OUT_DIR, "_csp.json");
   const vercelJsonPath = path.resolve(process.cwd(), "vercel.json");
+  const baseHeaders = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy":
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  };
+  if (fs.existsSync(cspMetaPath)) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(cspMetaPath, "utf8"));
+      if (typeof meta.csp === "string" && meta.csp.length > 0) {
+        return { "Content-Security-Policy": meta.csp, ...baseHeaders };
+      }
+    } catch {
+      // Fall through to vercel.json fallback
+    }
+  }
   if (fs.existsSync(vercelJsonPath)) {
     try {
       const cfg = JSON.parse(fs.readFileSync(vercelJsonPath, "utf8"));
@@ -55,28 +72,13 @@ function loadSecurityHeaders() {
         return Object.fromEntries(globalRule.headers.map((h) => [h.key, h.value]));
       }
     } catch {
-      // Fall through to _csp.json fallback
-    }
-  }
-  let csp =
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
-  if (fs.existsSync(cspMetaPath)) {
-    try {
-      const meta = JSON.parse(fs.readFileSync(cspMetaPath, "utf8"));
-      if (typeof meta.csp === "string" && meta.csp.length > 0) {
-        csp = meta.csp;
-      }
-    } catch {
       // Keep strict default
     }
   }
   return {
-    "Content-Security-Policy": csp,
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    "X-Frame-Options": "DENY",
-    "Permissions-Policy":
-      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Content-Security-Policy":
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    ...baseHeaders,
   };
 }
 

@@ -6,6 +6,7 @@ const ROOT = process.cwd();
 const OUT_DIR = path.resolve(ROOT, "out");
 const VERCEL_JSON_PATH = path.resolve(ROOT, "vercel.json");
 const CSP_META_PATH = path.join(OUT_DIR, "_csp.json");
+const CHECK_ONLY = process.argv.includes("--check");
 
 function walkHtmlFiles(dir) {
   const results = [];
@@ -82,14 +83,61 @@ function buildCsp(hashes) {
   ].join("; ");
 }
 
+function verifyCoverage(perFile, cspString, label) {
+  const allowedHashes = new Set(
+    [...cspString.matchAll(/'(sha256-[^']+)'/g)].map((m) => m[1])
+  );
+  const missing = [];
+  for (const [rel, fileHashes] of Object.entries(perFile)) {
+    for (const hash of fileHashes) {
+      if (!allowedHashes.has(hash)) {
+        missing.push(`${rel}: ${hash}`);
+      }
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `CSP coverage check failed for ${label} — ${missing.length} uncovered inline script hash(es):\n  - ${missing.join("\n  - ")}`
+    );
+  }
+}
+
 if (!fs.existsSync(OUT_DIR)) {
   console.error(`Static export directory not found: ${OUT_DIR}. Run "next build" first.`);
   process.exit(1);
 }
 
 const htmlFiles = walkHtmlFiles(OUT_DIR);
+if (htmlFiles.length === 0) {
+  console.error(`No HTML files found in ${OUT_DIR}.`);
+  process.exit(1);
+}
+
 const { hashes, perFile } = collectScriptHashes(htmlFiles);
+
+if (CHECK_ONLY) {
+  if (!fs.existsSync(VERCEL_JSON_PATH)) {
+    console.error(`Missing ${VERCEL_JSON_PATH}. Run "npm run build" first.`);
+    process.exit(1);
+  }
+  const vercelCfg = JSON.parse(fs.readFileSync(VERCEL_JSON_PATH, "utf8"));
+  const globalRule = vercelCfg?.headers?.find((h) => h.source === "/(.*)");
+  const cspHeader = globalRule?.headers?.find(
+    (h) => h.key === "Content-Security-Policy"
+  )?.value;
+  if (typeof cspHeader !== "string" || cspHeader.length === 0) {
+    console.error(`Missing Content-Security-Policy header in ${VERCEL_JSON_PATH}.`);
+    process.exit(1);
+  }
+  verifyCoverage(perFile, cspHeader, "vercel.json");
+  console.log(
+    `CSP check passed: all ${hashes.length} unique inline script hash(es) across ${htmlFiles.length} HTML file(s) are covered by vercel.json.`
+  );
+  process.exit(0);
+}
+
 const csp = buildCsp(hashes);
+verifyCoverage(perFile, csp, "generated CSP");
 
 const vercelConfig = {
   headers: [
